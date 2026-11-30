@@ -1,0 +1,504 @@
+# AR27 user manual
+
+Coronerra's Animation Revolution (AR27) turns a video of people into Skyrim SE/AE animations. This manual covers
+using the program. Installing it is covered in **[installer/README_INSTALL.md](installer/README_INSTALL.md)**.
+
+> AR27 is in **alpha**. Results are a good starting point, not a finished animation. Please report what works and
+> what doesn't.
+
+> **System requirements:** an **NVIDIA GPU with CUDA** and **at least 12 GB of GPU memory (VRAM)**. A 6-second
+> two-person clip used **10.1 GB** of GPU memory during body tracking on our test PC; longer clips and more
+> people need more. Cards with less memory may run out partway through.
+
+**Contents**
+1. [What you can make](#1-what-you-can-make)
+2. [Recording or choosing a good video](#2-recording-or-choosing-a-good-video)
+3. [Your first animation: an idle replacer](#3-your-first-animation-an-idle-replacer)
+4. [Videos with several people](#4-videos-with-several-people)
+5. [OStim scenes (1 to 4 people)](#5-ostim-scenes-1-to-4-people)
+6. [OStim test packs from animations you already have](#6-ostim-test-packs-from-animations-you-already-have)
+7. [Putting it in the game](#7-putting-it-in-the-game)
+8. [Making it look better](#8-making-it-look-better)
+9. [Reference: every control in the window](#9-reference-every-control-in-the-window)
+10. [Troubleshooting](#10-troubleshooting)
+11. [Command line](#11-command-line)
+12. [Rules and licences](#12-rules-and-licences)
+
+---
+
+## 1. What you can make
+
+The window has **four tabs at the top**, one per kind of output, plus the **Studio** for bone-by-bone fine-tuning. Each tab shows everything that output needs,
+so pick the tab and fill it in from top to bottom.
+
+| Tab | From | What you get | Needs in game |
+|---|---|---|---|
+| **Animation** | A video of one person (or one person picked from several) | Plain `.hkx` animation files, male and/or female: for a vanilla replacer, Blender, or your own mods. Optionally also placed as a vanilla replacement | XPMSSE; Pandora or Nemesis for the vanilla replacement |
+| **OAR mod** | A video of one person (or one picked from several) | A mod that replaces a game animation, such as the standing idle, with separate male and female files | XPMSSE, Open Animation Replacer, Pandora or Nemesis |
+| **OStim pack** *(experimental)* | A video of 1 to 4 people (2 recommended), **or** `.hkx` animations you already have | An AR27 OStim test pack: one animation per actor, placed together | XPMSSE, OStim Standalone, Pandora or Nemesis |
+| **Second angle** *(experimental)* | Two videos of the same scene from two camera angles | The same OStim test pack, with what one camera can't see filled in from the other ([Second angle](#second-angle-two-camera-angles)) | As OStim pack |
+| **Studio** | The animation or pack you just made (any tab) | The same output with your own bone-by-bone fixes: a shoulder angle, knees together for a thinner horse ([The Studio](#the-studio)) | Same as that tab |
+
+*Also export for Blender (LE)* is in every tab, for fine-tuning in Blender.
+
+**OStim packs from AR27 are test packs.** They are not meant to be finished mods:
+- They appear under the **AR27 icon** in OStim's menu, so you can find them without hunting through other packs.
+- **Clothes stay on.**
+- They're tagged **platonic** by default, so OStimNet keeps them out of adult scenes. You can change this
+  (see [OStimNet intent and description](#ostimnet-intent-and-description)).
+
+Once an animation works, move it into your own pack.
+
+## 2. Recording or choosing a good video
+
+The trackers work from ordinary video, but they are guessing 3D from a flat picture. Better video means a better
+animation.
+
+**Do:**
+- Use a **still camera** (a tripod or a phone propped up). Panning and zooming confuse the position tracking.
+- Keep the **whole body in frame**, head to feet, the whole time.
+- Use **good, even light** and clothes that stand out from the background.
+- Keep it short. **5 to 30 seconds** per animation works best. Cut long performances into pieces (see below).
+- For several people, film from where you can see **all of them fully** for most of the clip. Two people work
+  best; with three or four, bodies overlap more and the result deforms more.
+- Film couples from a **three-quarter angle**, not exactly side-on. From the side, front and back look alike, so
+  the tracker sometimes turns a person round for a moment. AR27 spots those moments and fills them in, but too
+  many leave the motion rough.
+
+**Avoid:**
+- Camera cuts, slow motion, mirrored footage and heavy filters.
+- People walking out of frame, or one person hiding the other for long stretches. AR27 needs to see each person
+  in at least **75%** of the clip (see "When someone is hidden" in section 4).
+- Very baggy clothing (robes, big dresses), which hides the joints.
+
+**How long can an animation be?** Your hardware mostly decides how long processing takes, not how long the
+animation can be. The real limits are:
+- **File size:** about 150 KB per second, so a minute is about 9 MB.
+- **Drift:** a single camera can't see depth exactly, so small position errors build up over a long clip.
+- **The video itself:** one cut or blocked view breaks the tracking.
+
+Keep pieces short. For OStim, chain several short scenes with *Next* buttons instead of making one long scene.
+
+**Use videos you have the right to use,** with the consent of the people in them (see section 12).
+
+## 3. Your first animation: an idle replacer
+
+1. Start AR27: double-click **`AR27.bat`** in your AR27 folder, or drag a video onto it. Open the **OAR mod** tab.
+   (Want just the animation file? Use the **Animation** tab instead: same steps, and you get plain `.hkx` files,
+   optionally also placed as a vanilla replacement with *Also place it as a vanilla replacement for*.)
+2. **1. Video and output:**
+   - **Video:** choose your clip with *Browse*, or drag it onto the drop zone.
+   - **Output folder:** choose where the mod is written. A folder inside your mod manager's mods folder, or any
+     folder you will install from, works.
+   - **Mod name:** optional. Leave it blank to use the video's name.
+3. **2. OAR mod:**
+   - **Bodies:** tick *Male*, *Female* or both. Each body gets its own file, tuned for its shoulders.
+   - **Replaces:** *Standing idle (mt_idle.hkx)* is the easiest to test, because you see it as soon as you stand
+     still.
+   - **Trim (s):** cut off anything you don't want, such as walking into frame. 0 keeps the whole clip.
+4. **3. Options:** the defaults are good. Keep *Make a preview video* on.
+5. Press **Make OAR mod**. Progress shows under the button and details appear in the Log.
+   - **The first run** of a video takes a few minutes: about 1.5 to 2 minutes of body tracking per 18 seconds of
+     video on an RTX 5090, plus about 30 seconds for the fingers. Slower GPUs take longer.
+   - **Later runs** of the same video and trim reuse the tracking, so they take only a few seconds.
+6. Press **Open preview**. You'll see your video next to the Skyrim skeleton, from the front and the side. If it
+   looks wrong here, it will look wrong in game. Section 8 explains how to fix it.
+7. Install `<mod name>.zip` (in your output folder) with your mod manager and run Pandora (section 7).
+
+## 4. Videos with several people
+
+When a video has more than one person, AR27 tracks everyone. It then **stops and asks** who to convert:
+
+1. Look at the **Who to convert** panel on the right. Every person has a numbered box, and you can move through
+   the video with the slider.
+2. **Click the person** you want. Their box turns gold.
+3. Press the tab's **Make ...** button again. The tracking is saved, so it carries on from where it stopped.
+
+*Clear choice* removes your pick.
+
+**Leaving people out (a crowd, a dance club).** Under the preview, every person has a **tick box**. Untick
+everyone you don't want; *All* and *None* tick or untick everyone at once. Unticked people get a thin grey box
+and are ignored in every tab: you don't have to mark them, and if only one person is left ticked, AR27 converts
+that person without asking. With many people, the list scrolls.
+
+**When someone is hidden.** In a hug or a close hold, one person can disappear behind the other for a second or
+two. AR27 recognises them when they come back out, so they keep the same number. (Older versions showed them as an
+extra person, for example "3 people" in a two-person video.)
+
+AR27 can only convert a person it **sees in at least 75% of the clip**. Below that, it would have to invent too
+much of their motion, and they would freeze in place while hidden. Very short misses (a quarter of a second or
+less, which the tracker often has when two people overlap) don't count against this: AR27 blends over them.
+
+When someone is hidden for too long, the Log shows a warning right after body tracking, for example:
+
+> WARNING: person 1 is only visible in 46% of the clip: hidden (probably behind someone) for 4.3 s of 8.0 s ...
+
+Your options:
+- use a clip, or a different **camera angle**, where everyone stays in view: side by side to the camera works
+  better than one behind the other;
+- trim the clip to a part where everyone is visible;
+- mark the hidden person **–** (left out) and convert the others;
+- add a **second angle** that shows them (see [Second angle](#second-angle-two-camera-angles)).
+
+## 5. OStim scenes (1 to 4 people)
+
+*Experimental: built and checked outside the game; in-game testing is under way.*
+
+1. Load a video with the people you want. **Two is recommended.** Three or four work, but overlapping bodies
+   confuse the trackers more, so expect more deformation.
+2. Open the **OStim pack** tab and leave **From** on *the video*. *Scene name* is optional and becomes the name
+   shown in OStim's menu.
+3. Press **Make OStim pack**. After body tracking, AR27 stops and asks you to mark each person.
+4. In the **Who to convert** panel, for each person:
+   - press **M** or **F** for their sex, or **–** to leave them out (bystanders, for example). This also picks the
+     body shape the animation is fitted to;
+   - check the **actor** number. OStim always puts **men first**, so the men get the lowest numbers. Between two
+     men or two women, **actor 1 is the one who leads**, and you can swap them with the actor box. In game, OStim
+     lets the player choose their role for same-sex scenes;
+   - tick **any sex** if either sex can play that role. Otherwise OStim only plays the scene for the exact mix
+     of men and women you marked: a man-and-woman scene won't play for two men. With *any sex*, the scene also
+     shows up for those other mixes.
+
+   Each box shows the person's number and their actor, for example **1 A1M** (person 1 is actor 1, male). This is
+   how a man dipping a woman in a dance never gets swapped with her.
+5. Press **Make OStim pack** again.
+
+The animation files are named by **actor number and sex**, for example `MyScene_1M.hkx` and `MyScene_2F.hkx`, so
+you can always see who is who.
+
+**Partners that touch.** The tracker sees each person on their own from one camera, so it has to guess how far apart
+people are toward or away from the camera. Two options in the OStim pack tab (both on by default) fix the worst of
+it:
+- **Keep bodies apart:** where the guess puts two bodies inside each other (a hug, a close hold), both actors are
+  pushed apart just enough that their spines never overlap. It allows for **slim** bodies only.
+- **Join hands that nearly meet:** where two actors' hands come within about 30 cm, both arms bend so the hands
+  meet, as in a hand-hold. Hands are about the same size on every body, so this works for any BodySlide preset.
+
+**Your own partner position.** If the partners stand too far apart (or too close) all through a scene, open the
+**Partners (OStim)** tab in *4. Manual adjustment*, tick **Adjust partner position** and move the sliders:
+- **Closer / further apart** (cm): along the line between the two, through the whole scene, even when they circle
+  each other. Both move half, so the pair stays centred.
+- **Sideways** (cm): slides them past each other.
+- **Actor 2 up / down** (cm): for a much taller or shorter partner.
+
+The sliders move **whole bodies**, hands included: in a close hold, hips, heads and hands are usually off by the
+same amount, so one slider fixes them together, and *Join hands that nearly meet* closes the rest. Make the pack
+once, check the preview or the game, then move the sliders and make it again: re-runs take seconds. *Keep bodies
+apart* still runs afterwards; untick it to go closer than it allows. Example: the ballroom close hold, 18 cm closer,
+brought the hips from 45 to 29 cm and the clasped hands from 25 to 10 cm, and in game the couple went from standing
+a foot apart to a real close hold, cheek to cheek with the hands clasped.
+
+BodySlide changes body shapes but not the skeleton the animation moves, so no converter can know how much room
+your bodies need. For curvier or more muscular bodies, use **OStim's Align menu** in game (the align icon in OStim's
+scene menu) to move the actors apart or together; OStim saves it for that scene.
+
+<a id="ostimnet-intent-and-description"></a>
+**OStimNet intent and description** (in the **OStim pack** tab, for OStimNet and SkyrimNet users):
+- **OStimNet intent** is a free text field, filled in with **platonic**. OStimNet uses the intent to decide which
+  encounters a scene may be used in; *platonic* keeps it out of romantic, lustful, dominant and aggressive ones.
+  - You can type any intent, including new ones OStimNet adds later (for example *dancing*). Commas add several.
+    Leave it blank for none.
+  - **AR27 only ever fills in platonic.** If you type something else, what the scene is used for is your choice
+    and your responsibility.
+- **Scene description** is optional. It tells OStimNet / SkyrimNet what happens in the scene, so the AI can talk
+  about it. Leave it blank and OStimNet describes the scene automatically. Use `{{scenedata.actors.0}}`,
+  `{{scenedata.actors.1}}` and so on for the actors' names, for example:
+  `{{scenedata.actors.0}} leads {{scenedata.actors.1}} in a slow ballroom dance, then dips her.`
+
+**What you get:**
+- one animation per person, all from the same scene, so they keep the distances and facing they have in the
+  video;
+- the files Pandora needs;
+- an OStim scene file under the AR27 icon;
+- a **scene preview video** showing the original, all the skeletons together, and a top-down view with facing
+  arrows.
+
+Check the preview before going in game. Everyone should face the way they do in the video, never pass through
+each other, and never swap sides. If the preview looks wrong, the game will show the same thing: the preview
+plays the exact animation files.
+
+**Building a pack of several scenes.** Keep the same *Output folder* and *Mod name* and make one scene after
+another: each new scene is **added** to the pack next to the earlier ones, and in game they all appear under the
+AR27 icon. Run Pandora after every change. Things to know:
+- give each scene its own **Scene name**: the window keeps the last one, and two scenes with the same name look
+  the same in OStim's menu;
+- the pack's `README_AR27_OStim.txt`, `job.json` and `vid2hkx_log.txt` describe only the **latest** scene;
+- to take a scene out, delete its four parts (they all carry the scene id, `AR27_<name>`): the folder
+  `meshes/actors/character/animations/AR27_<name>`, the file
+  `meshes/actors/character/behaviors/FNIS_AR27_<name>_Behavior.hkx`, the file
+  `SKSE/Plugins/OStim/scenes/AR27/AR27_<name>.json`, and the file
+  `SKSE/Plugins/OStimNet/animationsDescriptions/AR27_<name>.json`. Then run Pandora. Leave `AR27_hub_*.json`
+  alone: that file is the AR27 menu.
+
+**Limits:**
+- Positions come from the camera, so **feet can slide a little**.
+- Depth between people is estimated from a single camera.
+- **Close contact** (an arm around a back, a hand on the far shoulder, an embrace): from one camera, the limbs one
+  body hides are guessed, usually folded in front. Partners apart, side by side, mirrored moves and arm's-length
+  hand-holds work well. For close contact, add a second angle (below), or touch the arms up in Blender.
+
+<a id="second-angle-two-camera-angles"></a>
+### Second angle (two camera angles)
+
+*Experimental.* One camera can't see what is behind a body, or exactly how far each person is from it. A second
+video of the **same scene from another angle** sees both from the side. The **Second angle** tab merges the two:
+for every person, joint and frame it uses the view that sees best, and it takes the distance between partners
+from the view that sees it across the picture.
+
+**The second video** can be:
+- **a second camera** filming at the same time (two phones): real footage, the best result;
+- **a generated re-angle** of the first video (for example MiniMax's "same scene from another angle"). It works only
+  as well as the generator's invention: whatever the first video hid, the generator had to make up.
+
+Either way: a still camera, the same length and timing, both people head to feet in frame. About **90 degrees**
+from the first camera (from the side) adds the most; for an embrace, the side where the hidden arm is visible.
+
+**Steps:**
+1. Open the **Second angle** tab. *Video* is the first video, *Second video* the other angle. The trim applies to
+   both.
+2. Press **Make 2-angle pack**. AR27 tracks the first video and stops: mark its people **M / F** as for an OStim
+   scene (section 5).
+3. Press it again. AR27 tracks the second video and stops again; the preview now shows the second video. For each
+   person there, choose **which person from the first video** they are (or *not in the scene*). Untick anyone you
+   don't need.
+4. Press it once more. AR27 merges the two and builds the pack. Switch the preview between the videos at any time
+   with *Preview on the right*.
+
+**Check the Log.** It reports how the two videos line up:
+- the **time offset** between them (found automatically) and how well the motion matches;
+- the **camera angle** between them;
+- per person, how far the two views disagree on arms and legs, and how much was taken from the second video.
+
+If the views disagree a lot, the Log warns you: the second video invented something different from what really
+happened, and the merge can only be as good as that. Check the scene preview before going in game.
+
+## 6. OStim test packs from animations you already have
+
+This is for modders who already have animations (made in Blender, ported from another mod, made with AR27
+earlier) and want a quick, clean way to check them in game.
+
+1. Open the **OStim pack** tab and set **From** to *.hkx files I already have*. The video rows disappear; you
+   only need an output folder.
+2. Under **Actor 1**, **Actor 2** and so on, pick **one `.hkx` per actor** and choose **male**, **female** or
+   **any** (either sex can play that role). Files AR27 made (`..._1M.hkx`, `..._2F.hkx`) fill in the sex by
+   themselves. *+ Add actor* and *Remove last* change how many actors there are (1 to 5).
+3. Enter a **Scene name**, check the **OStimNet intent** (platonic unless you change it), optionally write a
+   **Scene description** (see section 5), and choose an **Output folder**.
+4. Press **Make OStim pack**. It takes a few seconds.
+
+AR27 handles the fiddly parts for you:
+- **Actor order:** men are put first, which is OStim's convention. Otherwise your order is kept, so between two
+  men or two women, put the one who leads as actor 1.
+- **Format:** both **Skyrim SE** and **old Skyrim (LE)** `.hkx` files work. LE files are converted.
+- **Scene length** is read from the animation.
+- **Menu entry:** solo, couple and group scenes of up to 5 get an AR27 menu entry wherever OStim has a matching
+  standing pose, under every mix of men and women the scene can play for. Any other mix is started by its scene
+  ID, which the pack's README gives you.
+
+## 7. Putting it in the game
+
+**What you need installed:**
+- **XP32 Maximum Skeleton (XPMSSE)**;
+- **Pandora** (or Nemesis);
+- **Open Animation Replacer**, for idle replacers;
+- **OStim Standalone**, for OStim scenes.
+
+**Installing a pack:**
+1. **Install the zip with your mod manager.** The OAR mod and OStim pack tabs always make a ready-to-install
+   **`<mod name>.zip`** in your output folder, next to the mod folder; the Animation tab makes one when *Also make
+   a zip* is ticked. *Open output folder* shows it.
+   - **MO2:** *Install a new mod from an archive*, pick the zip, then enable the mod.
+   - **Vortex:** drag the zip in.
+2. **Give it high priority.** In MO2, place it low in the left pane, so it wins over other mods. Load-order
+   lists with many idle replacers (such as Nolvus) need this.
+3. **Run Pandora (or Nemesis) after every new or changed animation, then start the game.** This step is not
+   optional. Without it, the game doesn't know your animation exists.
+
+**Testing an idle replacer:** stand still and it plays. *Plays for* in the window chooses everyone, only the
+player, or only NPCs.
+
+**Testing an OStim scene:**
+1. Start an OStim scene with the right actors (for example, a man and a woman).
+2. From the standing idle, pick the **AR27 icon** (*AR27 test scenes*).
+3. Pick your scene.
+
+**When you check it**, look at it from the **front and the side**. Problems such as leaning, sliding feet or wrong
+spacing often only show from one angle.
+
+## 8. Making it look better
+
+**Re-running is fast:** move a slider and press the *Make ...* button again; a re-run takes seconds. Then compare the
+previews.
+
+| Problem | Try |
+|---|---|
+| Shoulders look dropped or shrugged | **4. Manual adjustment**: *Shoulder height at rest* for that body (raise if dropped, lower if shrugged) |
+| Shoulders rise too much or too little when the arms go up | *Shoulder lift when arms go up* |
+| A "pop" in the skin between shoulder and bicep | Raise *Upper-arm twist smoothing* |
+| Fingers curl too far | Lower *Max finger bend (degrees)* |
+| A salute looks like a wave | Turn on *Hand orientation from FAH* |
+| Hands don't reach the head (salutes, scratching) | Turn on *Hand-to-head contact fix* |
+| Feet slide while standing | Turn on *Lock planted feet* |
+| Jumps are flattened | Turn on *Keep jumps* |
+| The loop snaps back to the start | Raise *Loop blend*. Use 0 for one-shot animations |
+| Junk at the start or end | Use *Trim (s)* |
+| One bone is off for the whole clip (a shoulder angle, legs spread too wide for a Skyrim horse) | The **Studio** (below) |
+
+*Reset to male/female preset* puts that body's sliders back.
+
+**Save job...** saves every setting to a `.json` file, so you can redo or share it later. **Load job...** brings
+the settings back. Every mod folder also contains the `job.json` that made it.
+
+<a id="the-studio"></a>
+### The Studio: bone by bone
+
+The **Studio** tab fixes what the video can't: a person whose shoulders need a different angle than the sliders
+give, or a rider filmed on a broad draught horse whose legs are spread too wide for a slimmer Skyrim horse, so the
+knees need to come together.
+
+1. Make the animation (or OStim pack) once in its own tab and look at the preview or the game.
+2. Open the **Studio** tab. It shows **"For: <tab>"**, the tab you came from. Tick **Use the Studio** (in the button
+   bar of every tab).
+3. Every main bone has a row, named as the skeleton calls it (`NPC L Thigh [LThg]`, ...), with **X / Y / Z** sliders
+   for **actor 1** and **actor 2**. Actor 2 is for OStim scenes only; for Animation and OAR mods its columns are
+   greyed out, and actor 1's values go on both the male and the female file.
+4. Press **Make again**: it re-runs the tab you came from, in seconds (the tracking is reused).
+
+**What the sliders do** (whole clip, degrees):
+- **X** bends the bone forward (+) or back.
+- **Y** tilts it sideways (+ toward the actor's left).
+- **Z** turns it about the vertical.
+
+They are measured in the body's own axes where the bone joins its parent: a thigh turns about the hips, a forearm
+about the elbow. The **NPC COM** row is different: it **moves** the whole body, in cm (X right, Y forward, Z up).
+
+**Mirror L / R** (on by default) copies a left bone's change to the right one, mirrored, and back. Examples:
+- **Knees together** (a thinner horse): `NPC L Thigh` **Y** to about **-10**. With Mirror on, the right thigh follows.
+- **Shoulders lower or higher:** `NPC L Clavicle` **X** or **Y**, a few degrees.
+- **Fingers:** tick *Show fingers* for the 30 finger bones.
+
+*Reset all* puts every slider back to 0. The Studio's values are saved in the job (`job.json`, *Save job*). Untick
+*Use the Studio* to make the animation exactly as tracked again. The arm twist bones are recalculated after the
+Studio, so the skin follows. For changes in only part of a clip, or anything more detailed, use Blender (below).
+
+For detailed work, enable *Also export for Blender (LE)* and fine-tune in Blender (experimental; see the
+README).
+
+## 9. Reference: every control in the window
+
+| Section | Control | What it does |
+|---|---|---|
+| Tabs | Animation / OAR mod / OStim pack | What you're making. Each tab shows its own settings (2.) next to the shared options (3.) |
+| 1. Video and output | Video / Browse / drop zone | The source video (hidden for OStim packs made from .hkx files) |
+| | Output folder | Where the mod folder and its `<mod name>.zip` are written (plus a `_vid2hkx_work` folder with intermediate files) |
+| | Mod name | The mod's folder name (blank = from the video name) |
+| 2. Animation (tab) | Bodies: Male / Female | One file per ticked body |
+| | Animation name | The file names: `<name>_male.hkx`, `<name>_female.hkx` (blank = from the video name) |
+| | Also place it as a vanilla replacement for | Also copies the files to the game's own path for that animation (male: `animations\<file>`, female: `animations\female\<file>`) |
+| | Also make a zip | Also makes `<mod name>.zip` with everything in the folder (the OAR and OStim tabs always do) |
+| 2. OAR mod (tab) | Bodies: Male / Female | One file per ticked body. OAR picks the right one for each character |
+| | Replaces | Which game animation is replaced (default `mt_idle.hkx`, the standing idle). You can type any file name |
+| | OAR priority | Higher beats other OAR mods. The default beats nearly everything |
+| | Plays for | Everyone / player only / NPCs only |
+| | Also write loose (non-OAR) files | Also copies the file to the vanilla path (only used when no OAR replacer wins) |
+| | Trim (s): start / end | Seconds to cut; end 0 = to the end of the clip (also in the other tabs) |
+| 2. OStim scene (tab) | From | *the video (1-4 people)* or *.hkx files I already have* |
+| | Scene name | The OStim scene name (blank = from the video or file name) |
+| | OStimNet intent | Intent tag(s) for OStimNet, free text, default *platonic* (section 5) |
+| | Scene description | What happens, for OStimNet / SkyrimNet (blank = automatic) |
+| | Actor rows (.hkx) | One file per actor + male / female / any; *+ Add actor*, *Remove last* |
+| | Keep bodies apart | Pushes actors apart where their spines would overlap (slim bodies; fine-tune with OStim's Align menu) |
+| | Join hands that nearly meet | Bends both arms so hands that come within ~30 cm meet |
+| Studio (tab) | For: / Mirror L / R / Show fingers / Reset all | Which tab *Make again* re-runs; mirrored left/right changes; finger rows; all sliders to 0 |
+| | Bone rows, X / Y / Z per actor | Turns that bone (degrees) for the whole clip; NPC COM moves the whole body (cm). Actor 2: OStim only ([The Studio](#the-studio)) |
+| | Use the Studio (button bar) | Applies the Studio's values in every tab; off = as tracked |
+| 2. Second angle (tab) | Second video | The same scene from another camera angle (same timing); scene name, intent, description, trim and the two couple options as in the OStim tab |
+| | Preview on the right | Shows the first video (mark M / F) or the second video (who is who) in the panel |
+| 3. Options | Track fingers (FAH) | Finger animation and better hand turns. Adds about 30 s |
+| | Hand orientation from FAH | Takes the hand turn from the hand tracker |
+| | Hand-to-head contact fix | Makes hands actually reach the head |
+| | Lock planted feet | Stops feet sliding when the person isn't stepping |
+| | Keep jumps | Lets the body leave the ground when no foot is planted |
+| | Make a preview video | The video next to the skeleton, front and side |
+| | Also export for Blender (LE) | 32-bit copies for the blender-hkx add-on |
+| | Loop blend | Seconds at the end blended back into the start |
+| 4. Manual adjustment | Partners (OStim) tab | *Adjust partner position*: closer / further, sideways, actor 2 up / down (cm); *Reset to 0* |
+| | Male / Female tabs | Shoulder height at rest, Shoulder lift when arms go up, Upper-arm twist smoothing, Max finger bend, *Reset to ... preset* (hover any slider for help) |
+| Who to convert | Preview and slider | The video, with a numbered box for every person after tracking |
+| | Click a box / Clear choice | Picks who is converted (gold box) |
+| | Tick boxes, All / None | Leave people out (unticked people are ignored in every tab) |
+| This PC | GPU memory / GPU load / RAM | Live use of the whole PC, every second (green; orange above 80%, red above 95%) |
+| | M / F / – buttons | OStim scenes: marks each person male or female, or leaves them out |
+| | Person ... is [ ] | Second angle, second video: which person from the first video this is |
+| | actor / any sex | OStim scenes: the person's actor number (men first) and whether either sex can play the role |
+| Buttons | Make animation / Make OAR mod / Make OStim pack / Make 2-angle pack, Cancel | Runs the open tab's job, or stops it |
+| | Save job... / Load job... | Saves or restores every setting (including which tab) |
+| | Open output folder / Open preview | After a run |
+
+## 10. Troubleshooting
+
+**In the program**
+
+The **This PC** bars at the bottom right show GPU memory, GPU load and RAM for the whole PC, live. Every job's log
+(`vid2hkx_log.txt`) also records your GPU and RAM at the start and the **peak use** at the end, so include it when you
+report a problem: it shows how close your PC came to its limits.
+
+| What you see | What to do |
+|---|---|
+| "Windows refused to start..." or "Access is denied" on the first run | Your antivirus is scanning the newly installed programs. Wait a minute, or allow the AR27 folder, then press Process again |
+| "Path too long" | Pick a shorter output folder, such as `D:\AR27mods` |
+| It stops and asks you to pick a person, or to mark M / F | That's expected (sections 4 and 5). Make the choice and press Process again |
+| "a bone jumps ... degrees in one frame ... not exporting" | The tracker flipped a limb. Trim out that part of the clip, or use a clearer video. If the bone is a finger (`Finger` in its name), you can also untick *Fingers*. AR27 already ignores brief glimpses of hidden hands, so this is now rare |
+| "person N is only visible in ...% of the clip: hidden (probably behind someone) ..." | They are hidden for too long (section 4, "When someone is hidden"). Use a clip or camera angle where everyone stays in view, trim the clip, or mark them **–** |
+| A two-person video shows 3 people | Made with an older AR27: one person hid behind the other and came back as a "new" person. Update AR27 and process again (the tracking is reused) |
+| "OStim puts men first" | Give the men the lowest actor numbers |
+| "...takes at most 4" | Leave some people out with **–** |
+| The scene doesn't show for two men (or two women) | It was made for a man and a woman. Remake it with **any sex** ticked on the role that can be played by either |
+| It stops or crashes during body tracking, and *This PC* shows GPU memory or RAM at red | The PC ran out of memory. Close other programs that use the graphics card (games, browsers with video), or use a shorter clip (trim it) |
+| Anything else that failed | The Log shows the reason. The mod folder's `vid2hkx_log.txt` has the full record; include it when you report a problem |
+
+**In game**
+
+| What you see | What to do |
+|---|---|
+| Nothing changed | Did you **run Pandora** after installing? Is the mod enabled, with high priority? |
+| OStim: the AR27 icon is there, but the scene doesn't move | Run Pandora again, then restart. In Pandora's `Engine.log` (in its output mod), look for a line like `FNIS Mod ... : AR27_<scene>`. If it's missing, the animations weren't registered; please report it with the log |
+| No AR27 icon in OStim | Check that the pack's `SKSE\Plugins\OStim\scenes\AR27\` and `Interface\OStim\icons\` folders made it into the game (the right side of MO2, *Data* tab) |
+| The character floats, sinks or leans | Check the preview. If it looks right there but wrong in game, report it, with front and side screenshots |
+| OStim partners stand inside each other or too far apart | Report it with screenshots and the source clip's name. Two-person placement is still being tuned |
+| Characters undress | They shouldn't: AR27 scenes tell OStim to keep clothes on. Please report it |
+
+## 11. Command line
+
+`vid2hkx_cli.py` runs the same engine as the window, for scripting and batch runs. Run it with the Python in your
+AR27 install:
+
+```
+python tools\app\vid2hkx_cli.py --video clip.mp4 --out D:\mods [--output animation|oar|ostim] [--bodies male,female] [--target mt_idle.hkx]
+python tools\app\vid2hkx_cli.py --job "D:\mods\<mod>\job.json"              (re-run a saved job)
+python tools\app\vid2hkx_cli.py --job job.json --set loop_blend=0             (change any setting)
+python tools\app\vid2hkx_cli.py --video two.mp4 --out D:\mods --output ostim --sex 0=male,1=female[,2=skip]
+    [--actors 0=1,1=2] [--any-sex 1] --scene-name "Dance"
+    [--intent platonic] [--description "..."]   (OStim scenes and test packs)
+python tools\app\vid2hkx_cli.py --hkx him.hkx --hkx her.hkx --hkx-sex male,female --scene-name "My dance" --out D:\mods
+python tools\app\vid2hkx_cli.py --video front.mp4 --video-b side.mp4 --out D:\mods --sex 0=male,1=female
+    --match 0=0,1=1[,2=skip]                     (second angle: second-video id = first-video id)
+    [--ignore 2,3] [--ignore-b 2]                (leave people out, any mode)
+```
+
+**Exit codes:**
+- **0:** done.
+- **1:** failed; the reason is on the last line.
+- **2:** bad arguments.
+- **3:** a choice is needed. The run lists the people and saves a labelled picture. Re-run with
+  `--person ID` (idle replacer), `--sex ID=male,ID=female,ID=skip` (OStim) or `--match B=A,B=skip` (second
+  angle). The re-run reuses the tracking.
+
+## 12. Rules and licences
+
+- **Non-commercial only.** The tracking models (FAB/FAH) are licensed for research and non-commercial use. Don't
+  sell animations made with AR27 or put them behind a paywall.
+- **No adult content.**
+- **Use videos you have the rights to,** with the consent of the people in them.
+- **Credit:** AR27 is Apache 2.0. Keep the NOTICE file crediting Coronerra / AR27 when you share or modify it.
+- SMPL, MANO and SAM 3D Body have their own licences, which you accepted when you downloaded them.
