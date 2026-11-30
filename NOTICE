@@ -1,0 +1,16 @@
+﻿Coronerra's Animation Revolution (AR27)
+Copyright 2026 Coronerra
+
+This product includes software developed by Coronerra as part of
+Coronerra's Animation Revolution (AR27): https://github.com/Coronerra/AR27
+
+Under the Apache License 2.0, anyone who redistributes this software or a modified
+version of it MUST keep this NOTICE file (credit to Coronerra / AR27) and state
+what they changed.
+
+Third-party components (not covered by this licence; see their own terms):
+- FAB / FAH (github.com/noahcao): code Apache-2.0; model weights research and NON-COMMERCIAL use only,
+  downloaded by each user.
+- SMPL, MANO, SAM 3D Body: separate licences, accepted by each user at sign-up; not redistributed.
+- serde-hkx (SARDONYX-sard), ffmpeg (gyan.dev builds): downloaded by the installer under their own licences.
+- XP32 Maximum Skeleton Special Extended skeleton data: MIT.
