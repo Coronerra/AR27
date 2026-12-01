@@ -82,6 +82,7 @@ DEFAULT_JOB = {
     "person_ignore_b": [],       # video B track ids unticked in the window
     "more_cameras": False,       # Camera angles tab: cameras 3-5 as well (ticked in the window)
     "more_views": [],            # cameras 3-5: [{"video": path, "match": {id: A id | "skip"}, "ignore": [ids]}]
+    "builder": None,             # Pack builder tab (output "builder"): the plan, see pack_builder.py (hub icon, series)
     "scene_name": "",            # OStim scene display name (default: from the video name)
     "ostim_intent": "platonic",  # OStimNet intent (scene tag), typed by the user; commas = several
     "ostim_description": "",     # OStimNet/SkyrimNet scene description (blank = automatic)
@@ -233,6 +234,20 @@ def vanilla_paths(out_mod, body, target_file, catalog=None):
         if body in catalog.files.get(stem.lower(), {}):
             out.append(os.path.join(out_mod, catalog.placement(stem, body)))
     return list(dict.fromkeys(os.path.normpath(x) for x in out))
+
+
+def build_pack(j, log=print):
+    """Pack builder tab (job output "builder"): finished AR27 scene packs -> one OStim pack named after the job's
+    mod_name, in output_dir (tools/app/pack_builder.py). Returns the result for the window / CLI."""
+    import pack_builder
+    t0 = time.time()
+    if not j.get("output_dir"):
+        raise ValueError("Pick an output folder first.")
+    res = pack_builder.build(j.get("builder") or pack_builder.new_plan(), j["output_dir"], j.get("mod_name") or "",
+                             load_config()["hkxc"], log=log)
+    res["builder"] = True
+    res["seconds"] = round(time.time() - t0, 1)
+    return res
 
 
 def job_paths_b(j, camera=2):

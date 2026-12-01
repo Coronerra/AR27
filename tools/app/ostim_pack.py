@@ -101,6 +101,34 @@ def intent_tags(intent):
     return [t for t in (x.strip().lower() for x in (intent or "").split(",")) if t]
 
 
+def write_anims(out_mod, pack, hkx_files, files, convert, work, source_note):
+    """One scene's animations: meshes/actors/character/animations/<pack>/<files[i]> (copied from hkx_files[i]) +
+    FNIS_<pack>_List.txt (events <pack>_0, _1, ...) + behaviors/FNIS_<pack>_Behavior.hkx (Pandora needs it).
+    Shared by test packs and the pack builder. Returns (the .hkx paths written, the behavior file)."""
+    anim_dir = os.path.join(out_mod, "meshes", "actors", "character", "animations", pack)
+    os.makedirs(anim_dir, exist_ok=True)
+    lines = ["Version V1.0", "", f"' {pack} ({source_note})"]
+    out_hkx = []
+    for ai, src in enumerate(hkx_files):
+        dst = os.path.join(anim_dir, files[ai])
+        if os.path.abspath(src) != os.path.abspath(dst):
+            shutil.copy2(src, dst)
+        out_hkx.append(dst)
+        # events stay <pack>_<0-based index> (OStim plays <animation>_<actor index>)
+        lines.append(f"b -Tn,AVbHumanoidFootIKDisable {pack}_{ai} {files[ai]}")
+    with open(os.path.join(anim_dir, f"FNIS_{pack}_List.txt"), "w", encoding="utf-8", newline="\r\n") as f:
+        f.write("\n".join(lines) + "\n")
+    beh_xml = os.path.join(work, f"FNIS_{pack}_Behavior.xml")
+    os.makedirs(work, exist_ok=True)
+    with open(beh_xml, "w", encoding="ascii", newline="\n") as f:
+        f.write(fnis_behavior.behavior_xml(pack, [(f"{pack}_{ai}", files[ai]) for ai in range(len(files))]))
+    beh_dir = os.path.join(out_mod, "meshes", "actors", "character", "behaviors")
+    os.makedirs(beh_dir, exist_ok=True)
+    behavior = os.path.join(beh_dir, f"FNIS_{pack}_Behavior.hkx")
+    convert(beh_xml, behavior)
+    return out_hkx, behavior
+
+
 def write_pack(out_mod, pack, title, hkx_files, sexes, length, convert, work, source_note, tags_extra=(),
                readme_extra=(), intent="platonic", description="", any_sex=None):
     """Package finished 64-bit .hkx files (one per actor, OStim actor order) as an OStim test pack.
@@ -112,28 +140,9 @@ def write_pack(out_mod, pack, title, hkx_files, sexes, length, convert, work, so
     n = len(hkx_files)
     intents = intent_tags(intent)
     description = (description or "").strip()
-    anim_dir = os.path.join(out_mod, "meshes", "actors", "character", "animations", pack)
-    os.makedirs(anim_dir, exist_ok=True)
-    lines = ["Version V1.0", "", f"' {pack} ({source_note})"]
-    out_hkx = []
     any_sex = [bool(a) or s == "any" for a, s in zip(any_sex or [False] * len(sexes), sexes)]
     files = [actor_file(pack, ai, s) for ai, s in enumerate(sexes)]
-    for ai, src in enumerate(hkx_files):
-        dst = os.path.join(anim_dir, files[ai])
-        if os.path.abspath(src) != os.path.abspath(dst):
-            shutil.copy2(src, dst)
-        out_hkx.append(dst)
-        # events stay <pack>_<0-based index> (OStim plays <animation>_<actor index>)
-        lines.append(f"b -Tn,AVbHumanoidFootIKDisable {pack}_{ai} {files[ai]}")
-    with open(os.path.join(anim_dir, f"FNIS_{pack}_List.txt"), "w", encoding="utf-8", newline="\r\n") as f:
-        f.write("\n".join(lines) + "\n")
-    beh_xml = os.path.join(work, f"FNIS_{pack}_Behavior.xml")
-    with open(beh_xml, "w", encoding="ascii", newline="\n") as f:
-        f.write(fnis_behavior.behavior_xml(pack, [(f"{pack}_{ai}", files[ai]) for ai in range(n)]))
-    beh_dir = os.path.join(out_mod, "meshes", "actors", "character", "behaviors")
-    os.makedirs(beh_dir, exist_ok=True)
-    behavior = os.path.join(beh_dir, f"FNIS_{pack}_Behavior.hkx")
-    convert(beh_xml, behavior)
+    out_hkx, behavior = write_anims(out_mod, pack, hkx_files, files, convert, work, source_note)
 
     scene_dir = os.path.join(out_mod, "SKSE", "Plugins", "OStim", "scenes", "AR27")
     os.makedirs(scene_dir, exist_ok=True)

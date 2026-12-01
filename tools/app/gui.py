@@ -16,6 +16,7 @@ from tkinter import filedialog, messagebox, ttk
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pipeline  # noqa: E402
+import gui_builder  # noqa: E402
 
 try:
     from tkinterdnd2 import DND_FILES, TkinterDnD  # optional
@@ -42,6 +43,8 @@ MODES = [  # (job "output", tab title, what the tab makes, Process button text)
     ("angle2", "Camera angles", "Two to five videos of the same scene from different camera angles -> one OStim "
                                 "pack. The other views fill in what the first can't see (experimental).",
      "Make multi-angle pack"),
+    ("builder", "Pack builder", "Finished AR27 scene packs -> one real OStim pack: your own hub and icons, scenes "
+                                "in series (Next / Back). No video needed.", "Build OStim pack"),
     ("studio", "Studio", "Bone-by-bone fine-tuning for up to two actors, for the whole clip or a time range. Tick 'Use "
                          "the Studio', set the sliders, then 'Make again' re-runs the tab you came from.", "Make again"),
 ]
@@ -91,7 +94,7 @@ class Tooltip:
             self.tip = None
 
 
-class App:
+class App(gui_builder.BuilderTab):
     def __init__(self, root, initial_video=None):
         self.root = root
         self.worker = None
@@ -333,6 +336,8 @@ class App:
         self._build_tab_ostim(self.page_mid["ostim"], pad)
         self._build_tab_angle2(self.page_mid["angle2"], pad)
         self._build_tab_studio(self.page_mid["studio"])
+        self._build_tab_builder(self.page_mid["builder"], pad, C, Tooltip, HAVE_DND,
+                                DND_FILES if HAVE_DND else None)
 
         # options (shared; Blender export is in every tab)
         op = self.op = ttk.LabelFrame(main, text="3. Options", padding=6)
@@ -1253,8 +1258,14 @@ class App:
             self.studio_for.config(text=f"For: {title} tab" + ("" if self._out_mode in ("ostim", "angle2") else
                                                                 "  (one actor)"))
             self._studio_rows()
+        elif key == "builder":                  # no video: output folder + mod name (= the pack name) only
+            self.io.config(text="1. Output (Mod name = the pack's name)")
+            self.io.pack(in_=pg, fill="x", before=mid)
+            self.act.pack(in_=pg, fill="x", pady=(6, 2), after=mid)
+            self._b_redraw()
         else:
             self._out_mode = key
+            self.io.config(text="1. Video and output")
             self.io.pack(in_=pg, fill="x", before=mid)
             self.op.pack(in_=mid, side="left", fill="both", expand=True, padx=(4, 0))
             self.act.pack(in_=pg, fill="x", pady=(6, 2), after=mid)
@@ -1265,7 +1276,7 @@ class App:
     def _ostim_source_changed(self):
         hkx = self._from_hkx()
         for w in self.video_rows:
-            (w.grid_remove if hkx else w.grid)()
+            (w.grid_remove if hkx or self._mode() == "builder" else w.grid)()
         if hasattr(self, "ost_video"):
             (self.ost_hkx if hkx else self.ost_video).tkraise()
             self.ost_video.grid() if not hkx else self.ost_video.grid_remove()
@@ -1803,6 +1814,7 @@ class App:
         self._out_mode = out if out in keys else "oar"
         self.tabs.select(keys.index(out) if out in keys else 1)
         self.var["ostim_source"].set(j.get("ostim_source") or "video")
+        self._b_load(j.get("builder"))
         if j.get("ostim_hkx"):
             while self.hkx_rows:
                 self.hkx_rows.pop()[0].destroy()
@@ -1872,6 +1884,7 @@ class App:
         j["scene_name"] = self.var["scene_name"].get().strip()
         j["ostim_intent"] = self.var["ostim_intent"].get().strip()
         j["ostim_description"] = self.var["ostim_description"].get().strip()
+        j["builder"] = self._b_job()
         return j
 
     # ---------- actions ----------
@@ -1929,6 +1942,15 @@ class App:
         j = self._form_to_job()
         if self._from_hkx():
             return self._start_hkx_pack(j)
+        if j["output"] == "builder":
+            with open(LAST_JOB, "w", encoding="utf-8") as f:
+                json.dump(j, f, indent=2)
+            self.logbox.delete("1.0", "end")
+            self.job_runner = None
+            if self._start_builder(j, self.q.put):
+                self.btn_go.config(state="disabled")
+                self.step_lbl.config(text="Building the OStim pack...")
+            return
         if not j["video"] or not os.path.exists(j["video"]):
             messagebox.showerror("vid2hkx", "Choose a video file first.")
             return
@@ -2068,7 +2090,11 @@ class App:
                                    "it in), then RUN PANDORA (or Nemesis) before playing." if data.get("zip") else
                                    "Install the mod folder with your mod manager, then RUN PANDORA (or Nemesis) "
                                    "before playing.")
-                        if data.get("ostim_scene"):
+                        if data.get("builder"):
+                            msg = (f"Done!\n\n{install}\n\nYour pack: {data['series']} series, {data['scenes']} "
+                                   f"scenes, {data['icons']} icons.\nIn game: start an OStim scene with these actors, "
+                                   "pick your pack's icon from the standing idle, then a series.")
+                        elif data.get("ostim_scene"):
                             where = ("In game: start an OStim scene with these actors, pick the AR27 icon, then "
                                      "the scene." if data.get("ostim_hub") else
                                      f"Start it by its scene id: {data['ostim_scene']}.")

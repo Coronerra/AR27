@@ -48,7 +48,9 @@ def main(argv=None):
     ap.add_argument("--conditions", dest="oar_conditions", choices=["everyone", "player", "npcs"])
     ap.add_argument("--trim", help="start,end in seconds (end 0 = to the end)")
     ap.add_argument("--person", type=int, help="multi-person clips: which person to convert (the id the run lists)")
-    ap.add_argument("--output", choices=["animation", "oar", "ostim"], help="animation = plain .hkx files; oar = OAR mod (default); ostim = OStim scene")
+    ap.add_argument("--output", choices=["animation", "oar", "ostim", "builder"],
+                    help="animation = plain .hkx files; oar = OAR mod (default); ostim = OStim scene; builder = "
+                         "OStim pack from finished scene packs (the plan is the job's 'builder' entry; use --job)")
     ap.add_argument("--sex", help="OStim scene: each person by id: male, female or skip, e.g. 0=male,1=female,2=skip")
     ap.add_argument("--any-sex", help="OStim scene: person ids whose role either sex can play, e.g. 1 or 0,1")
     ap.add_argument("--actors", help="OStim scene: actor numbers by id (men first), e.g. 3=1,0=2 (default: men "
@@ -147,6 +149,14 @@ def main(argv=None):
             json.dump(job, f, indent=2)
         print("saved", a.save_job)
         return 0
+    if job.get("output") == "builder":            # Pack builder: no video (the plan is in the job)
+        try:
+            res = pipeline.build_pack(job, log=lambda m: print(m, flush=True))
+            print("RESULT " + json.dumps(res))
+            return 0
+        except Exception as e:  # noqa: BLE001
+            print(f"FAILED: {e}")
+            return 1
     if not job.get("video") or not job.get("output_dir"):
         ap.print_usage()
         print("error: --video and --out (or --job) are required")

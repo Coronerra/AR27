@@ -28,7 +28,7 @@ using the program. Installing it is covered in **[installer/README_INSTALL.md](i
 
 ## 1. What you can make
 
-The window has **four tabs at the top**, one per kind of output, plus the **Studio** for bone-by-bone fine-tuning. Each tab shows everything that output needs,
+The window has **five tabs at the top**, one per kind of output, plus the **Studio** for bone-by-bone fine-tuning. Each tab shows everything that output needs,
 so pick the tab and fill it in from top to bottom.
 
 | Tab | From | What you get | Needs in game |
@@ -37,6 +37,7 @@ so pick the tab and fill it in from top to bottom.
 | **OAR mod** | A video of one person (or one picked from several) | A mod that replaces a game animation (the standing idle, a run, an attack...), with separate male and female files, optionally fitted to the game's own version | XPMSSE, Open Animation Replacer, Pandora or Nemesis |
 | **OStim pack** *(experimental)* | A video of 1 to 4 people (2 recommended), **or** `.hkx` animations you already have | An AR27 OStim test pack: one animation per actor, placed together | XPMSSE, OStim Standalone, Pandora or Nemesis |
 | **Camera angles** *(experimental)* | Two to five videos of the same scene from different camera angles | The same OStim test pack, with what one camera can't see filled in from the others ([Camera angle](#second-angle-two-camera-angles)) | As OStim pack |
+| **Pack builder** | Finished AR27 scene packs (from the OStim pack or Camera angles tab) | **A real OStim pack**: your own name, hub and icons, scenes in series with Next / Back buttons ([Pack builder](#building-a-real-ostim-pack-the-pack-builder)) | XPMSSE, OStim Standalone, Pandora or Nemesis |
 | **Studio** | The animation or pack you just made (any tab) | The same output with your own bone-by-bone fixes: a shoulder angle, knees together for a thinner horse ([The Studio](#the-studio)) | Same as that tab |
 
 *Also export for Blender (LE)* is in every tab, for fine-tuning in Blender.
@@ -47,7 +48,7 @@ so pick the tab and fill it in from top to bottom.
 - They're tagged **platonic** by default, so OStimNet keeps them out of adult scenes. You can change this
   (see [OStimNet intent and description](#ostimnet-intent-and-description)).
 
-Once an animation works, move it into your own pack.
+Once an animation works, move it into your own pack: the **Pack builder** tab does that for you (section 6).
 
 ## 2. Recording or choosing a good video
 
@@ -394,6 +395,51 @@ AR27 handles the fiddly parts for you:
   standing pose, under every mix of men and women the scene can play for. Any other mix is started by its scene
   ID, which the pack's README gives you.
 
+<a id="building-a-real-ostim-pack-the-pack-builder"></a>
+### Building a real OStim pack: the Pack builder
+
+Test packs all sit under the AR27 icon, one scene at a time. When your scenes work, the **Pack builder** tab puts
+them together into **your own pack**: your pack's name and icon in OStim's menu, and the scenes arranged in
+**series** that you step through with Next and Back.
+
+```
+Main hub ─┬─ Series 1: scene 1 ── scene 2 ── scene 3
+          ├─ Series 2: scene 1 ── scene 2 ── scene 3
+          └─ Series 3: scene 1 ── scene 2
+```
+
+1. Open the **Pack builder** tab. Choose an **Output folder** and type your pack's name in **Mod name**: it is the
+   name in OStim's menu, and every scene id in the pack starts with it, so it never clashes with AR27 test packs or
+   other packs. Pick a name no other pack uses.
+2. **Hub icon:** *Choose...* a picture (`.png`, `.jpg` or `.dds`; AR27 makes it into an OStim icon). Leave it and
+   the pack uses the AR27 icon.
+3. The tree shows the hub and the **first scene's box**. Click a box, then *Scene pack...* (a pack folder) or
+   *.zip...*, or **drop the pack folder or zip on the box**. Use the finished packs the **OStim pack** or **Camera
+   angles** tab made (the folder or its zip). If that pack holds several scenes, choose one in the list.
+4. **Name** is the text on the scene's button (blank = the scene's own name). **Icon** is the picture on the button
+   that leads to the scene; *Pack's* uses the icon its pack had. Use the same picture for several scenes and the
+   pack carries it only once.
+5. **+ Add after** adds the next scene of the same series (a progression: Next from this scene, Back from the next
+   one). **+ Add below (new series)** starts a new series off the hub. *Remove*, *< Move* and *Move >* rearrange.
+   You can also drop a pack on the empty space below the tree to start a new series with it.
+6. Tick **Last scene of each series: 'Back to the start'** if you want a button from the end of each series back to
+   its first scene.
+7. Press **Build OStim pack**. You get the mod folder and its zip; install it, **run Pandora** and restart.
+
+**In game:** start an OStim scene with the actors, pick your pack's icon from the standing idle, then a series. In a
+scene, the next scene's icon moves on and **Back** (the arrow) goes one scene back; from a series' first scene,
+Back returns to your pack's menu.
+
+Rules the builder checks for you:
+- **Every scene in a series needs the same actors** (for example all MF). OStim can't step between scenes with
+  different casts, so the builder says which series mixes them; put the others in a series of their own. Different
+  series can have different casts: each shows only for the actors it fits.
+- Clothes stay on and the scenes keep the OStimNet intent and description they were made with.
+- There is **no climax or orgasm button**: AR27 packs are not adult content (see section 12).
+
+Your plan is saved with the job (*Save job...*), and every built pack has a `pack_plan.json`. A built pack can also
+be used as a source in a new pack.
+
 ## 7. Putting it in the game
 
 **What you need installed:**
@@ -549,6 +595,12 @@ README).
 | 2. Camera angles (tab) | Camera 2 video | The same scene from another camera angle (same timing); scene name, intent, description, trim and the two couple options as in the OStim tab |
 | | More cameras: [Camera 3-5] | Tick for up to 5 cameras in all; pick camera 3, 4 or 5 in the list, then its video. Empty boxes are skipped |
 | | Preview on the right: camera | Shows camera 1 (the first video: mark M / F) or camera 2-5 (who is who) in the panel |
+| 2. Pack builder (tab) | Hub icon: Choose... / AR27 icon | Your pack's icon in OStim's menu (.png / .jpg / .dds; made into an OStim icon) |
+| | Last scene of each series: 'Back to the start' | A button from the end of each series to its first scene |
+| | The tree | The hub and one row per series; click a box to edit it, drop a pack folder / zip on it |
+| | Scene pack... / .zip... / scene list | The finished AR27 pack for this box, and which of its scenes |
+| | Name / Icon: Choose... / Pack's | The scene's button text and icon |
+| | + Add after / + Add below (new series) / Remove / < Move / Move > | Build the series |
 | 3. Options | Track fingers (FAH) | Finger animation and better hand turns. Adds about 30 s |
 | | Hand orientation from FAH | Takes the hand turn from the hand tracker |
 | | Hand-to-head contact fix | Makes hands actually reach the head |
@@ -567,7 +619,7 @@ README).
 | | M / F / – buttons | OStim scenes: marks each person male or female, or leaves them out |
 | | Person ... is [ ] | Camera angles, cameras 2-5: which person from the first video this is |
 | | actor / any sex | OStim scenes: the person's actor number (men first) and whether either sex can play the role |
-| Buttons | Make animation / Make OAR mod / Make OStim pack / Make multi-angle pack, Cancel | Runs the open tab's job, or stops it |
+| Buttons | Make animation / Make OAR mod / Make OStim pack / Make multi-angle pack / Build OStim pack, Cancel | Runs the open tab's job, or stops it |
 | | Save job... / Load job... | Saves or restores every setting (including which tab) |
 | | Open output folder / Open preview | After a run |
 
@@ -621,6 +673,8 @@ python tools\app\vid2hkx_cli.py --video front.mp4 --video-b side.mp4 --out D:\mo
     --match 0=0,1=1[,2=skip]                     (camera 2: its id = first-video id)
     [--video3 back.mp4 --match3 0=1,1=0]          (cameras 3-5: --video3..5, --match3..5, --ignore3..5)
     [--ignore 2,3] [--ignore-b 2]                (leave people out, any mode)
+python toolsppid2hkx_cli.py --job my_pack_job.json                       (Pack builder: a job saved from that
+                                                                            tab, output "builder")
 ```
 
 **Exit codes:**
