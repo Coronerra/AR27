@@ -129,5 +129,7 @@ I mostly stayed hidden in the shadows after that, helping other modders beta tes
 - [tetherball88](https://github.com/tetherball88)
 - [nicklo8382-sys](https://github.com/nicklo8382-sys)
 - [JezebelGraves](https://github.com/JezebelGraves)
+- [MinLL](https://github.com/MinLL)
+- [goncalo22](https://github.com/goncalo22)
 
 </details>
