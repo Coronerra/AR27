@@ -62,8 +62,11 @@ installer writes the steps to **`Blender_addon\HOW_TO_INSTALL_AND_USE.txt`** in 
 ## Troubleshooting
 - **"invalid peer certificate" / download errors:** antivirus HTTPS scanning (Norton, Kaspersky...). The installer
   already trusts the Windows certificate store; re-run it. If it persists, pause web scanning during install.
-- **"Access is denied" on the first conversion:** antivirus (seen with Norton) is scanning the newly installed
-  programs. Wait for it to finish (or allow the AR27 folder), then press the Make button again.
+- **"Access is denied", or the PC freezes, on the first conversion:** antivirus is checking the newly installed
+  programs the first time they run. Norton's **CyberCapture** can hold them (and sometimes the whole PC) for a few
+  minutes while it uploads and scans them. Wait for it to finish, then press the Make button again: the tracking
+  that already finished is reused. To avoid it, add your AR27 folder to your antivirus's exclusions (in Norton:
+  Settings > Antivirus > Scans and Risks > Exclusions) before the first conversion.
 - **SAM 3D Body download refused:** your access isn't approved yet (check your e-mail), or the token was mistyped.
   Run `install.bat` again later.
 - **Something failed:** read `install_log.txt` in your AR27 folder, fix it, and run `install.bat` again.

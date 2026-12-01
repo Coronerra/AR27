@@ -153,10 +153,20 @@ Say '  OK' 'Green'
 
 # ---- 2. venvs + torch ----
 Step '2. Python environments + PyTorch with CUDA 12.8 (about 2.7 GB each time; be patient)'
+# The CUDA build is required: a plain "pip install" of FAB/FAH would otherwise pull PyPI's CPU-only torch.
+# The probe result is forced to a string: in Windows PowerShell 5.1, ($null -notmatch 'x') is FALSE, so an empty
+# probe (torch not installed yet) used to look like "already installed" and the step was skipped (found 2026-12-01).
+function Torch-Ok($v) { [string](Quiet "$v\Scripts\python.exe" @('-c', 'import torch;print(torch.__version__)')) -match '^2\.11\.0\+cu128' }
+function Ensure-Torch($v) {
+  if (-not (Torch-Ok $v)) {
+    Say "  installing PyTorch (CUDA 12.8) into $(Split-Path $v -Leaf) ..."
+    Run $UV (@('pip', 'install', '--python', "$v\Scripts\python.exe", '--reinstall-package', 'torch', '--reinstall-package', 'torchvision') + $TORCH + @('--index-url', $TORCH_INDEX))
+    if (-not (Torch-Ok $v)) { Fail "PyTorch with CUDA did not install into $(Split-Path $v -Leaf) (see install_log.txt)" }
+  }
+}
 foreach ($v in @($VFAB, $VFAH)) {
   if (-not (Test-Path "$v\Scripts\python.exe")) { Run $UV @('venv', $v, '--python', $PY) }
-  $have = Quiet "$v\Scripts\python.exe" @('-c', 'import torch;print(torch.__version__)')
-  if ($have -notmatch '^2\.11\.0') { Say "  installing PyTorch into $(Split-Path $v -Leaf) ..."; Run $UV (@('pip', 'install', '--python', "$v\Scripts\python.exe") + $TORCH + @('--index-url', $TORCH_INDEX)) }
+  Ensure-Torch $v
 }
 Say '  OK' 'Green'
 
@@ -179,6 +189,7 @@ foreach ($r in @(@('FAB', 'noahcao/FAB', $FAB_COMMIT, $VFAB), @('FAH', 'noahcao/
     Set-Content -LiteralPath $mark -Value $r[2] -Encoding ascii
   }
   Run $UV @('pip', 'install', '--python', "$($r[3])\Scripts\python.exe", '-e', $d)
+  Ensure-Torch $r[3]                                 # never let FAB's / FAH's own requirements swap in a CPU torch
   Say "  $($r[0]) $($r[2].Substring(0, 7)): OK" 'Green'
 }
 Run $UV @('pip', 'install', '--python', "$VFAB\Scripts\python.exe", 'tkinterdnd2==0.7.0')
