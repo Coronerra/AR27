@@ -127,12 +127,27 @@ class App(gui_builder.BuilderTab):
         root.geometry("1420x1025")      # fits a 1080p screen with the taskbar
         root.minsize(1240, 760)
         self._apply_theme()
+        try:                                # the AR27 icon in the title bar and the taskbar
+            root.iconbitmap(default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "ar27.ico"))
+        except tk.TclError:
+            pass
         self._build()
         self._load_job_into_form(self._initial_job())
         if initial_video:
             self.var["video"].set(initial_video)
             self._video_changed()
         root.after(100, self._poll)
+        root.after(1200, self._check_signups)
+
+    def _check_signups(self):
+        """A fresh install whose sign-up downloads aren't set up yet: say so once, plainly, at start."""
+        try:
+            missing = pipeline.missing_signups()
+        except Exception:  # noqa: BLE001
+            return
+        if missing:
+            messagebox.showinfo(APP_NAME, pipeline.signups_text(missing) + "\n\nThe Pack builder and OStim packs from "
+                                ".hkx files work without them.")
 
     # ---------- look ----------
     def _apply_theme(self):

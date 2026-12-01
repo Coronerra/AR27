@@ -66,17 +66,18 @@ ready-to-install Open Animation Replacer mod for male and female characters (XP3
 |---|---|
 | **GPU** | **NVIDIA with CUDA** and a recent driver (CUDA 12.8 support; RTX 50-series needs a 2025 or newer driver). AMD and Intel graphics are not supported |
 | **GPU memory (VRAM)** | **At least 12 GB.** A 6-second two-person clip used **10.1 GB** during body tracking on our test PC (RTX 5090); longer clips and more people need more. With less, it may run out of memory partway through. The installer checks and warns you |
-| **System** | Windows 10/11, 64-bit; about **25 GB** of free disk; Git for Windows |
+| **System** | Windows 10/11, 64-bit; about **25 GB** of free disk (Python, PyTorch and CUDA come with AR27) |
 | **In game** | Skyrim SE/AE with XP32 Maximum Skeleton (XPMSSE), Pandora (or Nemesis), plus Open Animation Replacer for idle replacers or OStim Standalone for OStim scenes |
 
 Tested on an RTX 5090 (32 GB) with 64 GB of RAM. The window's **This PC** bars and every job's log show how much GPU
 memory and RAM your PC used, so you can see how close it comes to its limits.
 
 ## Install
-See **[installer/README_INSTALL.md](installer/README_INSTALL.md)**: you need an NVIDIA GPU with CUDA and at least 12 GB of
-GPU memory, ~25 GB of disk,
-Git for Windows, and three free sign-ups (SMPL, MANO, SAM 3D Body) whose files the licences don't let us
-redistribute.
+Download **`AR27_<version>.zip`** from **Releases**, unpack it (for example to `D:\`, giving `D:\AR27`) and
+double-click **`install.bat`**: it sets up everything inside that folder and walks you through three free sign-ups
+(SMPL, MANO, SAM 3D Body) whose files the licences don't let us redistribute. Then start AR27 with its shortcut.
+You need an NVIDIA GPU (at least 12 GB of GPU memory) and ~25 GB of disk; no Python, Git or CUDA install.
+Step by step: **[installer/README_INSTALL.md](installer/README_INSTALL.md)**.
 
 ## How to use it
 The **[user manual](MANUAL.md)** covers recording a good video, making idle replacers, new runs, walks and attacks,

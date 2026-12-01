@@ -1,62 +1,57 @@
 # AR27 (Coronerra's Animation Revolution): installation
 
 Turns a video of a person into a Skyrim SE/AE animation mod. This is a **portable** install, like ComfyUI
-portable: everything goes into one folder you choose, with nothing installed system-wide and no admin rights
-needed.
+portable: everything goes into one folder, with nothing installed system-wide and no admin rights needed.
 
 ## What you need first
 | | |
 |---|---|
 | Windows 10/11, 64-bit | |
-| **NVIDIA GPU with CUDA** and a recent driver | Tested on an RTX 5090. Other recent NVIDIA cards should work, slower |
+| **NVIDIA GPU** with a recent driver | Tested on an RTX 5090. Other recent NVIDIA cards should work, slower. CUDA comes with AR27 (inside PyTorch): you only need the normal NVIDIA driver |
 | **At least 12 GB of GPU memory (VRAM)** | A 6-second two-person clip used 10.1 GB during body tracking. With less, it may run out of memory (the installer warns you) |
 | **~25 GB free disk** | Python, PyTorch, the AI models |
-| **Git for Windows** | https://git-scm.com/download/win (default options are fine) |
-| In Skyrim: **XP32 Maximum Skeleton (XPMSSE)**, **Open Animation Replacer**, **Pandora** (or Nemesis) | To play the animations you make |
+| In Skyrim: **XP32 Maximum Skeleton (XPMSSE)**, **Open Animation Replacer**, **Pandora** (or Nemesis); **OStim Standalone** for OStim packs | To play the animations you make |
 
-## Step 1: run the installer
-1. Make an **empty folder with no spaces in its path**, e.g. `D:\AR27`.
-2. Get AR27 into it, either way:
-   - **From a release (recommended):** on the repo page, under **Releases** (right side), download
-     **`AR27_<version>.zip`** and extract it into `D:\AR27` (so you have `D:\AR27\installer\`, `D:\AR27\tools\`, ...).
-   - **Latest code:** click **Code → Download ZIP**, then extract the *contents* of its top folder into `D:\AR27`.
+Nothing else: Python, Git and CUDA are **not** needed on your PC (AR27 brings its own Python).
 
-   Then double-click **`installer\install.bat`**.
-3. The installer downloads and sets up Python, PyTorch, FAB and FAH (the body and hand
-   trackers), their model weights, ffmpeg and the Havok converter. **Every download is checksum-verified.**
-   The first time takes a while (about 8 GB download).
-4. At the end it lists the **3 sign-up downloads** it can't get by itself (step 2). That's expected.
+## Step 1: unpack and install
+1. Download **`AR27_<version>.zip`** from the repo's **Releases** (right side of the repo page).
+2. Unpack it somewhere **without spaces in the path**, for example straight onto `D:\`. You get one folder,
+   **`D:\AR27`**, with `install.bat` in it.
+3. Double-click **`install.bat`**. A window opens and shows every step. It downloads and sets up Python, PyTorch,
+   FAB and FAH (the body and hand trackers), their model weights, ffmpeg and the Havok converter, all inside
+   `D:\AR27`. **Every download is checksum-verified.** The first time takes a while (about 6 GB).
+4. It makes an **AR27 shortcut** (with the AR27 icon) in the folder and asks whether you want one on your desktop.
+
+*Latest code instead of a release:* **Code > Download ZIP**, unpack it, then double-click `installer\install.bat`
+(same installer).
 
 ## Step 2: three free sign-ups (the licences don't allow us to ship these files)
-Make free accounts and download these files. **Don't unzip anything:** drop the files as they are into the
-**`USER_DOWNLOADS`** folder inside your AR27 folder.
+At the end, the installer walks you through three free downloads. It opens each page in your browser for you.
 
-| # | What | Where to sign up | What to download | Drop into `USER_DOWNLOADS` as |
-|---|---|---|---|---|
-| 1 | **SMPL** (body model) | https://smpl.is.tue.mpg.de (Register, accept the licence) | Downloads → **"SMPL for Python, version 1.1.0"** | `SMPL_python_v.1.1.0.zip` (as downloaded) |
-| 2 | **MANO** (hand model) | https://mano.is.tue.mpg.de (Register, accept the licence) | Downloads → **"Models & Code"** | `mano_v1_2.zip` (as downloaded) |
-| 3 | **SAM 3D Body** (Meta) | https://huggingface.co/facebook/sam-3d-body-dinov3 (needs a free Hugging Face account; click **"Agree and access repository"**. **Meta approves requests by hand**, which can take a while) | Once approved: the files **`model_config.yaml`** and **`assets/mhr_model.pt`** (the big `model.ckpt` is NOT needed) | a folder named **`sam-3d-body-dinov3`** containing `model_config.yaml` and `assets\mhr_model.pt` |
+| # | What | You do | The installer does |
+|---|---|---|---|
+| 1 | **SMPL** (body model) | On https://smpl.is.tue.mpg.de register (free), accept the licence, then under Downloads download **"SMPL for Python", version 1.1.0** | Waits until the browser has saved `SMPL_python_v.1.1.0.zip` in your **Downloads** folder, moves it into `USER_DOWNLOADS` and sets it up |
+| 2 | **MANO** (hand model) | On https://mano.is.tue.mpg.de register (free), accept the licence, then download **"Models & Code"** | Same: picks up `mano_v1_2.zip` from Downloads and converts it |
+| 3 | **SAM 3D Body** (Meta) | On https://huggingface.co/facebook/sam-3d-body-dinov3 (free Hugging Face account) fill in the access form. **Meta approves requests by hand**, which can take a while; you get an e-mail. Then make an **access token** (type *Read*) at https://huggingface.co/settings/tokens and paste it into the installer window | Downloads the two small files it needs with your token. **The token is used for this download only and is not saved** |
 
-Then **run `install.bat` again**. It finds the files, sets them up (and checks `mhr_model.pt`'s checksum) and
-finishes. You can run it again any time; finished steps are skipped.
+- Press **S** while it waits to skip one for now, or just press Enter at the token question.
+- **Run `install.bat` again any time** to finish: finished steps are skipped, and it finds downloads already in
+  your Downloads folder by itself.
+- AR27 never asks for your SMPL, MANO or Hugging Face password: you log in on those sites yourself, in your browser.
+- Already have them? Drop `SMPL_python_v.1.1.0.zip`, `mano_v1_2.zip` and a `sam-3d-body-dinov3` folder (with
+  `model_config.yaml` and `assets\mhr_model.pt`) into `USER_DOWNLOADS` and run `install.bat`.
 
-Example of a correct `USER_DOWNLOADS` folder:
-```
-D:\AR27\USER_DOWNLOADS\
-    SMPL_python_v.1.1.0.zip
-    mano_v1_2.zip
-    sam-3d-body-dinov3\
-        model_config.yaml
-        assets\
-            mhr_model.pt
-```
+When everything is set up the window says **DONE**. Press any key to close it.
 
 ## Step 3: use it
-- Double-click **`AR27.bat`** (or drag a video onto it).
-- Choose an output folder, then press **Process video**. Install the resulting mod folder with your mod manager,
-  then **run Pandora (or Nemesis)** and start the game.
-- The first run of a video takes a few minutes. Changing sliders and processing again takes seconds.
-- Best videos: one person, still camera, whole body visible, good light, 5-60 seconds.
+- Double-click the **AR27** shortcut (or drag a video onto `AR27.bat`).
+- Pick a tab, choose a video and an output folder, then press the Make button. Install the resulting mod with your
+  mod manager, then **run Pandora (or Nemesis)** and start the game.
+- If a sign-up download is still missing, AR27 tells you which one when it starts.
+- The first run of a video takes a few minutes. Changing sliders and making it again takes seconds.
+- Best videos: one person, still camera, whole body visible, good light, 5-60 seconds. The user manual
+  (`app\MANUAL.md`) covers everything else.
 
 ## Optional: fine-tune in Blender
 *Experimental.* AR27 can export your animation for the **blender-hkx** add-on (by jgernandt). The add-on isn't
@@ -68,11 +63,14 @@ installer writes the steps to **`Blender_addon\HOW_TO_INSTALL_AND_USE.txt`** in 
 - **"invalid peer certificate" / download errors:** antivirus HTTPS scanning (Norton, Kaspersky...). The installer
   already trusts the Windows certificate store; re-run it. If it persists, pause web scanning during install.
 - **"Access is denied" on the first conversion:** antivirus (seen with Norton) is scanning the newly installed
-  programs. Wait for it to finish (or allow the AR27 folder), then press "Process video" again.
+  programs. Wait for it to finish (or allow the AR27 folder), then press the Make button again.
+- **SAM 3D Body download refused:** your access isn't approved yet (check your e-mail), or the token was mistyped.
+  Run `install.bat` again later.
 - **Something failed:** read `install_log.txt` in your AR27 folder, fix it, and run `install.bat` again.
-- **Check without installing:** `install.bat -CheckOnly`.
+- **Check without installing:** run `install.bat -CheckOnly` from a command prompt.
 
 ## Licences (important)
+- AR27's own code: Apache-2.0 (`app\LICENSE`, credit required: `app\NOTICE`).
 - The FAB/FAH model weights are licensed for **research and non-commercial use only**. Don't sell animations made
   with AR27 or put them behind a paywall.
 - SMPL, MANO and SAM 3D Body have their own licences, which you accept when you sign up.

@@ -96,6 +96,30 @@ SECOND = "_angle2"           # video B's work folder: <work>_angle2 (camera n: <
 MAX_CAMERAS = 5             # Camera angles tab: the first video + up to 4 more
 
 
+SIGNUPS = [  # (name, file under toolchain_root, needed only with fingers on, where users get it)
+    ("SMPL (body model)", os.path.join("cache", "fab", "body_models", "smpl", "SMPL_NEUTRAL.pkl"), False,
+     "smpl.is.tue.mpg.de"),
+    ("SAM 3D Body", os.path.join("cache", "fab", "sam-3d-body-dinov3", "model_config.yaml"), False,
+     "huggingface.co/facebook/sam-3d-body-dinov3"),
+    ("MANO (hand model)", os.path.join("cache", "fah", "mano", "MANO_RIGHT.pkl"), True, "mano.is.tue.mpg.de"),
+]
+
+
+def missing_signups(cfg=None, fingers=True):
+    """The sign-up downloads not set up yet in this install: [(name, site)]. Empty = ready to convert videos."""
+    cfg = cfg or load_config()
+    root = cfg["toolchain_root"]
+    return [(n, site) for n, rel, hands, site in SIGNUPS
+            if (fingers or not hands) and not os.path.exists(os.path.join(root, rel))]
+
+
+def signups_text(missing):
+    lines = "\n".join(f"  - {n} ({site})" for n, site in missing)
+    return ("AR27 still needs these free sign-up downloads before it can convert videos:\n" + lines +
+            "\n\nDownload them, then run install.bat again (in your AR27 folder): it finds them in your "
+            "Downloads folder and sets them up. Step by step: README_INSTALL.md.")
+
+
 def load_config():
     cfg = dict(DEFAULT_CONFIG)
     if os.path.exists(CONFIG_PATH):
@@ -437,6 +461,9 @@ class Job:
             raise ValueError("Pick a video file first.")
         if not j.get("output_dir"):
             raise ValueError("Pick an output folder first.")
+        missing = missing_signups(self.cfg, fingers=j.get("fingers", True))
+        if missing:
+            raise ValueError(signups_text(missing))
         mod, anim, out_mod, work = job_paths(j)
         # Windows MAX_PATH (260): the OAR tree is deep, so check the longest file now, not after minutes of tracking
         deepest = os.path.join(os.path.abspath(out_mod), "meshes", "actors", "character", "animations",

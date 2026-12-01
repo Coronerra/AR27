@@ -1,5 +1,7 @@
 """Windows port of FAB's scripts/download_g1.sh (FAB @ ddaa032): same pinned upstreams, same SHA256 checks,
 same build step. Needed because the bash script breaks on Windows (CRLF checkout, `python3`, quoting).
+Since 2026-12-01 the files come as plain HTTPS downloads of the pinned commits (raw.githubusercontent.com), so the
+installer no longer needs Git; the SHA256 checks are unchanged.
 
   D:\\vid2hkx\\.venv\\Scripts\\python.exe fetch_g1.py --fab D:\\vid2hkx\\FAB --out D:\\vid2hkx\\cache\\fab\\g1
 """
@@ -11,6 +13,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.parse
+import urllib.request
 
 UNITREE_REPO = "https://github.com/unitreerobotics/unitree_ros.git"
 UNITREE_COMMIT = "157ff950351e5f535e03c5d85a16b7d594b3dbcc"
@@ -43,19 +47,28 @@ def need(ok, msg):
         sys.exit("FAILED: " + msg)
 
 
-def git(d, *args):
-    # core.autocrlf=false: check out bytes exactly as committed, so the upstream SHA256s match on Windows
-    subprocess.run(["git", "-c", "core.autocrlf=false", "-C", d, *args], check=True)
+def raw_url(repo, commit, path):
+    """https://github.com/<owner>/<name>.git + commit + path -> the file's bytes as committed (no line-ending change)."""
+    owner_name = repo.split("github.com/")[1].removesuffix(".git")
+    return f"https://raw.githubusercontent.com/{owner_name}/{commit}/{urllib.parse.quote(path)}"
+
+
+def fetch_files(d, repo, commit, paths):
+    """Download these repo paths at the pinned commit into folder d (same relative layout)."""
+    for p in paths:
+        dst = os.path.join(d, *p.split("/"))
+        if os.path.isfile(dst):
+            continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        req = urllib.request.Request(raw_url(repo, commit, p), headers={"User-Agent": "AR27-installer"})
+        with urllib.request.urlopen(req, timeout=120) as r, open(dst + ".part", "wb") as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+        os.replace(dst + ".part", dst)
 
 
 def fetch(tmp, repo, commit, paths):
     d = tempfile.mkdtemp(prefix=os.path.basename(repo)[:-4] + ".", dir=tmp)
-    subprocess.run(["git", "init", "-q", d], check=True)
-    git(d, "config", "core.autocrlf", "false")
-    git(d, "remote", "add", "origin", repo)
-    git(d, "sparse-checkout", "set", "--no-cone", *paths)
-    git(d, "fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit)
-    git(d, "checkout", "-q", "FETCH_HEAD")
+    fetch_files(d, repo, commit, paths)
     return d
 
 
@@ -87,7 +100,7 @@ def main():
             need(sha(os.path.join(s, name)) == want, f"upstream {name} checksum")
         print("upstream g1_description: 3/3 SHA256 OK")
         meshes = mesh_names(os.path.join(s, "g1_29dof.xml"))
-        git(d, "sparse-checkout", "set", "--no-cone", *src, *[f"{G1D}/meshes/{m}" for m in meshes])
+        fetch_files(d, UNITREE_REPO, UNITREE_COMMIT, [f"{G1D}/meshes/{m}" for m in meshes])
         need(list_sha(os.path.join(s, "meshes"), meshes) == SHA_MESHES, "upstream G1 meshes checksum")
         print(f"upstream G1 meshes: {len(meshes)} files, list SHA256 OK")
         # 2. FAB's files from it
@@ -96,10 +109,11 @@ def main():
         need(r.returncode == 0, "build_g1.py\n" + r.stdout + r.stderr)
         print("build_g1.py: OK")
         # 3. mjlab capsule model
-        d = fetch(tmp, MJLAB_REPO, MJLAB_COMMIT, [f"{MJLAB_G1}/g1.xml", f"{MJLAB_G1}/assets"])
+        d = fetch(tmp, MJLAB_REPO, MJLAB_COMMIT, [f"{MJLAB_G1}/g1.xml"])
         m = os.path.join(d, *MJLAB_G1.split("/"))
         need(sha(os.path.join(m, "g1.xml")) == SHA_CAPSULE, "upstream mjlab g1.xml checksum")
         cm = mesh_names(os.path.join(m, "g1.xml"))
+        fetch_files(d, MJLAB_REPO, MJLAB_COMMIT, [f"{MJLAB_G1}/assets/{f}" for f in cm])
         need(list_sha(os.path.join(m, "assets"), cm) == SHA_CAPSULE_MESHES, "upstream mjlab meshes checksum")
         print(f"upstream mjlab: g1.xml + {len(cm)} meshes SHA256 OK")
         os.makedirs(os.path.join(a.out, "assets"), exist_ok=True)

@@ -1,20 +1,21 @@
 # AR27 (Coronerra's Animation Revolution) - portable installer.
 # Installs EVERYTHING inside the folder this script is in (like ComfyUI portable): its own Python, two venvs,
-# FAB + FAH (pinned), model weights (SHA256-checked), ffmpeg, serde-hkx. Nothing system-wide, no admin rights.
-# Safe to re-run: finished steps are skipped. Run it again after dropping the sign-up files into USER_DOWNLOADS.
-#   install.bat              normal install / update
-#   install.bat -CheckOnly   only check prerequisites and report what is missing
-param([switch]$CheckOnly)
+# FAB + FAH (pinned), model weights (SHA256-checked), ffmpeg, serde-hkx. Nothing system-wide, no admin rights,
+# no Git needed. Safe to re-run: finished steps are skipped.
+#   install.bat              normal install / update (asks for the 3 sign-up downloads at the end)
+#   install.bat -CheckOnly   only check this PC and report what is missing
+#   install.bat -NoPrompt    never wait or ask (sign-up files only from USER_DOWNLOADS / Downloads; no desktop icon)
+param([switch]$CheckOnly, [switch]$NoPrompt)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'          # much faster Invoke-WebRequest
-# Two layouts: the package (install.bat next to app\) or the GitHub repo/ZIP (installer\install.bat, tools\ at root).
-# Either way everything installs into ROOT.
+# Two layouts: the release zip (AR27\install.bat next to app\) or the GitHub repo / Download ZIP
+# (installer\install.bat, tools\ at the root). Either way everything installs into ROOT.
 if (Test-Path (Join-Path $PSScriptRoot 'app\tools\app\pipeline.py')) {
   $ROOT = $PSScriptRoot; $APP = Join-Path $ROOT 'app'
 } elseif (Test-Path (Join-Path $PSScriptRoot '..\tools\app\pipeline.py')) {
   $ROOT = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path; $APP = $ROOT
 } else { $ROOT = $PSScriptRoot; $APP = Join-Path $ROOT 'app' }
-$DL = Join-Path $ROOT 'USER_DOWNLOADS'           # the user drops sign-up files here
+$DL = Join-Path $ROOT 'USER_DOWNLOADS'           # sign-up files end up here (moved from Downloads automatically)
 $CACHE = Join-Path $ROOT 'cache'
 $TOOLS = Join-Path $ROOT 'tools'
 $VFAB = Join-Path $ROOT 'venv-fab'; $VFAH = Join-Path $ROOT 'venv-fah'
@@ -29,12 +30,16 @@ $HKXC_URL = 'https://github.com/SARDONYX-sard/serde-hkx/releases/download/2.0.0/
 $HKXC_SHA = '6718FF999720DC43B1F0C5ACAF8E2CF9FCEB51B9CB9B80B2E0F8E01E054D62DC'
 $FFMPEG_URL = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
 $MHR_SHA = '352e271a6c42729c68554ceaea0c955e866970160c31e35506d782dc0f7377bc'
+# the sign-ups (each user registers and accepts these licences themselves)
+$SMPL_PAGE = 'https://smpl.is.tue.mpg.de/download.php'; $SMPL_ZIP = 'SMPL_python_v.1.1.0*.zip'
+$MANO_PAGE = 'https://mano.is.tue.mpg.de/download.php'; $MANO_ZIP = 'mano_v1_2*.zip'
+$SAM_PAGE = 'https://huggingface.co/facebook/sam-3d-body-dinov3'; $HF_TOKENS = 'https://huggingface.co/settings/tokens'
 
 function Say($m, $c = 'Gray') { Write-Host $m -ForegroundColor $c; Add-Content -LiteralPath $LOG -Value "[$(Get-Date -f 'HH:mm:ss')] $m" }
 function Step($m) { Say "`n=== $m" 'Cyan' }
 function Fail($m) { Say "ERROR: $m" 'Red'; Say 'Fix the problem above, then run install.bat again (finished steps are skipped).' 'Yellow'; exit 1 }
-# Native tools (uv, git, hf, pip) print progress on stderr. Under 'Stop', Windows PowerShell 5.1 turns each such
-# line into a terminating error, so run them with 'Continue' and judge success by the exit code only.
+# Native tools (uv, hf, pip) print progress on stderr. Under 'Stop', Windows PowerShell 5.1 turns each such line into
+# a terminating error, so run them with 'Continue' and judge success by the exit code only.
 function Run($exe, [string[]]$a) {
   $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
   try { & $exe @a 2>&1 | ForEach-Object { Add-Content -LiteralPath $LOG -Value "$_" } } finally { $ErrorActionPreference = $eap }
@@ -46,7 +51,62 @@ function Quiet($exe, [string[]]$a) {   # run a native probe, ignore its stderr, 
 }
 function Get-File($url, $out) { Say "  downloading $url"; Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing -Headers @{ 'User-Agent' = 'AR27-installer' } }
 function Sha($p) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToUpper() }
+function Downloads-Folder {   # the user's real Downloads folder (it can be moved, e.g. to another drive)
+  try {
+    $p = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -ErrorAction Stop).'{374DE290-123F-4565-9164-39C4925E467B}'
+    if ($p) { return [Environment]::ExpandEnvironmentVariables($p) }
+  } catch {}
+  return (Join-Path $env:USERPROFILE 'Downloads')
+}
+$DOWNLOADS = Downloads-Folder
 
+# A finished sign-up download in USER_DOWNLOADS or the user's Downloads folder (not one still downloading), moved
+# into USER_DOWNLOADS. Returns its path or $null.
+function Find-Download($pattern) {
+  foreach ($d in @($DL, $DOWNLOADS)) {
+    if (-not (Test-Path $d)) { continue }
+    $f = Get-ChildItem $d -Filter $pattern -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $f) { continue }
+    if ((Test-Path "$($f.FullName).crdownload") -or (Test-Path "$($f.FullName).part")) { continue }   # browser still busy
+    $s1 = $f.Length; Start-Sleep -Milliseconds 1500; $f.Refresh()
+    if ($f.Length -ne $s1 -or $f.Length -eq 0) { continue }
+    if ($d -eq $DL) { return $f.FullName }
+    $dst = Join-Path $DL $f.Name
+    Move-Item -LiteralPath $f.FullName $dst -Force
+    Say "  found $($f.Name) in your Downloads folder; moved it to USER_DOWNLOADS" 'Green'
+    return $dst
+  }
+  return $null
+}
+# Open the sign-up page and wait until the browser has saved the file (S = skip for now).
+function Wait-Download($name, $pattern, $page, $howto) {
+  $f = Find-Download $pattern
+  if ($f -or $NoPrompt) { return $f }
+  Say ""
+  Say "  $name : $howto" 'Yellow'
+  Say "  Opening $page in your browser. Log in there (or register, it's free) and download it." 'Yellow'
+  Say "  Leave it in your Downloads folder: AR27 picks it up by itself. Press S to skip for now." 'Yellow'
+  Start-Process $page
+  while ($true) {
+    $f = Find-Download $pattern
+    if ($f) { return $f }
+    for ($i = 0; $i -lt 6; $i++) {
+      if ([Console]::KeyAvailable) {
+        $k = [Console]::ReadKey($true)
+        if ($k.KeyChar -eq 's' -or $k.KeyChar -eq 'S') { Say "  skipped $name for now (run install.bat again later)" 'Yellow'; return $null }
+      }
+      Start-Sleep -Milliseconds 500
+    }
+    Write-Host '.' -NoNewline
+  }
+}
+
+Write-Host ''
+Write-Host '  =============================================================' -ForegroundColor DarkCyan
+Write-Host '   AR27 - Coronerra''s Animation Revolution : installer' -ForegroundColor Cyan
+Write-Host '   This window shows each step. It takes a while the first time' -ForegroundColor Cyan
+Write-Host '   (about 6 GB of downloads). Leave it open until it says DONE.' -ForegroundColor Cyan
+Write-Host '  =============================================================' -ForegroundColor DarkCyan
 Say "AR27 installer - folder: $ROOT" 'Green'
 if ($ROOT -match ' ') { Say 'WARNING: this folder path contains spaces. Some tools dislike that; a path like D:\AR27 is safest.' 'Yellow' }
 New-Item -ItemType Directory -Force $DL, $CACHE, $TOOLS | Out-Null
@@ -66,19 +126,18 @@ if ($smi) {
   if ($vram -gt 0 -and $vram -lt 12) {
     Say "  WARNING: this GPU has $vram GB of memory. AR27 recommends at least 12 GB (a 6-second two-person clip used 10.1 GB). It may run out of memory; use short clips." 'Yellow'
   }
-} else { $missing += 'an NVIDIA GPU with CUDA + recent driver (CUDA 12.8 support; RTX 50-series needs a 2025+ driver; 12 GB+ GPU memory recommended)' }
-$git = Get-Command git -ErrorAction SilentlyContinue
-if ($git) { Say "  git: $((git --version))" } else { $missing += 'Git for Windows (https://git-scm.com/download/win) - needed to fetch FAB/FAH and the robot description' }
+  Say '  CUDA: comes with PyTorch (step 2); only the NVIDIA driver is needed on this PC'
+} else { $missing += 'an NVIDIA GPU with a recent driver (CUDA 12.8 support; RTX 50-series needs a 2025+ driver; 12 GB+ GPU memory recommended). Get the driver from nvidia.com' }
 $free = [math]::Round((Get-PSDrive ($ROOT.Substring(0, 1))).Free / 1GB)
 Say "  free space on $($ROOT.Substring(0,2)) $free GB (need ~25 GB)"
 if ($free -lt 25) { $missing += 'about 25 GB free disk space on this drive' }
-if (-not (Test-Path (Join-Path $APP 'tools\app\pipeline.py'))) { $missing += "the 'app' folder from the AR27 package next to install.bat" }
-if ($missing) { $missing | ForEach-Object { Say "  MISSING: $_" 'Red' }; Fail 'prerequisites missing' }
+if (-not (Test-Path (Join-Path $APP 'tools\app\pipeline.py'))) { $missing += "the 'app' folder from the AR27 zip next to install.bat (unpack the whole zip)" }
+if ($missing) { $missing | ForEach-Object { Say "  MISSING: $_" 'Red' }; Fail 'this PC is missing something AR27 needs' }
 Say '  OK' 'Green'
 if ($CheckOnly) { Say 'Check only: done.' 'Green'; exit 0 }
 
 # ---- 1. uv (single exe) + Python ----
-Step '1. Python (portable, via uv)'
+Step '1. Python (portable, inside this folder)'
 $env:UV_SYSTEM_CERTS = '1'                          # trust the Windows cert store (antivirus HTTPS scanning)
 $env:UV_CACHE_DIR = Join-Path $CACHE 'uv'
 $env:UV_PYTHON_INSTALL_DIR = Join-Path $ROOT 'python'
@@ -90,22 +149,37 @@ if (-not (Test-Path $UV)) {
   Expand-Archive -LiteralPath $z -DestinationPath (Join-Path $TOOLS 'uv') -Force; Remove-Item $z
 }
 Run $UV @('python', 'install', $PY)
+Say '  OK' 'Green'
 
 # ---- 2. venvs + torch ----
-Step '2. Python environments + PyTorch (CUDA 12.8) - large download, be patient'
+Step '2. Python environments + PyTorch with CUDA 12.8 (about 2.7 GB each time; be patient)'
 foreach ($v in @($VFAB, $VFAH)) {
   if (-not (Test-Path "$v\Scripts\python.exe")) { Run $UV @('venv', $v, '--python', $PY) }
   $have = Quiet "$v\Scripts\python.exe" @('-c', 'import torch;print(torch.__version__)')
-  if ($have -notmatch '^2\.11\.0') { Run $UV (@('pip', 'install', '--python', "$v\Scripts\python.exe") + $TORCH + @('--index-url', $TORCH_INDEX)) }
+  if ($have -notmatch '^2\.11\.0') { Say "  installing PyTorch into $(Split-Path $v -Leaf) ..."; Run $UV (@('pip', 'install', '--python', "$v\Scripts\python.exe") + $TORCH + @('--index-url', $TORCH_INDEX)) }
 }
+Say '  OK' 'Green'
 
-# ---- 3. FAB + FAH code (pinned) ----
-Step '3. FAB (body) and FAH (hands) at pinned versions'
-foreach ($r in @(@('FAB', 'https://github.com/noahcao/FAB.git', $FAB_COMMIT, $VFAB), @('FAH', 'https://github.com/noahcao/FAH.git', $FAH_COMMIT, $VFAH))) {
-  $d = Join-Path $ROOT $r[0]
-  if (-not (Test-Path "$d\.git")) { Run 'git' @('-c', 'core.autocrlf=false', 'clone', '--quiet', $r[1], $d) }
-  Run 'git' @('-C', $d, '-c', 'core.autocrlf=false', 'checkout', '--quiet', $r[2])
+# ---- 3. FAB + FAH code (pinned commits, plain zip downloads: no Git needed) ----
+Step '3. FAB (body tracking) and FAH (hand tracking) at pinned versions'
+foreach ($r in @(@('FAB', 'noahcao/FAB', $FAB_COMMIT, $VFAB), @('FAH', 'noahcao/FAH', $FAH_COMMIT, $VFAH))) {
+  $d = Join-Path $ROOT $r[0]; $mark = Join-Path $d '.ar27_commit'
+  $ok = (Test-Path $mark) -and ((Get-Content $mark -Raw).Trim() -eq $r[2])
+  if (-not $ok -and (Test-Path "$d\.git") -and (Get-Command git -ErrorAction SilentlyContinue)) {   # an older install (git clone)
+    Run 'git' @('-C', $d, '-c', 'core.autocrlf=false', 'checkout', '--quiet', $r[2]); $ok = $true
+  }
+  if (-not $ok) {
+    $z = Join-Path $TOOLS "$($r[0]).zip"; $tmp = Join-Path $TOOLS "$($r[0])_tmp"
+    Get-File "https://codeload.github.com/$($r[1])/zip/$($r[2])" $z
+    if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+    Expand-Archive -LiteralPath $z -DestinationPath $tmp -Force
+    if (Test-Path $d) { Remove-Item $d -Recurse -Force }
+    Move-Item (Get-ChildItem $tmp -Directory | Select-Object -First 1).FullName $d
+    Remove-Item $tmp, $z -Recurse -Force
+    Set-Content -LiteralPath $mark -Value $r[2] -Encoding ascii
+  }
   Run $UV @('pip', 'install', '--python', "$($r[3])\Scripts\python.exe", '-e', $d)
+  Say "  $($r[0]) $($r[2].Substring(0, 7)): OK" 'Green'
 }
 Run $UV @('pip', 'install', '--python', "$VFAB\Scripts\python.exe", 'tkinterdnd2==0.7.0')
 # 3D preview window (Studio): an OpenGL view inside the Tk window
@@ -145,54 +219,102 @@ if (-not (Test-Path $hkxc)) {
 }
 Say '  OK' 'Green'
 
-# ---- 6. robot description (FAB-L needs it) ----
-Step '6. Unitree G1 description (needed by FAB-L)'
+# ---- 6. robot description + body-model helpers (public files, SHA256-checked; no Git needed) ----
+Step '6. Helper files FAB needs (robot description, joint regressor, MHR mappings)'
 if (-not (Test-Path (Join-Path $CACHE 'fab\g1\g1_29dof.urdf'))) {
   Run "$VFAB\Scripts\python.exe" @((Join-Path $APP 'tools\fetch_g1.py'), '--fab', (Join-Path $ROOT 'FAB'), '--out', (Join-Path $CACHE 'fab\g1'))
 }
+Run "$VFAB\Scripts\python.exe" @((Join-Path $APP 'tools\fetch_body_models.py'), '--home', (Join-Path $CACHE 'fab'), '--helpers')
+Say '  OK' 'Green'
 
-# ---- 7. the user's sign-up files (see README_INSTALL.md) ----
-Step '7. Your sign-up downloads (USER_DOWNLOADS folder)'
+# ---- 7. app config + launcher + shortcuts (before the sign-ups, so AR27 is there even if they're skipped) ----
+Step '7. AR27 program, settings and shortcuts'
+$cfg = @{ toolchain_root = $ROOT; fab_venv = $VFAB; fah_venv = $VFAH; ffmpeg_bin = (Join-Path $TOOLS 'ffmpeg\bin') }
+[IO.File]::WriteAllText((Join-Path $APP 'tools\app\config.json'), ($cfg | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))   # no BOM
+$gui = Join-Path $APP 'tools\app\gui.py'
+@"
+@echo off
+rem AR27 Converter. Double-click, or drag a video onto this file.
+start "" "%~dp0venv-fab\Scripts\pythonw.exe" "%~dp0$(if ($APP -eq $ROOT) { '' } else { 'app\' })tools\app\gui.py" %1
+"@ | Set-Content -LiteralPath (Join-Path $ROOT 'AR27.bat') -Encoding ascii
+# "AR27" shortcut with the AR27 icon (a shortcut needs full paths, so it is made here, on this PC)
+function Make-Shortcut($lnk) {
+  $sh = New-Object -ComObject WScript.Shell
+  $s = $sh.CreateShortcut($lnk)
+  $s.TargetPath = "$VFAB\Scripts\pythonw.exe"
+  $s.Arguments = "`"$gui`""
+  $s.WorkingDirectory = $APP
+  $s.IconLocation = (Join-Path $APP 'tools\app\assets\ar27.ico') + ',0'
+  $s.Description = "AR27 - Coronerra's Animation Revolution (video to Skyrim animations)"
+  $s.Save()
+}
+Make-Shortcut (Join-Path $ROOT 'AR27.lnk')
+Say '  AR27 shortcut (with the AR27 icon) created in this folder' 'Green'
+$desk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'AR27.lnk'
+if (-not (Test-Path $desk) -and -not $NoPrompt) {
+  $a = Read-Host '  Also put an AR27 shortcut on your desktop? (Y/n)'
+  if ($a -notmatch '^[nN]') { Make-Shortcut $desk; Say '  desktop shortcut created' 'Green' }
+}
+
+# ---- 8. the three sign-up downloads (each user accepts these licences themselves; see README_INSTALL.md) ----
+Step '8. Your three sign-up downloads (SMPL, MANO, SAM 3D Body)'
+Say '  These models may not be shared by AR27: you download them yourself (free registration).'
 $pending = @()
-# SMPL
+# SMPL (body model): the user's own download, then copied under FAB's names
 if (-not (Test-Path (Join-Path $CACHE 'fab\body_models\smpl\SMPL_NEUTRAL.pkl'))) {
-  $z = Get-ChildItem $DL -Filter 'SMPL_python_v.1.1.0*.zip' -ErrorAction SilentlyContinue | Select-Object -First 1
+  $z = Wait-Download 'SMPL' $SMPL_ZIP $SMPL_PAGE 'download "SMPL for Python users" version 1.1.0 (SMPL_python_v.1.1.0.zip)'
   if ($z) {
-    Expand-Archive -LiteralPath $z.FullName -DestinationPath (Join-Path $CACHE 'smpl_src') -Force
-    $bash = Join-Path (Split-Path (Split-Path $git.Source)) 'bin\bash.exe'
-    $src = (Get-ChildItem (Join-Path $CACHE 'smpl_src') -Directory | Select-Object -First 1).FullName -replace '\\', '/' -replace '^([A-Za-z]):', '/$1'
-    $fabu = (Join-Path $ROOT 'FAB') -replace '\\', '/' -replace '^([A-Za-z]):', '/$1'
-    $home_ = (Join-Path $CACHE 'fab') -replace '\\', '/'
-    Run $bash @('-lc', "cd '$fabu' && FAB_HOME='$home_' bash scripts/download_body_models.sh '$src'")
-  } else { $pending += 'SMPL  -> put SMPL_python_v.1.1.0.zip in USER_DOWNLOADS' }
-}
-# MANO
+    $src = Join-Path $CACHE 'smpl_src'; Expand-Archive -LiteralPath $z -DestinationPath $src -Force
+    Run "$VFAB\Scripts\python.exe" @((Join-Path $APP 'tools\fetch_body_models.py'), '--home', (Join-Path $CACHE 'fab'), '--smpl', $src)
+    Say '  SMPL: OK' 'Green'
+  } else { $pending += "SMPL: SMPL_python_v.1.1.0.zip from $SMPL_PAGE" }
+} else { Say '  SMPL: already set up' 'Green' }
+# MANO (hand model): the user's own download, converted for FAH
 if (-not (Test-Path (Join-Path $CACHE 'fah\mano\MANO_RIGHT.pkl'))) {
-  $z = Get-ChildItem $DL -Filter 'mano_v1_2*.zip' -ErrorAction SilentlyContinue | Select-Object -First 1
+  $z = Wait-Download 'MANO' $MANO_ZIP $MANO_PAGE 'download "Models & Code" (mano_v1_2.zip)'
   if ($z) {
-    Expand-Archive -LiteralPath $z.FullName -DestinationPath (Join-Path $CACHE 'mano_src') -Force
+    Expand-Archive -LiteralPath $z -DestinationPath (Join-Path $CACHE 'mano_src') -Force
     $models = (Get-ChildItem (Join-Path $CACHE 'mano_src') -Recurse -Filter 'MANO_RIGHT.pkl' | Select-Object -First 1).DirectoryName
+    if (-not $models) { Fail "$z has no MANO_RIGHT.pkl (is it mano_v1_2.zip, 'Models & Code'?)" }
     Push-Location (Join-Path $ROOT 'FAH'); try { Run "$VFAH\Scripts\python.exe" @('bench\convert_mano.py', $models, (Join-Path $CACHE 'fah\mano')) } finally { Pop-Location }
-  } else { $pending += 'MANO  -> put mano_v1_2.zip in USER_DOWNLOADS' }
-}
-# SAM 3D Body (gated): a downloaded folder in USER_DOWNLOADS
+    Say '  MANO: OK' 'Green'
+  } else { $pending += "MANO: mano_v1_2.zip from $MANO_PAGE" }
+} else { Say '  MANO: already set up' 'Green' }
+# SAM 3D Body (gated on Hugging Face, approved by Meta): a downloaded folder, or the user's own access token
 $sam = Join-Path $CACHE 'fab\sam-3d-body-dinov3'
-if (-not (Test-Path "$sam\assets\mhr_model.pt")) {
+if (-not (Test-Path "$sam\assets\mhr_model.pt") -or -not (Test-Path "$sam\model_config.yaml")) {
   $s = Get-ChildItem $DL -Directory -Filter 'sam-3d-body-dinov3*' -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($s -and (Test-Path "$($s.FullName)\model_config.yaml") -and (Test-Path "$($s.FullName)\assets\mhr_model.pt")) {
     if ((Sha "$($s.FullName)\assets\mhr_model.pt") -ne $MHR_SHA.ToUpper()) { Fail 'sam-3d-body-dinov3\assets\mhr_model.pt is not the expected file' }
     New-Item -ItemType Directory -Force "$sam\assets" | Out-Null
     Copy-Item "$($s.FullName)\model_config.yaml" $sam; Copy-Item "$($s.FullName)\assets\mhr_model.pt" "$sam\assets"
-  } else { $pending += 'SAM 3D Body -> put the downloaded sam-3d-body-dinov3 folder (model_config.yaml + assets\mhr_model.pt) in USER_DOWNLOADS' }
-}
+    Say '  SAM 3D Body: OK (from USER_DOWNLOADS)' 'Green'
+  } elseif (-not $NoPrompt) {
+    Say ''
+    Say '  SAM 3D Body: Meta approves access by hand on Hugging Face (free account).' 'Yellow'
+    Say "    1. On $SAM_PAGE fill in the access form. Approval can take a while (you get an e-mail)." 'Yellow'
+    Say "    2. Once approved, make an access token (type: Read) at $HF_TOKENS" 'Yellow'
+    Say '    3. Paste the token here. It is used for this download only and is NOT saved.' 'Yellow'
+    Start-Process $SAM_PAGE
+    $sec = Read-Host '  Paste your Hugging Face token (or just press Enter to skip for now)' -AsSecureString
+    $tok = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
+    if ($tok) {
+      $env:HF_TOKEN = $tok.Trim(); $env:FAB_HOME = Join-Path $CACHE 'fab'
+      $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+      try { & "$VFAB\Scripts\python.exe" -c "import fab; fab.download_sam3d(r'$sam')" 2>&1 | ForEach-Object { Add-Content -LiteralPath $LOG -Value "$_" } } finally { $ErrorActionPreference = $eap }
+      $code = $LASTEXITCODE
+      Remove-Item Env:HF_TOKEN; $tok = $null
+      if ($code -eq 0 -and (Test-Path "$sam\model_config.yaml")) { Say '  SAM 3D Body: OK' 'Green' }
+      else { Say '  SAM 3D Body: the download was refused. Is your access approved yet, and is the token right? (details in install_log.txt)' 'Yellow'; $pending += "SAM 3D Body: access on $SAM_PAGE, then your token" }
+    } else { $pending += "SAM 3D Body: access on $SAM_PAGE, then your token" }
+  } else { $pending += "SAM 3D Body: access on $SAM_PAGE, then your token (or the downloaded folder in USER_DOWNLOADS)" }
+} else { Say '  SAM 3D Body: already set up' 'Green' }
 
-# ---- 7b. Blender add-on notes (optional tool for fine-tuning) ----
+# ---- 8b. Blender add-on notes (optional tool for fine-tuning) ----
 # blender-hkx has no downloadable release on GitHub (its converter needs the Havok SDK, which can't be
 # redistributed), so the installer only writes instructions; nothing is downloaded here.
-Step '7b. Blender fine-tuning notes (optional)'
 $BL = Join-Path $ROOT 'Blender_addon'
 New-Item -ItemType Directory -Force $BL | Out-Null
-Say "  instructions: $BL\HOW_TO_INSTALL_AND_USE.txt"
 @"
 AR27 - fine-tuning your animations in Blender (optional, EXPERIMENTAL)
 ======================================================================
@@ -223,23 +345,13 @@ SEND IT BACK TO SKYRIM
   original was in your mod (the OpenAnimationReplacer folder), then run Pandora.
 "@ | Set-Content -LiteralPath (Join-Path $BL 'HOW_TO_INSTALL_AND_USE.txt') -Encoding utf8
 
-# ---- 8. app config + launcher ----
-Step '8. App settings and launcher'
-$cfg = @{ toolchain_root = $ROOT; fab_venv = $VFAB; fah_venv = $VFAH; ffmpeg_bin = (Join-Path $TOOLS 'ffmpeg\bin') }
-[IO.File]::WriteAllText((Join-Path $APP 'tools\app\config.json'), ($cfg | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))   # no BOM
-@"
-@echo off
-rem AR27 Converter. Double-click, or drag a video onto this file.
-start "" "%~dp0venv-fab\Scripts\pythonw.exe" "%~dp0$(if ($APP -eq $ROOT) { '' } else { 'app\' })tools\app\gui.py" %1
-"@ | Set-Content -LiteralPath (Join-Path $ROOT 'AR27.bat') -Encoding ascii
-Say '  AR27.bat created' 'Green'
-
 # ---- done ----
 if ($pending) {
-  Step 'ALMOST DONE - these need your sign-up downloads (see README_INSTALL.md):'
+  Step 'ALMOST DONE. Still needed (free sign-ups, see README_INSTALL.md):'
   $pending | ForEach-Object { Say "  - $_" 'Yellow' }
-  Say 'Drop them into USER_DOWNLOADS and run install.bat again.' 'Yellow'
+  Say 'Download them, then run install.bat again: it finds them in your Downloads folder by itself.' 'Yellow'
+  Say 'Until then AR27 opens, but it can''t convert videos.' 'Yellow'
   exit 2
 }
-Step 'ALL DONE. Start the program with AR27.bat'
+Step 'DONE! Start AR27 with the AR27 shortcut (in this folder, or on your desktop).'
 exit 0

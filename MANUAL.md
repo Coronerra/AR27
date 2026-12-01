@@ -84,7 +84,8 @@ Keep pieces short. For OStim, chain several short scenes with *Next* buttons ins
 
 ## 3. Your first animation: an idle replacer
 
-1. Start AR27: double-click **`AR27.bat`** in your AR27 folder, or drag a video onto it. Open the **OAR mod** tab.
+1. Start AR27: double-click the **AR27** shortcut (in your AR27 folder or on your desktop), or drag a video onto
+   **`AR27.bat`**. Open the **OAR mod** tab.
    (Want just the animation file? Use the **Animation** tab instead: same steps, and you get plain `.hkx` files,
    optionally also placed as a vanilla replacement with *Also place it as a vanilla replacement for*.)
 2. **1. Video and output:**
