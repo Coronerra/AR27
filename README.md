@@ -22,8 +22,8 @@ ready-to-install Open Animation Replacer mod for male and female characters (XP3
 - **OStim couple scenes** from two-person videos, and **OStim test packs** from animations you already have
   (experimental; non-adult test packs under an AR27 menu icon). Couples are kept from overlapping and hands
   that nearly meet are joined; fine-tune body spacing with OStim's Align menu
-- **Second angle** *(experimental)*: merge two videos of the same scene from two camera angles, so what one camera
-  can't see (an arm behind a back, the distance between partners) comes from the other
+- **Camera angles** *(experimental)*: merge two to five videos of the same scene from different camera angles, so
+  what one camera can't see (an arm behind a back, the distance between partners) comes from the others
 - **Partner position sliders** to move OStim partners closer, apart, sideways or up after a first run
 - The **Studio**: bone-by-bone X / Y / Z sliders for up to two actors (a different shoulder angle, knees together
   for a thinner horse), mirrored left / right, for the whole clip or **time ranges** that ease in and out
@@ -78,7 +78,7 @@ redistribute.
 
 ## How to use it
 The **[user manual](MANUAL.md)** covers recording a good video, making idle replacers, new runs, walks and attacks,
-picking a person in multi-person videos, OStim couple scenes, the second angle, OStim test packs from your own
+picking a person in multi-person videos, OStim couple scenes, camera angles (two to five cameras), OStim test packs from your own
 `.hkx` files, the Studio and its 3D preview, getting it into the game, tuning, and troubleshooting.
 
 ## In game

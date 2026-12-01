@@ -29,6 +29,12 @@ def parse_value(v):
         return v
 
 
+def parse_match(txt):
+    """'0=1,1=skip' -> {"0": "1", "1": "skip"} (camera angles: who is who)."""
+    return {k.strip(): v.strip().lower() if v.strip().lower() == "skip" else v.strip()
+            for k, _, v in (x.partition("=") for x in txt.split(","))}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="vid2hkx: video -> Skyrim SE animation mod (OAR)")
     ap.add_argument("--job", help="job.json to load (e.g. from a previous run's output folder)")
@@ -52,6 +58,11 @@ def main(argv=None):
                                     "e.g. 0=1,1=0,2=skip")
     ap.add_argument("--ignore", help="first-video person ids to leave out (unticked), e.g. 2,3,4")
     ap.add_argument("--ignore-b", help="second-video person ids to leave out, e.g. 2")
+    for n in (3, 4, 5):
+        ap.add_argument(f"--video{n}", help=f"camera angles: camera {n}'s video (needs --video-b; same trim)")
+        ap.add_argument(f"--match{n}", help=f"camera angles: who is who in camera {n}, its id = first-video id or "
+                                            f"skip, e.g. 0=1,1=0")
+        ap.add_argument(f"--ignore{n}", help=f"camera {n}'s person ids to leave out, e.g. 2")
     ap.add_argument("--scene-name", help="OStim scene display name (default: from the video name)")
     ap.add_argument("--intent", help='OStim: OStimNet intent tag(s), typed freely (default "platonic")')
     ap.add_argument("--description", help="OStim: scene description for OStimNet/SkyrimNet (default: automatic)")
@@ -94,12 +105,26 @@ def main(argv=None):
         job["video_b"] = a.video_b
         job["output"] = "ostim"
     if a.match:
-        job["match_b"] = {k.strip(): v.strip().lower() if v.strip().lower() == "skip" else v.strip()
-                          for k, _, v in (x.partition("=") for x in a.match.split(","))}
+        job["match_b"] = parse_match(a.match)
     if a.ignore:
         job["person_ignore"] = [int(x) for x in a.ignore.split(",") if x.strip()]
     if a.ignore_b:
         job["person_ignore_b"] = [int(x) for x in a.ignore_b.split(",") if x.strip()]
+    for n in (3, 4, 5):
+        vid, mt, ig = getattr(a, f"video{n}"), getattr(a, f"match{n}"), getattr(a, f"ignore{n}")
+        if not (vid or mt or ig):
+            continue
+        views = job.setdefault("more_views", [])
+        while len(views) < n - 2:
+            views.append({"video": "", "match": {}, "ignore": []})
+        if vid:
+            views[n - 3]["video"] = vid
+            job["more_cameras"] = True
+            job["output"] = "ostim"
+        if mt:
+            views[n - 3]["match"] = parse_match(mt)
+        if ig:
+            views[n - 3]["ignore"] = [int(x) for x in ig.split(",") if x.strip()]
     if a.scene_name:
         job["scene_name"] = a.scene_name
     if a.intent is not None:
@@ -143,9 +168,9 @@ def main(argv=None):
                                          for i, p in enumerate(e.people)))
         return 3
     except pipeline.NeedMatch as e:
-        print(f"MATCH THE SECOND VIDEO: {e}")
+        print(f"MATCH CAMERA {e.camera}: {e}")
         for p in e.people:
-            print(f"  second-video person id {p['id']} = number {p['label']} in the picture")
+            print(f"  camera {e.camera} person id {p['id']} = number {p['label']} in the picture")
         print(f"  picture: {e.preview_png}")
         return 3
     except pipeline.NeedPerson as e:

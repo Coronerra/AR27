@@ -1,4 +1,4 @@
-"""Second angle: merge two FAB trackings of the same scene, filmed (or generated) from two camera angles, into one.
+"""Camera angles: merge 2-5 FAB trackings of the same scene, filmed (or generated) from different camera angles, into one.
 
 One camera has to guess what it can't see: limbs hidden behind a body, and how far each person is from the camera.
 A second view sees those from the side. This module lines the two views up and merges them per person, per joint,
@@ -31,6 +31,7 @@ from scipy.spatial.transform import Rotation as R, Slerp
 import retarget as rt
 
 MAX_LAG_S = 1.5
+MAX_VIEWS = 5               # cameras in all, the first video included
 SIDE_VAR = 0.03 ** 2        # m^2: a camera's position error across its picture
 DEPTH_VAR = 0.30 ** 2       # m^2: ... and along its line of sight
 UNSEEN = 0.15               # weight factor on frames where a view lost the person (filled in)
@@ -124,100 +125,142 @@ def _robust_mean_rot(rs, iters=3, cut_deg=30.0):
 
 
 def fuse(pkl_a, pkl_b, pairs, out_pkl, log=print, labels=None):
-    """pairs: {view-A person id: view-B person id}. Writes out_pkl (view A's body.pkl with each paired person's
-    pose and position replaced by the merge). labels: ({A id: number in the picture}, {B id: number}) for the log.
-    Returns a report dict (lag, camera angle, agreement per person)."""
+    """Two cameras (the original Second angle call). pairs: {view-A person id: view-B person id}. Writes out_pkl
+    (view A's body.pkl with each paired person's pose and position replaced by the merge). labels: ({A id: number
+    in the picture}, {B id: number}) for the log. Returns the report for view B (lag, camera angle, agreement)."""
     la, lb = labels or ({}, {})
-    va, vb = {}, {}
-    for a, b in pairs.items():
+    rep = fuse_many(pkl_a, [(pkl_b, pairs, lb)], out_pkl, log=log, labels_a=la)
+    return rep["views"][0]
+
+
+def fuse_many(pkl_a, views, out_pkl, log=print, labels_a=None):
+    """Up to MAX_VIEWS - 1 extra cameras. views: [(pkl, {view-A person id: that view's person id}, {id: label})],
+    in camera order (camera 2, 3, ...). Each extra camera is lined up with camera 1 on its own (time, rotation,
+    offset); then every joint is a visibility-weighted blend of all the cameras that see the person (a running
+    weighted slerp), and every position the per-direction weighted mix of all of them. With one extra camera this
+    is the original two-camera merge. Writes out_pkl; returns {"views": [per-camera report], "agree": bool}."""
+    if not views:
+        raise ValueError("No extra camera to merge.")
+    if len(views) > MAX_VIEWS - 1:
+        raise ValueError(f"At most {MAX_VIEWS} cameras in all.")
+    la = labels_a or {}
+    everyone = sorted({a for _, pairs, _ in views for a in pairs})
+    va = {}
+    fps_a = None
+    for a in everyone:
         pa, fps_a, _, ca, ma = rt.load_fab(pkl_a, person=a, min_visible=0.0)
-        pb, fps_b, _, cb, mb = rt.load_fab(pkl_b, person=b, min_visible=0.0)
         va[a] = dict(poses=pa, cam=ca, meta=ma)
-        vb[a] = dict(poses=pb, cam=cb, meta=mb)
     T = len(next(iter(va.values()))["poses"])
-
-    # 1 time
-    lag, corr = find_lag([_speed(va[a]["poses"]) for a in pairs], [_speed(vb[a]["poses"]) for a in pairs],
-                         fps_a, fps_b)
-    log(f"second angle: time offset {lag:+.2f} s (motion match {corr:.2f})")
-    rb = {a: _resample_b(vb[a], lag, fps_a, fps_b, T) for a in pairs}
-
-    # 2 camera: rotation from body facing, offset from positions
-    rel, wts = [], []
-    for a in pairs:
-        both = va[a]["meta"]["seen"] & rb[a][2]
-        if both.sum() == 0:
-            continue
-        ra, rbb = R.from_rotvec(va[a]["poses"][both, 0]), R.from_rotvec(rb[a][0][both, 0])
-        rel.append(ra * rbb.inv())
-    if not rel:
-        raise ValueError("The two videos never show the same person at the same time; check the matching.")
-    rel = R.concatenate(rel)
-    R_ab, facing_dev = _robust_mean_rot(rel)
-    angle = float(np.degrees(R_ab.magnitude()))
-    offs = []
-    for a in pairs:
-        both = va[a]["meta"]["seen"] & rb[a][2]
-        offs.append(va[a]["cam"][both] - R_ab.apply(rb[a][1][both]))
-    t_ab = np.median(np.concatenate(offs), 0)
-    log(f"second angle: camera B is {angle:.0f} deg from camera A (facing agreement: median {facing_dev:.0f} deg)")
-
-    # 3 merge
-    Rm = R_ab.as_matrix()
     cov_a = np.diag([SIDE_VAR, SIDE_VAR, DEPTH_VAR])
-    cov_b = Rm @ cov_a @ Rm.T
-    fused, report = {}, {"lag_s": lag, "motion_match": corr, "camera_deg": angle, "facing_dev_deg": facing_dev,
-                         "people": {}}
-    for a in pairs:
-        A, (pb, cbm, seen_b, vis_b, valid_b) = va[a], rb[a]
-        wa = _joint_weights(A["meta"]["seen"], A["meta"]["vis14"])
-        wb = _joint_weights(seen_b, vis_b)
-        wb[~valid_b] = 0.0
-        alpha = wb / (wa + wb)                                     # (T, 24): share of view B
-        poses = A["poses"].copy()
-        for j in range(1, 24):
-            qa, qb = R.from_rotvec(A["poses"][:, j]), R.from_rotvec(pb[:, j])
-            poses[:, j] = (qa * R.from_rotvec((qa.inv() * qb).as_rotvec() * alpha[:, j, None])).as_rotvec()
-        ta, tb_ = wa[:, TORSO].mean(1), wb[:, TORSO].mean(1)
-        ar = tb_ / (ta + tb_)
-        qa, qb = R.from_rotvec(A["poses"][:, 0]), R_ab * R.from_rotvec(pb[:, 0])
-        poses[:, 0] = (qa * R.from_rotvec((qa.inv() * qb).as_rotvec() * ar[:, None])).as_rotvec()
-        pa_, pb_ = A["cam"], R_ab.apply(cbm) + t_ab
-        cam = np.zeros_like(pa_)
-        for t in range(T):
-            ka = 1.0 if A["meta"]["seen"][t] else 1.0 / UNSEEN
-            if not valid_b[t]:
-                cam[t] = pa_[t]
+
+    # 1-2: line each extra camera up with camera 1 (time, rotation, offset)
+    lined = []
+    for k, (pkl_k, pairs, lk) in enumerate(views):
+        nm = cam_name(k)
+        vk, fps_b = {}, None
+        for a, b in pairs.items():
+            pb, fps_b, _, cb, mb = rt.load_fab(pkl_k, person=b, min_visible=0.0)
+            vk[a] = dict(poses=pb, cam=cb, meta=mb)
+        lag, corr = find_lag([_speed(va[a]["poses"]) for a in pairs], [_speed(vk[a]["poses"]) for a in pairs],
+                             fps_a, fps_b)
+        log(f"{nm}: time offset {lag:+.2f} s (motion match {corr:.2f})")
+        rb = {a: _resample_b(vk[a], lag, fps_a, fps_b, T) for a in pairs}
+        rel = []
+        for a in pairs:
+            both = va[a]["meta"]["seen"] & rb[a][2]
+            if both.sum() == 0:
                 continue
-            kb = 1.0 if seen_b[t] else 1.0 / UNSEEN
-            ia, ib = np.linalg.inv(cov_a * ka), np.linalg.inv(cov_b * kb)
-            cam[t] = np.linalg.solve(ia + ib, ia @ pa_[t] + ib @ pb_[t])
+            rel.append(R.from_rotvec(va[a]["poses"][both, 0]) * R.from_rotvec(rb[a][0][both, 0]).inv())
+        if not rel:
+            raise ValueError(f"The first video and the {nm} video never show the same person at the same time; "
+                             f"check the matching.")
+        R_ab, facing_dev = _robust_mean_rot(R.concatenate(rel))
+        angle = float(np.degrees(R_ab.magnitude()))
+        offs = []
+        for a in pairs:
+            both = va[a]["meta"]["seen"] & rb[a][2]
+            offs.append(va[a]["cam"][both] - R_ab.apply(rb[a][1][both]))
+        t_ab = np.median(np.concatenate(offs), 0)
+        log(f"{nm}: {angle:.0f} deg from camera 1 (facing agreement: median {facing_dev:.0f} deg)")
+        Rm = R_ab.as_matrix()
+        lined.append(dict(name=nm, pairs=pairs, labels=lk, rb=rb, R=R_ab, t=t_ab, cov=Rm @ cov_a @ Rm.T,
+                          report={"camera": k + 2, "lag_s": lag, "motion_match": corr, "camera_deg": angle,
+                                  "facing_dev_deg": facing_dev, "people": {}}))
+
+    # 3: merge, person by person, over every camera that has them
+    fused = {}
+    for a in everyone:
+        A = va[a]
+        wa = _joint_weights(A["meta"]["seen"], A["meta"]["vis14"])
+        poses = A["poses"].copy()
+        wsum = wa.copy()                                  # (T, 24): weight already in the running blend
+        tsum = wa[:, TORSO].mean(1)
+        pa_ = A["cam"]
+        ka = np.where(A["meta"]["seen"], 1.0, 1.0 / UNSEEN)
+        info = np.stack([np.linalg.inv(cov_a * k) for k in ka])       # (T, 3, 3) information matrices
+        vec = np.einsum("tij,tj->ti", info, pa_)
+        for L in lined:
+            if a not in L["pairs"]:
+                continue
+            pb, cbm, seen_b, vis_b, valid_b = L["rb"][a]
+            wb = _joint_weights(seen_b, vis_b)
+            wb[~valid_b] = 0.0
+            alpha = wb / (wsum + wb)                      # this camera's share of the blend so far
+            for j in range(1, 24):
+                qa, qb = R.from_rotvec(poses[:, j]), R.from_rotvec(pb[:, j])
+                poses[:, j] = (qa * R.from_rotvec((qa.inv() * qb).as_rotvec() * alpha[:, j, None])).as_rotvec()
+            tb_ = wb[:, TORSO].mean(1)
+            ar = tb_ / (tsum + tb_)
+            qa, qb = R.from_rotvec(poses[:, 0]), L["R"] * R.from_rotvec(pb[:, 0])
+            poses[:, 0] = (qa * R.from_rotvec((qa.inv() * qb).as_rotvec() * ar[:, None])).as_rotvec()
+            wsum, tsum = wsum + wb, tsum + tb_
+            pb_ = L["R"].apply(cbm) + L["t"]
+            for t in range(T):
+                if valid_b[t]:
+                    ib = np.linalg.inv(L["cov"] * (1.0 if seen_b[t] else 1.0 / UNSEEN))
+                    info[t] += ib
+                    vec[t] += ib @ pb_[t]
+            # 4: agreement with camera 1 (limbs where both see them well)
+            lim = {}
+            for name, js in LIMBS.items():
+                d = []
+                for j in js:
+                    ok = (wa[:, j] > 0.6) & (wb[:, j] > 0.6)
+                    if ok.any():
+                        d.append(np.degrees((R.from_rotvec(A["poses"][ok, j]).inv()
+                                             * R.from_rotvec(pb[ok, j])).magnitude()))
+                lim[name] = float(np.median(np.concatenate(d))) if d else None
+            both = A["meta"]["seen"] & seen_b
+            pos = float(np.median(np.linalg.norm(pa_[both] - pb_[both], axis=1))) if both.any() else None
+            filled = float((alpha[:, [16, 17, 18, 19, 1, 2, 4, 5]] > 0.5).mean())
+            b_id = L["pairs"][a]
+            L["report"]["people"][a] = dict(limbs_deg=lim, pos_m=pos, from_b=filled, b_person=b_id)
+            txt = ", ".join(f"{k} {v:.0f} deg" for k, v in lim.items() if v is not None) or "no limb seen well in both"
+            pos_txt = "n/a" if pos is None else f"{pos * 100:.0f} cm"
+            log(f"{L['name']}: person {la.get(a, a)} (its person {L['labels'].get(b_id, b_id)}): limbs differ "
+                f"{txt}; positions {pos_txt} apart; {filled:.0%} of limb poses from this camera")
+        cam = np.linalg.solve(info, vec[..., None])[..., 0]
         fused[a] = (poses, cam)
-        # 4 agreement: limbs where both views see them well
-        lim = {}
-        for name, js in LIMBS.items():
-            d = []
-            for j in js:
-                ok = (wa[:, j] > 0.6) & (wb[:, j] > 0.6)
-                if ok.any():
-                    d.append(np.degrees((R.from_rotvec(A["poses"][ok, j]).inv()
-                                         * R.from_rotvec(pb[ok, j])).magnitude()))
-            lim[name] = float(np.median(np.concatenate(d))) if d else None
-        both = A["meta"]["seen"] & seen_b
-        pos = float(np.median(np.linalg.norm(pa_[both] - pb_[both], axis=1))) if both.any() else None
-        filled = float((alpha[:, [16, 17, 18, 19, 1, 2, 4, 5]] > 0.5).mean())
-        report["people"][a] = dict(limbs_deg=lim, pos_m=pos, from_b=filled, b_person=pairs[a])
-        txt = ", ".join(f"{k} {v:.0f} deg" for k, v in lim.items() if v is not None) or "no limb seen well in both"
-        log(f"second angle: person {la.get(a, a)} (second video {lb.get(pairs[a], pairs[a])}): limbs differ {txt}; "
-            f"positions "
-            f"{'n/a' if pos is None else f'{pos * 100:.0f} cm'} apart; {filled:.0%} of limb poses from view B")
-    worst = max([v for p in report["people"].values() for v in p["limbs_deg"].values() if v is not None] or [0])
-    report["agree"] = worst <= AGREE_LIMB_DEG and facing_dev <= AGREE_FACING_DEG and corr > 0.3
-    if not report["agree"]:
-        log("WARNING: the two views don't agree well (limbs, facing or timing). A generated second angle invents "
-            "what the original hid; the merge is only as good as that. Check the preview carefully.")
+
+    agree = True
+    for L in lined:
+        rp = L["report"]
+        worst = max([v for p in rp["people"].values() for v in p["limbs_deg"].values() if v is not None] or [0])
+        rp["agree"] = bool(worst <= AGREE_LIMB_DEG and rp["facing_dev_deg"] <= AGREE_FACING_DEG
+                           and rp["motion_match"] > 0.3)
+        if not rp["agree"]:
+            agree = False
+            log(f"WARNING: {L['name']} doesn't agree well with camera 1 (limbs, facing or timing). A generated "
+                "camera angle invents what the original hid; the merge is only as good as that. Check the preview "
+                "carefully.")
+    report = {"views": [L["report"] for L in lined], "agree": agree}
     _write(pkl_a, out_pkl, fused, report)
     return report
+
+
+def cam_name(k):
+    """Extra view k (0-based) is camera k + 2 (camera 1 is the first video)."""
+    return f"camera {k + 2}"
 
 
 def _write(pkl_a, out_pkl, fused, report):

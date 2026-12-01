@@ -36,7 +36,7 @@ so pick the tab and fill it in from top to bottom.
 | **Animation** | A video of one person (or one person picked from several) | Plain `.hkx` animation files, male and/or female: for a vanilla replacer, Blender, or your own mods. Optionally also placed as a vanilla replacement, and fitted to the game's own version (runs, walks, attacks: see [Match the game's animation](#new-runs-walks-and-fighting-animations-match-the-games-animation)) | XPMSSE; Pandora or Nemesis for the vanilla replacement |
 | **OAR mod** | A video of one person (or one picked from several) | A mod that replaces a game animation (the standing idle, a run, an attack...), with separate male and female files, optionally fitted to the game's own version | XPMSSE, Open Animation Replacer, Pandora or Nemesis |
 | **OStim pack** *(experimental)* | A video of 1 to 4 people (2 recommended), **or** `.hkx` animations you already have | An AR27 OStim test pack: one animation per actor, placed together | XPMSSE, OStim Standalone, Pandora or Nemesis |
-| **Second angle** *(experimental)* | Two videos of the same scene from two camera angles | The same OStim test pack, with what one camera can't see filled in from the other ([Second angle](#second-angle-two-camera-angles)) | As OStim pack |
+| **Camera angles** *(experimental)* | Two to five videos of the same scene from different camera angles | The same OStim test pack, with what one camera can't see filled in from the others ([Camera angle](#second-angle-two-camera-angles)) | As OStim pack |
 | **Studio** | The animation or pack you just made (any tab) | The same output with your own bone-by-bone fixes: a shoulder angle, knees together for a thinner horse ([The Studio](#the-studio)) | Same as that tab |
 
 *Also export for Blender (LE)* is in every tab, for fine-tuning in Blender.
@@ -229,7 +229,7 @@ Your options:
   better than one behind the other;
 - trim the clip to a part where everyone is visible;
 - mark the hidden person **–** (left out) and convert the others;
-- add a **second angle** that shows them (see [Second angle](#second-angle-two-camera-angles)).
+- add **more camera angles** that show them (see [Camera angles](#camera-angles-two-to-five-cameras)).
 
 ## 5. OStim scenes (1 to 4 people)
 
@@ -326,42 +326,50 @@ AR27 icon. Run Pandora after every change. Things to know:
 - Depth between people is estimated from a single camera.
 - **Close contact** (an arm around a back, a hand on the far shoulder, an embrace): from one camera, the limbs one
   body hides are guessed, usually folded in front. Partners apart, side by side, mirrored moves and arm's-length
-  hand-holds work well. For close contact, add a second angle (below), or touch the arms up in Blender.
+  hand-holds work well. For close contact, add more camera angles (below), or touch the arms up in Blender.
 
 <a id="second-angle-two-camera-angles"></a>
-### Second angle (two camera angles)
+<a id="camera-angles-two-to-five-cameras"></a>
+### Camera angles (two to five cameras)
 
-*Experimental.* One camera can't see what is behind a body, or exactly how far each person is from it. A second
-video of the **same scene from another angle** sees both from the side. The **Second angle** tab merges the two:
-for every person, joint and frame it uses the view that sees best, and it takes the distance between partners
-from the view that sees it across the picture.
+*Experimental.* One camera can't see what is behind a body, or exactly how far each person is from it. A video of
+the **same scene from another angle** sees both from the side. The **Camera angles** tab merges up to **five**
+videos of one scene: for every person, joint and frame it trusts the cameras that see best, and it takes the
+distance between partners from the cameras that see it across the picture.
 
-**The second video** can be:
-- **a second camera** filming at the same time (two phones): real footage, the best result;
+**Each extra video** can be:
+- **another camera** filming at the same time (a second or third phone): real footage, the best result;
 - **a generated re-angle** of the first video (for example MiniMax's "same scene from another angle"). It works only
   as well as the generator's invention: whatever the first video hid, the generator had to make up.
 
-Either way: a still camera, the same length and timing, both people head to feet in frame. About **90 degrees**
-from the first camera (from the side) adds the most; for an embrace, the side where the hidden arm is visible.
+Either way: a still camera, the same length and timing, everyone head to feet in frame. For two cameras, about
+**90 degrees** apart (from the side) adds the most; for an embrace, the side where the hidden arm is visible.
+
+**When two cameras aren't enough** (a group of three or four, or someone hidden from both views), tick **More
+cameras** and add cameras 3, 4 and 5: pick the camera in the little list next to the tick, then its video. Spread
+the cameras around the scene (for example front, both sides and behind). Each camera's video is tracked too, so
+each one adds tracking time (the GPU memory needed stays the same: the videos are tracked one after another).
+Real cameras help with every one you add; every generated re-angle is one more guess.
 
 **Steps:**
-1. Open the **Second angle** tab. *Video* is the first video, *Second video* the other angle. The trim applies to
-   both.
-2. Press **Make 2-angle pack**. AR27 tracks the first video and stops: mark its people **M / F** as for an OStim
-   scene (section 5).
-3. Press it again. AR27 tracks the second video and stops again; the preview now shows the second video. For each
-   person there, choose **which person from the first video** they are (or *not in the scene*). Untick anyone you
-   don't need.
-4. Press it once more. AR27 merges the two and builds the pack. Switch the preview between the videos at any time
-   with *Preview on the right*.
+1. Open the **Camera angles** tab. *Video* (at the top) is camera 1, *Camera 2 video* the second angle; tick *More
+   cameras* for cameras 3-5. The trim applies to every video.
+2. Press **Make multi-angle pack**. AR27 tracks camera 1 and stops: mark its people **M / F** as for an OStim scene
+   (section 5).
+3. Press it again. AR27 tracks each other camera's video in turn and stops at each one; the preview then shows that
+   camera. For each person there, choose **which person from the first video** they are (or *not in the scene*).
+   Untick anyone you don't need.
+4. Press it once more after the last camera. AR27 merges them all and builds the pack. Switch the preview between
+   the cameras at any time with *Preview on the right: camera 1 2 3 4 5*.
 
-**Check the Log.** It reports how the two videos line up:
-- the **time offset** between them (found automatically) and how well the motion matches;
-- the **camera angle** between them;
-- per person, how far the two views disagree on arms and legs, and how much was taken from the second video.
+**Check the Log.** For every extra camera it reports how it lines up with camera 1:
+- the **time offset** (found automatically) and how well the motion matches;
+- the **camera angle** from camera 1;
+- per person, how far that camera disagrees with camera 1 on arms and legs, and how much was taken from it.
 
-If the views disagree a lot, the Log warns you: the second video invented something different from what really
-happened, and the merge can only be as good as that. Check the scene preview before going in game.
+If a camera disagrees a lot, the Log warns you about it by number: that video invented something different from what
+really happened, and the merge can only be as good as that. Leave that camera out (empty its box) and compare, and
+check the scene preview before going in game.
 
 ## 6. OStim test packs from animations you already have
 
@@ -538,8 +546,9 @@ README).
 | | Bone rows, X / Y / Z per actor | Turns that bone (degrees) in the selected adjustment; NPC COM moves the whole body (cm). Actor 2: OStim only ([The Studio](#the-studio)) |
 | | Use the Studio (button bar) | Applies the Studio's values in every tab; off = as tracked |
 | | 3D preview... | A live 3D view of the animation with the Studio and Partners settings (needs one Make run first) |
-| 2. Second angle (tab) | Second video | The same scene from another camera angle (same timing); scene name, intent, description, trim and the two couple options as in the OStim tab |
-| | Preview on the right | Shows the first video (mark M / F) or the second video (who is who) in the panel |
+| 2. Camera angles (tab) | Camera 2 video | The same scene from another camera angle (same timing); scene name, intent, description, trim and the two couple options as in the OStim tab |
+| | More cameras: [Camera 3-5] | Tick for up to 5 cameras in all; pick camera 3, 4 or 5 in the list, then its video. Empty boxes are skipped |
+| | Preview on the right: camera | Shows camera 1 (the first video: mark M / F) or camera 2-5 (who is who) in the panel |
 | 3. Options | Track fingers (FAH) | Finger animation and better hand turns. Adds about 30 s |
 | | Hand orientation from FAH | Takes the hand turn from the hand tracker |
 | | Hand-to-head contact fix | Makes hands actually reach the head |
@@ -556,9 +565,9 @@ README).
 | Banner | WARNING button (left) / Version (right) | The disclaimer and a warning about malware in mods, with sources ([Disclaimer and warning](#disclaimer-and-warning)); the program's version |
 | This PC | GPU memory / GPU load / RAM | Live use of the whole PC, every second (green; orange above 80%, red above 95%) |
 | | M / F / – buttons | OStim scenes: marks each person male or female, or leaves them out |
-| | Person ... is [ ] | Second angle, second video: which person from the first video this is |
+| | Person ... is [ ] | Camera angles, cameras 2-5: which person from the first video this is |
 | | actor / any sex | OStim scenes: the person's actor number (men first) and whether either sex can play the role |
-| Buttons | Make animation / Make OAR mod / Make OStim pack / Make 2-angle pack, Cancel | Runs the open tab's job, or stops it |
+| Buttons | Make animation / Make OAR mod / Make OStim pack / Make multi-angle pack, Cancel | Runs the open tab's job, or stops it |
 | | Save job... / Load job... | Saves or restores every setting (including which tab) |
 | | Open output folder / Open preview | After a run |
 
@@ -609,7 +618,8 @@ python tools\app\vid2hkx_cli.py --video two.mp4 --out D:\mods --output ostim --s
     [--intent platonic] [--description "..."]   (OStim scenes and test packs)
 python tools\app\vid2hkx_cli.py --hkx him.hkx --hkx her.hkx --hkx-sex male,female --scene-name "My dance" --out D:\mods
 python tools\app\vid2hkx_cli.py --video front.mp4 --video-b side.mp4 --out D:\mods --sex 0=male,1=female
-    --match 0=0,1=1[,2=skip]                     (second angle: second-video id = first-video id)
+    --match 0=0,1=1[,2=skip]                     (camera 2: its id = first-video id)
+    [--video3 back.mp4 --match3 0=1,1=0]          (cameras 3-5: --video3..5, --match3..5, --ignore3..5)
     [--ignore 2,3] [--ignore-b 2]                (leave people out, any mode)
 ```
 
@@ -618,8 +628,8 @@ python tools\app\vid2hkx_cli.py --video front.mp4 --video-b side.mp4 --out D:\mo
 - **1:** failed; the reason is on the last line.
 - **2:** bad arguments.
 - **3:** a choice is needed. The run lists the people and saves a labelled picture. Re-run with
-  `--person ID` (idle replacer), `--sex ID=male,ID=female,ID=skip` (OStim) or `--match B=A,B=skip` (second
-  angle). The re-run reuses the tracking.
+  `--person ID` (idle replacer), `--sex ID=male,ID=female,ID=skip` (OStim) or `--match B=A,B=skip` / `--match3 ...` (camera
+  angles). The re-run reuses the tracking.
 
 ## 12. Rules and licences
 

@@ -39,8 +39,9 @@ MODES = [  # (job "output", tab title, what the tab makes, Process button text)
                        "files, priority, who it plays for).", "Make OAR mod"),
     ("ostim", "OStim pack", "Video (1-4 people) or .hkx files you already have -> an AR27 OStim test pack: AR27 menu "
                             "icon, clothes stay on, ready for Pandora.", "Make OStim pack"),
-    ("angle2", "Second angle", "Two videos of the same scene from two camera angles -> one OStim pack. The second view "
-                               "fills in what the first can't see (experimental).", "Make 2-angle pack"),
+    ("angle2", "Camera angles", "Two to five videos of the same scene from different camera angles -> one OStim "
+                                "pack. The other views fill in what the first can't see (experimental).",
+     "Make multi-angle pack"),
     ("studio", "Studio", "Bone-by-bone fine-tuning for up to two actors, for the whole clip or a time range. Tick 'Use "
                          "the Studio', set the sliders, then 'Make again' re-runs the tab you came from.", "Make again"),
 ]
@@ -102,10 +103,11 @@ class App:
         self.person_actor = {}            # {person id: OStim actor number, 1-based} (OStim scenes)
         self.person_any = {}              # {person id: True}: either sex can play that role (OStim scenes)
         self.people = None                # people.json of the tracked clip (None = not tracked yet)
-        self.people_b = None              # Second angle: people.json of the second video
         self.person_ignore = set()        # unticked people (left out everywhere)
-        self.person_ignore_b = set()      # unticked people in the second video
-        self.match_b = {}                 # {second-video person id: first-video person id or "skip"}
+        # Camera angles: cameras 2-5, each {"people": people.json, "ignore": unticked ids, "match": {its person id:
+        # first-video person id or "skip"}, "pv": the video path last shown}. people_b / person_ignore_b / match_b
+        # (properties) are the camera shown in the preview (camera 2 while the preview shows the first video).
+        self.cams = {n: {"people": None, "ignore": set(), "match": {}, "pv": None} for n in range(2, 6)}
         self._out_mode = "oar"            # the output tab the Studio's 'Make again' re-runs
         self.studio_vars = {}             # {(actor 0/1, bone, axis 0-2): DoubleVar} (the selected adjustment)
         self.studio_whole = [{}, {}]      # Studio: whole-clip offsets per actor
@@ -756,33 +758,74 @@ class App:
         self._hkx_add()
 
     def _build_tab_angle2(self, mid, pad):
-        an = ttk.LabelFrame(mid, text="2. Second angle (OStim)", padding=6)
+        an = ttk.LabelFrame(mid, text="2. Camera angles (OStim)", padding=6)
         an.pack(side="left", fill="both", expand=True, padx=(0, 4))
         self.var["video_b"] = tk.StringVar()
-        ttk.Label(an, text="Second video:").grid(row=0, column=0, sticky="w", **pad)
-        vr = ttk.Frame(an)
-        vr.grid(row=0, column=1, sticky="ew")
-        eb = ttk.Entry(vr, textvariable=self.var["video_b"])
-        eb.pack(side="left", fill="x", expand=True)
-        eb.bind("<FocusOut>", lambda _e: self._video_b_changed())
-        ttk.Button(vr, text="Browse...", command=self._browse_video_b).pack(side="left", padx=(4, 0))
-        Tooltip(eb, "The same scene from another camera angle, same length and timing (e.g. a MiniMax re-angle of the "
-                    "first video, or a second phone). Both people head to feet in frame, a still camera. The trim "
-                    "below applies to both videos.")
+        for n in (3, 4, 5):
+            self.var[f"video_{n}"] = tk.StringVar()
+        self.var["more_cameras"] = tk.BooleanVar(value=False)
+
+        def cam_box(parent, n):
+            """Video box + Browse for camera n (packed into parent)."""
+            vr = ttk.Frame(parent)
+            e = ttk.Entry(vr, textvariable=self._cam_var(n))
+            e.pack(side="left", fill="x", expand=True)
+            e.bind("<FocusOut>", lambda _e, n=n: self._cam_changed(n))
+            ttk.Button(vr, text="Browse...", command=lambda n=n: self._browse_cam(n)).pack(side="left", padx=(4, 0))
+            Tooltip(e, f"Camera {n}: the same scene from another camera angle, same length and timing (a second "
+                       "phone, or a MiniMax re-angle of the first video). Everyone head to feet in frame, a still "
+                       "camera. The trim below applies to every video." + (" Leave it empty if you don't need it."
+                                                                            if n > 2 else ""))
+            return vr
+
+        ttk.Label(an, text="Camera 2 video:").grid(row=0, column=0, sticky="w", **pad)
+        cam_box(an, 2).grid(row=0, column=1, sticky="ew")
+        # cameras 3-5 share one row: pick the camera, then its video (keeps the window inside 1080p)
+        mc = ttk.Checkbutton(an, text="More cameras:", variable=self.var["more_cameras"],
+                             command=self._more_cams_toggle)
+        mc.grid(row=1, column=0, sticky="w", **pad)
+        Tooltip(mc, "Up to 5 cameras in all: add cameras 3, 4 and 5 for scenes two cameras can't cover (a group, or "
+                    "someone hidden from both). Each camera's video is tracked too (more time; the same GPU memory). "
+                    "Real cameras help most; every generated re-angle is another guess.")
+        self.more_cams_f = ttk.Frame(an)
+        self.more_cams_f.grid(row=1, column=1, sticky="ew")
+        self.var["cam_edit"] = tk.StringVar(value="Camera 3")
+        cb = ttk.Combobox(self.more_cams_f, textvariable=self.var["cam_edit"], state="readonly", width=9,
+                          values=["Camera 3", "Camera 4", "Camera 5"])
+        cb.pack(side="left", padx=(0, 4))
+        Tooltip(cb, "Which extra camera's video the box beside it shows. Each camera keeps its own video.")
+        self.cam_boxes = {n: cam_box(self.more_cams_f, n) for n in (3, 4, 5)}
+
+        def show_box(_e=None):
+            n = int(self.var["cam_edit"].get().split()[-1])
+            for k, b in self.cam_boxes.items():
+                if k == n:
+                    b.pack(side="left", fill="x", expand=True)
+                else:
+                    b.pack_forget()
+        cb.bind("<<ComboboxSelected>>", show_box)
+        show_box()
+        self.more_cams_f.grid_remove()
         for r, (lab, k) in enumerate((("Scene name:", "scene_name"), ("OStimNet intent:", "ostim_intent"),
-                                      ("Scene description:", "ostim_description")), start=1):
+                                      ("Scene description:", "ostim_description")), start=2):
             ttk.Label(an, text=lab).grid(row=r, column=0, sticky="w", **pad)
             ttk.Entry(an, textvariable=self.var[k], width=30).grid(row=r, column=1, sticky="ew", **pad)
-        pf = self._trim_row(an, 4, pad)
+        pf = self._trim_row(an, 5, pad)
         for k, text in (("partner_spacing", "Keep bodies apart"), ("partner_hands", "Join hands that nearly meet")):
             ttk.Checkbutton(pf, text=text, variable=self.var[k]).pack(side="left", padx=(12, 0))
         sw = ttk.Frame(an)
-        sw.grid(row=5, column=0, columnspan=2, sticky="w", **pad)
-        ttk.Label(sw, text="Preview on the right:").pack(side="left")
+        sw.grid(row=6, column=0, columnspan=2, sticky="w", **pad)
+        ttk.Label(sw, text="Preview on the right: camera").pack(side="left")
         self.var["pv_side"] = tk.StringVar(value="A")
-        for val, lab in (("A", "first video (mark M / F)"), ("B", "second video (who is who)")):
-            ttk.Radiobutton(sw, text=lab, value=val, variable=self.var["pv_side"],
-                            command=lambda: self._people_refresh()).pack(side="left", padx=4)
+        self.cam_radios = {}
+        for val, lab in (("A", "1 (mark M / F)"), ("2", "2"), ("3", "3"), ("4", "4"), ("5", "5")):
+            rb = ttk.Radiobutton(sw, text=lab, value=val, variable=self.var["pv_side"],
+                                 command=lambda: self._people_refresh())
+            rb.pack(side="left", padx=4)
+            if val in ("3", "4", "5"):
+                self.cam_radios[val] = rb
+                rb.configure(state="disabled")
+        Tooltip(sw, "Camera 1 = the first video: mark each person M / F there. Cameras 2-5: choose who is who.")
         an.columnconfigure(1, weight=1)
 
     def _build_tab_studio(self, mid):
@@ -1094,26 +1137,69 @@ class App:
         return {"on": bool(self.var["studio_on"].get()), "mirror": bool(self.var["studio_mirror"].get()),
                 "actors": copy.deepcopy(self.studio_whole), "ranges": copy.deepcopy(self.studio_ranges)}
 
-    def _browse_video_b(self):
-        p = filedialog.askopenfilename(title="Choose the second video (other camera angle)", filetypes=VIDEO_TYPES)
+    # the camera shown in the preview (camera 2 while it shows the first video)
+    people_b = property(lambda self: self.cams[self._cur_cam()]["people"],
+                        lambda self, v: self.cams[self._cur_cam()].__setitem__("people", v))
+    person_ignore_b = property(lambda self: self.cams[self._cur_cam()]["ignore"],
+                               lambda self, v: self.cams[self._cur_cam()].__setitem__("ignore", v))
+    match_b = property(lambda self: self.cams[self._cur_cam()]["match"],
+                       lambda self, v: self.cams[self._cur_cam()].__setitem__("match", v))
+
+    def _cam_var(self, n):
+        return self.var["video_b"] if n == 2 else self.var[f"video_{n}"]
+
+    def _cam_video(self, n):
+        return self._cam_var(n).get().strip().strip('"')
+
+    def _browse_cam(self, n):
+        p = filedialog.askopenfilename(title=f"Choose camera {n}'s video (the same scene from another angle)",
+                                       filetypes=VIDEO_TYPES)
         if p:
-            self.var["video_b"].set(p)
-            self._video_b_changed()
+            self._cam_var(n).set(p)
+            self._cam_changed(n)
+
+    def _cam_changed(self, n):
+        p = self._cam_video(n)
+        c = self.cams[n]
+        if p != c["pv"]:
+            if c["pv"] is not None:
+                c["match"], c["ignore"] = {}, set()      # a different video for this camera: match again
+            c["pv"] = p
+            self._people_refresh()
+
+    def _browse_video_b(self):
+        self._browse_cam(2)
 
     def _video_b_changed(self):
-        p = self.var["video_b"].get().strip().strip('"')
-        if p != getattr(self, "_pv_video_b", None):
-            if getattr(self, "_pv_video_b", None) is not None:
-                self.match_b, self.person_ignore_b = {}, set()      # a different second video: match again
-            self._pv_video_b = p
-            self._people_refresh()
+        self._cam_changed(2)
+
+    def _more_cams_toggle(self):
+        on = bool(self.var["more_cameras"].get())
+        if on:
+            self.more_cams_f.grid()
+        else:
+            self.more_cams_f.grid_remove()
+            if self.var["pv_side"].get() in ("3", "4", "5"):
+                self.var["pv_side"].set("A")
+        for n, rb in self.cam_radios.items():
+            rb.configure(state="normal" if on else "disabled")
+        self._people_refresh()
 
     def _angle2(self):
         return self._job_mode() == "angle2"
 
     def _side_b(self):
-        """The preview shows the second video (Second angle tab, switched to it)."""
-        return self._angle2() and self.var["pv_side"].get() == "B"
+        """The preview shows another camera's video (Camera angles tab, switched to camera 2-5)."""
+        return self._angle2() and self.var["pv_side"].get() != "A"
+
+    def _cur_cam(self):
+        """The camera (2-5) whose people the panel shows / edits; 2 while the preview shows the first video."""
+        v = self.var["pv_side"].get() if "pv_side" in self.var else "A"
+        return int(v) if self._angle2() and v in ("2", "3", "4", "5") else 2
+
+    def _active_cams(self):
+        """The cameras (2-5) in use: camera 2, plus 3-5 when 'More cameras' is ticked."""
+        return [2] + ([3, 4, 5] if self.var["more_cameras"].get() else [])
 
     def _hkx_add(self, path="", sex=""):
         if len(self.hkx_rows) >= 5:
@@ -1273,7 +1359,9 @@ class App:
             self.person_actor = {}
             self.person_any = {}
             self.person_ignore = set()
-        self.people = self.people_b = None
+        self.people = None
+        if self._angle2():
+            self.people_b = None
         src = vid if vid and os.path.exists(vid) else None
         if src and self.var["output_dir"].get().strip():
             try:
@@ -1283,10 +1371,10 @@ class App:
             if self.people and os.path.exists(self.people.get("clip", "")):
                 src = self.people["clip"]          # frame numbers match the tracked (trimmed) clip
         if self._angle2():
-            vb = self.var["video_b"].get().strip().strip('"')
+            vb = self._cam_video(self._cur_cam())
             if vb and os.path.exists(vb) and self.var["output_dir"].get().strip():
                 try:
-                    self.people_b = pipeline.tracked_people(self._form_to_job(), second=True)
+                    self.people_b = pipeline.tracked_people(self._form_to_job(), camera=self._cur_cam())
                 except (ValueError, OSError):
                     self.people_b = None
             if self._side_b():
@@ -1444,7 +1532,7 @@ class App:
                          "M / F still picks the body shape it's fitted to.")
 
     def _people_match_rows(self, rows, ps):
-        """Second video: tick + 'is [first-video person]' per person."""
+        """Another camera's video: tick + 'is [first-video person]' per person."""
         choices = self._match_choices()
         names = [c[0] for c in choices]
         for p in ps:
@@ -1546,7 +1634,7 @@ class App:
 
     def _people_click(self, e):
         if self._side_b():
-            self._people_status("Second video: choose who is who with the boxes under the preview.")
+            self._people_status(f"Camera {self._cur_cam()}: choose who is who with the boxes under the preview.")
             return
         if not self.people or not self.people.get("people") or not self._pv_geom:
             self._people_status("Press the Make button first: the people in the video are found while the body is "
@@ -1575,23 +1663,26 @@ class App:
         ps = self._ticked()
         if msg is None and self._side_b():
             pb = self._ticked(side_b=True)
-            if not self.people_b:
-                msg = ("Second video: its people appear here after the Make button has tracked it. First mark the "
-                       "first video's people M / F.")
+            cam = self._cur_cam()
+            if not self._cam_video(cam):
+                msg = f"Camera {cam}: choose its video in the Camera angles tab first."
+            elif not self.people_b:
+                msg = (f"Camera {cam}: its people appear here after the Make button has tracked it. First mark the "
+                       "first video's people M / F (camera 1).")
             else:
                 order, need, problem = self._cast()
                 pairs, missing, prob = pipeline.match_b(self._ticked(), order or [], pb,
                                                         {k: v for k, v in self.match_b.items()})
                 if need or problem:
-                    msg = "Mark the first video's people M / F first (switch the preview back to the first video)."
+                    msg = "Mark the first video's people M / F first (switch the preview back to camera 1)."
                 elif missing:
-                    msg = ("Second video: for each person, choose which person from the first video they are "
+                    msg = (f"Camera {cam}: for each person, choose which person from the first video they are "
                            "(or 'not in the scene').")
                 elif prob:
                     msg = prob
                 else:
-                    msg = f"Second video matched ({len(pairs)} people). Press the Make button below."
-            waiting = not msg.startswith("Second video matched")
+                    msg = f"Camera {cam} matched ({len(pairs)} people). Press the Make button below."
+            waiting = " matched (" not in msg
             self.pstatus.config(text=msg, foreground=C["gold"] if waiting else C["text"])
             return
         if msg is None:
@@ -1690,10 +1781,23 @@ class App:
         self.person_actor = {int(k): int(v) for k, v in (j.get("person_actor") or {}).items()}
         self.person_any = {int(k): bool(v) for k, v in (j.get("person_any") or {}).items() if v}
         self.person_ignore = {int(i) for i in j.get("person_ignore") or []}
-        self.person_ignore_b = {int(i) for i in j.get("person_ignore_b") or []}
-        self.match_b = {int(k): v for k, v in (j.get("match_b") or {}).items()}
+        self.cams[2] = {"people": None, "ignore": {int(i) for i in j.get("person_ignore_b") or []},
+                        "match": {int(k): v for k, v in (j.get("match_b") or {}).items()}, "pv": j.get("video_b") or ""}
         self.var["video_b"].set(j.get("video_b") or "")
-        self._pv_video_b = j.get("video_b") or ""
+        views = (j.get("more_views") or []) + [{}] * 3
+        for n in (3, 4, 5):
+            v = views[n - 3] or {}
+            self.cams[n] = {"people": None, "ignore": {int(i) for i in v.get("ignore") or []},
+                            "match": {int(k): x for k, x in (v.get("match") or {}).items()}, "pv": v.get("video") or ""}
+            self.var[f"video_{n}"].set(v.get("video") or "")
+        self.var["more_cameras"].set(bool(j.get("more_cameras")))
+        self.var["pv_side"].set("A")
+        if self.var["more_cameras"].get():
+            self.more_cams_f.grid()
+        else:
+            self.more_cams_f.grid_remove()
+        for rb in self.cam_radios.values():
+            rb.configure(state="normal" if self.var["more_cameras"].get() else "disabled")
         keys = [m[0] for m in MODES]
         out = "angle2" if j.get("output") == "ostim" and j.get("video_b") else j.get("output", "oar")
         self._out_mode = out if out in keys else "oar"
@@ -1753,9 +1857,13 @@ class App:
         j["person"] = self.person
         j["output"] = "ostim" if self._job_mode() == "angle2" else self._job_mode()
         j["video_b"] = self.var["video_b"].get().strip().strip('"') if self._job_mode() == "angle2" else ""
-        j["match_b"] = {str(k): str(v) for k, v in self.match_b.items()}
+        j["match_b"] = {str(k): str(v) for k, v in self.cams[2]["match"].items()}
         j["person_ignore"] = sorted(self.person_ignore)
-        j["person_ignore_b"] = sorted(self.person_ignore_b)
+        j["person_ignore_b"] = sorted(self.cams[2]["ignore"])
+        j["more_cameras"] = bool(self.var["more_cameras"].get()) and self._job_mode() == "angle2"
+        j["more_views"] = [{"video": self._cam_video(n) if self._job_mode() == "angle2" else "",
+                            "match": {str(k): str(v) for k, v in self.cams[n]["match"].items()},
+                            "ignore": sorted(self.cams[n]["ignore"])} for n in (3, 4, 5)]
         j["ostim_source"] = self.var["ostim_source"].get()
         j["ostim_hkx"] = [{"file": p.get().strip(), "sex": sx.get()} for _, p, sx in self.hkx_rows]
         j["person_sex"] = {str(k): v for k, v in self.person_sex.items()}
@@ -1828,9 +1936,16 @@ class App:
             messagebox.showerror("vid2hkx", "Choose an output folder first.")
             return
         if self._angle2() and (not j["video_b"] or not os.path.exists(j["video_b"])):
-            messagebox.showerror("vid2hkx", "Choose the second video (the other camera angle) in the Second angle "
+            messagebox.showerror("vid2hkx", "Choose camera 2's video (the other camera angle) in the Camera angles "
                                             "tab.")
             return
+        if self._angle2():
+            for n in (3, 4, 5):
+                v = j["more_views"][n - 3]["video"] if j["more_cameras"] else ""
+                if v and not os.path.exists(v):
+                    messagebox.showerror("vid2hkx", f"Camera {n}'s video can't be found. Pick it again, or empty "
+                                                    "its box.")
+                    return
         if not j["bodies"] and j["output"] in ("oar", "animation") and (j.get("skeleton") or {}).get(
                 "profile", "human") == "human":
             messagebox.showerror("vid2hkx", "Tick Male and/or Female.")
@@ -1851,7 +1966,7 @@ class App:
             except pipeline.Cancelled:
                 self.q.put(("cancelled", None))
             except pipeline.NeedMatch as e:
-                self.q.put(("pick", "match"))
+                self.q.put(("pick", f"match:{e.camera}"))
             except pipeline.NeedChoice as e:
                 self.q.put(("pick", str(e)))
             except Exception as e:  # noqa: BLE001
@@ -1920,11 +2035,12 @@ class App:
                         self.prog["value"] = 2
                         self.step_lbl.config(text="A choice is needed (panel on the right), then press the Make "
                                                   "button again.")
-                        if data == "match":
-                            self.var["pv_side"].set("B")
+                        if data.startswith("match:"):
+                            cam = data.split(":")[1]
+                            self.var["pv_side"].set(cam)
                             self._people_refresh()
-                            messagebox.showinfo("vid2hkx", "The second video is tracked. In the panel on the right "
-                                                "(now showing the second video), choose for each person which "
+                            messagebox.showinfo("vid2hkx", f"Camera {cam}'s video is tracked. In the panel on the "
+                                                f"right (now showing camera {cam}), choose for each person which "
                                                 "person from the first video they are, then press the Make button "
                                                 "again.\n\nThe tracking is saved, so it continues from there.")
                             continue

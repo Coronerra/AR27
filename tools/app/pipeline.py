@@ -80,6 +80,8 @@ DEFAULT_JOB = {
     "video_b": "",               # Second angle tab: the same scene from another camera (same trim as the video)
     "match_b": {},               # {"<video B track id>": "<video A track id>" | "skip"}: who is who in video B
     "person_ignore_b": [],       # video B track ids unticked in the window
+    "more_cameras": False,       # Camera angles tab: cameras 3-5 as well (ticked in the window)
+    "more_views": [],            # cameras 3-5: [{"video": path, "match": {id: A id | "skip"}, "ignore": [ids]}]
     "scene_name": "",            # OStim scene display name (default: from the video name)
     "ostim_intent": "platonic",  # OStimNet intent (scene tag), typed by the user; commas = several
     "ostim_description": "",     # OStimNet/SkyrimNet scene description (blank = automatic)
@@ -89,7 +91,8 @@ DEFAULT_JOB = {
 }
 
 STEPS = ["prepare", "body", "hands", "retarget", "checks", "convert", "package", "extras"]
-SECOND = "_angle2"           # video B's work folder: <work>_angle2
+SECOND = "_angle2"           # video B's work folder: <work>_angle2 (camera n: <work>_angle<n>)
+MAX_CAMERAS = 5             # Camera angles tab: the first video + up to 4 more
 
 
 def load_config():
@@ -149,15 +152,17 @@ class NeedSex(NeedChoice):
 
 
 class NeedMatch(NeedChoice):
-    """Second angle: every person in video B needs a match: which person from the first video they are (or not in
-    the scene)."""
+    """Camera angles: every person in another camera's video needs a match: which person from the first video they
+    are (or not in the scene). camera: 2-5."""
 
-    def __init__(self, people, people_json, preview_png, missing):
+    def __init__(self, people, people_json, preview_png, missing, camera=2):
         self.people, self.people_json, self.preview_png, self.missing = people, people_json, preview_png, missing
+        self.camera = camera
         lst = ", ".join(f"{p['label']} (person {p['id']})" for p in missing)
-        super().__init__(f"Second angle: for each person in the second video, choose which person from the first "
-                         f"video they are (missing: {lst}). In the window: switch the preview to the second video and "
-                         f"use the boxes under it; CLI: --match B_ID=A_ID,B_ID=skip. The tracking is reused.")
+        cli = "--match B_ID=A_ID,B_ID=skip" if camera == 2 else f"--match{camera} ID=A_ID,ID=skip"
+        super().__init__(f"Camera {camera}: for each person in its video, choose which person from the first video "
+                         f"they are (missing: {lst}). In the window: switch the preview to camera {camera} and use the "
+                         f"boxes under it; CLI: {cli}. The tracking is reused.")
 
 
 def match_b(people_a, order, people_b, match):
@@ -230,9 +235,33 @@ def vanilla_paths(out_mod, body, target_file, catalog=None):
     return list(dict.fromkeys(os.path.normpath(x) for x in out))
 
 
-def job_paths_b(j):
-    """Video B's work folder (second angle)."""
-    return job_paths(j)[3] + SECOND
+def job_paths_b(j, camera=2):
+    """Another camera's work folder (Camera angles tab): <work>_angle2 for camera 2, _angle3 for camera 3..."""
+    return job_paths(j)[3] + f"_angle{int(camera)}"
+
+
+def job_cameras(j):
+    """The other cameras of a Camera angles job: [(camera number 2-5, video, match {id: A id | skip}, ignore set)].
+    Camera 2 is video_b / match_b / person_ignore_b; cameras 3-5 come from more_views when more_cameras is on
+    (rows with no video are skipped)."""
+    out = []
+    if j.get("video_b"):
+        out.append((2, j["video_b"], {int(k): v for k, v in (j.get("match_b") or {}).items()},
+                    {int(i) for i in j.get("person_ignore_b") or []}))
+    if j.get("more_cameras"):
+        for n, v in enumerate((j.get("more_views") or [])[:MAX_CAMERAS - 2], start=3):
+            if (v or {}).get("video"):
+                out.append((n, v["video"], {int(k): x for k, x in (v.get("match") or {}).items()},
+                            {int(i) for i in v.get("ignore") or []}))
+    return out
+
+
+def camera_video(j, camera):
+    """The video file of camera 2-5 in a job ('' if none)."""
+    if camera == 2:
+        return j.get("video_b") or ""
+    views = j.get("more_views") or []
+    return (views[camera - 3] or {}).get("video", "") if 0 <= camera - 3 < len(views) else ""
 
 
 def job_paths(j):
@@ -250,13 +279,14 @@ def source_key(j, video=None):
             "trim": [j.get("trim_start", 0.0), j.get("trim_end", 0.0)]}
 
 
-def tracked_people(j, second=False):
-    """people.json from an earlier run of this video (second=True: video B) + trim into this output folder, or None
-    if not tracked yet."""
+def tracked_people(j, second=False, camera=None):
+    """people.json from an earlier run of this video (second=True or camera=2: video B; camera=3-5: that camera)
+    + trim into this output folder, or None if not tracked yet."""
     try:
-        work = job_paths_b(j) if second else job_paths(j)[3]
+        camera = camera or (2 if second else None)
+        work = job_paths_b(j, camera) if camera else job_paths(j)[3]
         with open(os.path.join(work, "source.json"), encoding="utf-8") as f:
-            if json.load(f) != source_key(j, j["video_b"] if second else None):
+            if json.load(f) != source_key(j, camera_video(j, camera) if camera else None):
                 return None
         with open(os.path.join(work, "people.json"), encoding="utf-8") as f:
             return json.load(f)
@@ -445,7 +475,7 @@ class Job:
                 person = j["person"] = people[0]["id"]           # the only one left ticked
             if ostim:
                 order, sexes = self._ostim_cast(j, people, people_json, people_png)
-                if j.get("video_b"):
+                if job_cameras(j):
                     body_pkl = self._second_angle(j, work, people, order)
             elif person is None and len(people) > 1:
                 err = NeedPerson(people, people_json, people_png)
@@ -709,41 +739,47 @@ class Job:
         return clip, body_pkl, reuse
 
     def _second_angle(self, j, work, people_a, order):
-        """Second angle: track video B, match its people to the scene's (video A) people, merge the two trackings
-        (tools/fuse_views.py). Returns the merged body.pkl, in video A's camera and format."""
-        vb = j["video_b"]
-        if not os.path.exists(vb):
-            raise ValueError("The second video can't be found. Pick it again in the Second angle tab.")
-        work_b = job_paths_b(j)
-        os.makedirs(work_b, exist_ok=True)
-        clip_b, body_b, _ = self._track(j, vb, work_b, " (second angle)")
-        json_b, png_b = os.path.join(work_b, "people.json"), os.path.join(work_b, "people.png")
-        people_b = write_people(body_b, clip_b, json_b, png_b)
-        ignore_b = {int(i) for i in j.get("person_ignore_b") or []}
-        people_b = [p for p in people_b if p["id"] not in ignore_b]
-        if not people_b:
-            raise ValueError("Nobody is ticked in the second video.")
-        match = {int(k): v for k, v in (j.get("match_b") or {}).items()}
-        if len(people_b) == 1 and len(order) == 1 and not match:
-            match = {people_b[0]["id"]: str(order[0])}      # one person in each: nothing to ask
-        pairs, missing, problem = match_b(people_a, order, people_b, match)
-        if missing:
-            err = NeedMatch(people_b, json_b, png_b, missing)
-            self.log(str(err))
-            raise err
-        if problem:
-            raise ValueError(problem)
+        """Camera angles: track every other camera's video, match its people to the scene's (camera 1) people, and
+        merge all the trackings (tools/fuse_views.py). Returns the merged body.pkl, in camera 1's camera and
+        format. Two cameras write body_two_angles.pkl (as before); more write body_<n>_angles.pkl."""
+        cams = job_cameras(j)
         la = {p["id"]: p["label"] for p in people_a}
-        lb = {p["id"]: p["label"] for p in people_b}
-        self.log("second angle: " + ", ".join(f"first-video person {la[a]} = second-video person {lb[b]}"
-                                              for a, b in pairs.items()))
-        unpaired = [la[a] for a in order if a not in pairs]
+        views, used = [], set()
+        for cam, video, match, ignore in cams:
+            name = "the second video" if cam == 2 else f"camera {cam}'s video"
+            if not os.path.exists(video):
+                raise ValueError(f"{name[0].upper() + name[1:]} can't be found. Pick it again in the Camera angles "
+                                 f"tab.")
+            work_b = job_paths_b(j, cam)
+            os.makedirs(work_b, exist_ok=True)
+            clip_b, body_b, _ = self._track(j, video, work_b, " (second angle)" if cam == 2 else f" (camera {cam})")
+            json_b, png_b = os.path.join(work_b, "people.json"), os.path.join(work_b, "people.png")
+            people_b = [p for p in write_people(body_b, clip_b, json_b, png_b) if p["id"] not in ignore]
+            if not people_b:
+                raise ValueError(f"Nobody is ticked in {name}.")
+            if len(people_b) == 1 and len(order) == 1 and not match:
+                match = {people_b[0]["id"]: str(order[0])}      # one person in each: nothing to ask
+            pairs, missing, problem = match_b(people_a, order, people_b, match)
+            if missing:
+                err = NeedMatch(people_b, json_b, png_b, missing, camera=cam)
+                self.log(str(err))
+                raise err
+            if problem:
+                raise ValueError(f"Camera {cam}: {problem}")
+            lb = {p["id"]: p["label"] for p in people_b}
+            self.log(f"camera {cam}: " + ", ".join(f"first-video person {la[a]} = its person {lb[b]}"
+                                                   for a, b in pairs.items()))
+            views.append((body_b, pairs, lb))
+            used.update(pairs)
+        unpaired = [la[a] for a in order if a not in used]
         if unpaired:
-            self.log("second angle: person " + ", ".join(map(str, unpaired)) + " is only in the first video "
+            self.log("camera angles: person " + ", ".join(map(str, unpaired)) + " is only in the first video "
                      "(used as is)")
         import fuse_views
-        fused = os.path.join(work, "body_two_angles.pkl")
-        fuse_views.fuse(os.path.join(work, "body.pkl"), body_b, pairs, fused, log=self.log, labels=(la, lb))
+        n = len(views) + 1
+        fused = os.path.join(work, "body_two_angles.pkl" if n == 2 else f"body_{n}_angles.pkl")
+        self.log(f"camera angles: merging {n} cameras")
+        fuse_views.fuse_many(os.path.join(work, "body.pkl"), views, fused, log=self.log, labels_a=la)
         return fused
 
     # ---------- OStim couple scene ----------
@@ -761,7 +797,7 @@ class Job:
         label = {p["id"]: p["label"] for p in people}
         note = {p["id"]: p.get("note") for p in people}
         bad = [f"person {label[i]} is {note[i]}" for i in order if note[i]]
-        if bad and not j.get("video_b"):   # stop before hand tracking (a second angle may fill them in)
+        if bad and not job_cameras(j):    # stop before hand tracking (another camera may fill them in)
             raise ValueError("; ".join(bad) + ". The converter needs to see each person in at least "
                              f"{__import__('retarget').MIN_VISIBLE:.0%} of the clip, or it would have to invent their moves. Use a "
                              "clip (or a camera angle) where everyone stays in view, or mark them - (left out).")
