@@ -192,6 +192,18 @@ foreach ($r in @(@('FAB', 'noahcao/FAB', $FAB_COMMIT, $VFAB), @('FAH', 'noahcao/
   Ensure-Torch $r[3]                                 # never let FAB's / FAH's own requirements swap in a CPU torch
   Say "  $($r[0]) $($r[2].Substring(0, 7)): OK" 'Green'
 }
+# Can PyTorch actually use the GPU? CUDA itself ships inside PyTorch, but it needs an NVIDIA driver new enough for
+# CUDA 12.8. With an older driver everything installs fine and the first conversion fails with a PyTorch error, so
+# say it here, plainly (added 2026-12-02).
+$cuda = [string](Quiet "$VFAB\Scripts\python.exe" @('-c', 'import torch;print(torch.cuda.is_available())'))
+if ($cuda.Trim() -ne 'True') {
+  $drv = ''
+  if ($smi) { $drv = [string](Quiet $smi.Source @('--query-gpu=name,driver_version', '--format=csv,noheader')) }
+  Fail ("PyTorch can't use your NVIDIA GPU ($($drv.Trim())). Your NVIDIA driver is probably too old for CUDA 12.8. " +
+        'Update it from https://www.nvidia.com/Download/index.aspx (any driver from 2025 or newer), restart the PC, ' +
+        'then run install.bat again: the finished steps are skipped.')
+}
+Say "  GPU check: PyTorch can use the GPU (CUDA 12.8)" 'Green'
 Run $UV @('pip', 'install', '--python', "$VFAB\Scripts\python.exe", 'tkinterdnd2==0.7.0')
 # 3D preview window (Studio): an OpenGL view inside the Tk window
 Run $UV @('pip', 'install', '--python', "$VFAB\Scripts\python.exe", 'PyOpenGL==3.1.10', 'pyopengltk==0.0.4')

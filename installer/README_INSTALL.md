@@ -78,3 +78,17 @@ installer writes the steps to **`Blender_addon\HOW_TO_INSTALL_AND_USE.txt`** in 
   with AR27 or put them behind a paywall.
 - SMPL, MANO and SAM 3D Body have their own licences, which you accept when you sign up.
 - **No adult content.** You need the rights to your video and consent from the people in it.
+
+## Credits
+AR27 by That Guy (Coronerra).
+
+**Alpha testers**, thank you!
+- [tetherball88](https://github.com/tetherball88)
+- [nicklo8382-sys](https://github.com/nicklo8382-sys)
+- [JezebelGraves](https://github.com/JezebelGraves)
+- [MinLL](https://github.com/MinLL)
+- [goncalo22](https://github.com/goncalo22)
+
+Built on: FAB and FAH by Noah Cao et al. (body and hand tracking), XP32 Maximum Skeleton (XPMSSE), serde-hkx
+(Havok conversion), PyTorch, ffmpeg and uv. SMPL, MANO and SAM 3D Body belong to their owners and are downloaded by
+you.
