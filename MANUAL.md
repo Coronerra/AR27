@@ -560,6 +560,10 @@ README).
 
 ## 9. Reference: every control in the window
 
+**Sliders:** every slider has a number box beside it. Drag the bar, or click the box, type a value and press
+**Enter** (or Tab, or click elsewhere). A typed value is kept within the slider's range and rounded to its step; if it
+isn't a number, the old value comes back.
+
 | Section | Control | What it does |
 |---|---|---|
 | Tabs | Animation / OAR mod / OStim pack | What you're making. Each tab shows its own settings (2.) next to the shared options (3.) |

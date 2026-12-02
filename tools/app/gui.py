@@ -370,10 +370,11 @@ class App(gui_builder.BuilderTab):
         self.var["loop_blend"] = tk.DoubleVar()
         ttk.Scale(op, from_=0.0, to=1.5, variable=self.var["loop_blend"], orient="horizontal").grid(
             row=nr + 1, column=0, columnspan=2, sticky="ew", padx=6)
-        self.loop_lbl = ttk.Label(op, text="")
-        self.loop_lbl.grid(row=nr + 2, column=0, columnspan=2, sticky="w", padx=6)
-        self.var["loop_blend"].trace_add("write", lambda *_: self.loop_lbl.config(
-            text=f"{self.var['loop_blend'].get():.2f} s (0 = not looping)"))
+        lrow = ttk.Frame(op)
+        lrow.grid(row=nr + 2, column=0, columnspan=2, sticky="w", padx=6)
+        self.loop_box, _t = self._num_box(lrow, self.var["loop_blend"], 0.0, 1.5, 0.01, width=5)
+        self.loop_box.pack(side="left")
+        ttk.Label(lrow, text=" s (0 = not looping)").pack(side="left")
         op.columnconfigure((0, 1), weight=1)
 
         # actions (shared)
@@ -421,10 +422,8 @@ class App(gui_builder.BuilderTab):
                               showvalue=False, width=12, sliderlength=18, bg=C["accent_dark"], troughcolor=C["field"],
                               activebackground=C["accent"], highlightthickness=0, bd=0, sliderrelief="flat")
                 sc.grid(row=i, column=1, sticky="w", pady=2)
-                val = ttk.Label(fr, width=5, foreground=C["accent"])
-                val.grid(row=i, column=2, sticky="w")
-                v.trace_add("write", lambda *_a, lbl=val, var=v, r=res: lbl.config(
-                    text=f"{var.get():.0f}" if r >= 1 else f"{var.get():.2f}"))
+                val, _t = self._num_box(fr, v, lo, hi, res, width=6)
+                val.grid(row=i, column=2, sticky="w", padx=(4, 0))
                 for w in (lab_w, sc):
                     Tooltip(w, tip)
             ttk.Button(fr, text=f"Reset to {body} preset",
@@ -439,7 +438,7 @@ class App(gui_builder.BuilderTab):
         Tooltip(cb, "Off: the partners stand where the video puts them. On: move them yourself after a first run "
                     "(re-runs take seconds, the tracking is reused). Applied before 'Keep bodies apart' and 'Join "
                     "hands', so untick 'Keep bodies apart' to go closer than it allows.")
-        self.po_vars, self.po_scales = {}, []
+        self.po_vars, self.po_scales, self.po_boxes = {}, [], []
         for i, (k, lab, lo, hi, tip) in enumerate((
                 ("distance", "Closer (-) / further apart (+), cm", -50, 50,
                  "Along the line between the two, followed through the whole scene (also when they circle each "
@@ -456,10 +455,9 @@ class App(gui_builder.BuilderTab):
                           showvalue=False, width=12, sliderlength=18, bg=C["accent_dark"], troughcolor=C["field"],
                           activebackground=C["accent"], highlightthickness=0, bd=0, sliderrelief="flat")
             sc.grid(row=i, column=1, sticky="w", pady=2)
-            val = ttk.Label(fr, width=5, foreground=C["accent"])
-            val.grid(row=i, column=2, sticky="w")
-            v.trace_add("write", lambda *_a, lbl=val, var=v: lbl.config(text=f"{var.get():+.0f}"))
-            val.config(text="+0")
+            val, _t = self._num_box(fr, v, lo, hi, 1, width=5, signed=True)
+            val.grid(row=i, column=2, sticky="w", padx=(4, 0))
+            self.po_boxes.append(val)
             self.po_scales.append(sc)
             for w in (lw, sc):
                 Tooltip(w, tip)
@@ -487,6 +485,59 @@ class App(gui_builder.BuilderTab):
         on = self.var["po_on"].get()
         for sc in self.po_scales:
             sc.config(state="normal" if on else "disabled", bg=C["accent_dark"] if on else C["border"])
+        for e in getattr(self, "po_boxes", []):
+            e.config(state="normal" if on else "disabled")
+
+    def _num_box(self, parent, var, lo, hi, res=1.0, width=5, signed=False, enabled=True):
+        """A small box next to a slider that shows its value and takes a typed one (Russ, 2026-12-02): Enter, Tab
+        or clicking elsewhere applies it; the value is kept within the slider's range and step; anything that
+        isn't a number puts the old value back. Returns (entry, trace id) so a rebuilt grid can drop the trace."""
+        dec = 0 if res >= 1 else (2 if res >= 0.01 else 3)
+
+        def fmt():
+            try:
+                x = float(var.get())
+            except (tk.TclError, ValueError):
+                return ""
+            if dec == 0 and abs(x) < 0.5:
+                return "0"
+            return f"{x:+.{dec}f}" if signed else f"{x:.{dec}f}"
+        e = tk.Entry(parent, width=width, justify="right", relief="flat", bd=0, highlightthickness=1,
+                     highlightbackground=C["border"], highlightcolor=C["accent"], bg=C["field"],
+                     fg=C["accent"] if enabled else C["dim"], insertbackground=C["text"],
+                     disabledbackground=C["bg"], disabledforeground=C["dim"], font=("Segoe UI", 9),
+                     state="normal" if enabled else "disabled")
+
+        def show(*_a):
+            if self.root.focus_get() is e:
+                return                                  # don't overwrite what the user is typing
+            st = e.cget("state")
+            e.config(state="normal")
+            e.delete(0, "end")
+            e.insert(0, fmt())
+            e.config(state=st)
+
+        def apply(_ev=None):
+            txt = e.get().strip().replace(",", ".")
+            try:
+                x = float(txt)
+            except ValueError:
+                x = None
+            if x is not None:
+                x = max(lo, min(hi, x))
+                x = round(round(x / res) * res, dec)
+                var.set(x)
+            e.after_idle(lambda: (e.delete(0, "end"), e.insert(0, fmt())))
+            if _ev is not None and _ev.keysym in ("Return", "KP_Enter"):
+                self.root.focus_set()                   # leave the box so the bar and box agree again
+        e.bind("<Return>", apply)
+        e.bind("<KP_Enter>", apply)
+        e.bind("<FocusOut>", apply)
+        e.bind("<FocusIn>", lambda _ev: e.select_range(0, "end"))
+        tid = var.trace_add("write", show)
+        show()
+        Tooltip(e, f"Type a value ({lo:g} to {hi:g}) and press Enter, or drag the bar.")
+        return e, tid
 
     def _bodies_row(self, parent, row):
         import skeletons
@@ -901,13 +952,15 @@ class App(gui_builder.BuilderTab):
             ttk.Label(prow, text=lab, style="Dim.TLabel").pack(side="left", padx=(10, 2))
             v = tk.DoubleVar(value=0.0)
             sc = tk.Scale(prow, from_=-50, to=50, resolution=1, orient="horizontal", variable=v, length=110,
-                          showvalue=True, width=10, sliderlength=12, highlightthickness=0, bd=0, sliderrelief="flat",
+                          showvalue=False, width=10, sliderlength=12, highlightthickness=0, bd=0, sliderrelief="flat",
                           troughcolor=C["field"], bg=C["accent_dark"], fg=C["text"], activebackground=C["accent"],
                           font=("Segoe UI", 8))
             sc.pack(side="left")
+            box, _t = self._num_box(prow, v, -50, 50, 1, width=4, signed=True)
+            box.pack(side="left", padx=(3, 0))
             v.trace_add("write", lambda *_a: self._studio_range_edited())
             self.rng_partner.append(v)
-            self.rng_widgets.append(sc)
+            self.rng_widgets.extend((sc, box))
         help_ = ttk.Label(mid, style="Dim.TLabel", wraplength=900, justify="left", text=(
             "Bones: degrees. X bends forward (+) / back, Y tilts sideways (+ toward the actor's left), Z turns about the "
             "vertical (a thigh turns about the hips). NPC COM moves the body, cm. Knees together: L Thigh Y - (mirrored)."))
@@ -967,11 +1020,9 @@ class App(gui_builder.BuilderTab):
                                   bg=C["accent_dark"] if on else C["border"], activebackground=C["accent"],
                                   state="normal" if on else "disabled")
                     sc.grid(row=r, column=col + 2 * k, padx=(4, 0), pady=1)
-                    val = ttk.Label(g, width=4, foreground=C["accent"] if on else C["dim"],
-                                    text=f"{v.get():+.0f}" if v.get() else "0")
-                    val.grid(row=r, column=col + 2 * k + 1, sticky="w")
-                    self._studio_traces.append((v, v.trace_add("write", lambda *_x, lbl=val, var=v: lbl.config(
-                        text=f"{var.get():+.0f}" if var.get() else "0"))))
+                    val, tid = self._num_box(g, v, -lim, lim, 1, width=4, signed=True, enabled=on)
+                    val.grid(row=r, column=col + 2 * k + 1, sticky="w", padx=(2, 0))
+                    self._studio_traces.append((v, tid))
         self.studio_cv.yview_moveto(0)
 
     def _studio_changed(self, a, b, k):
