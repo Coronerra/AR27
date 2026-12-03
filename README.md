@@ -63,6 +63,10 @@ ready-to-install Open Animation Replacer mod for male and female characters (XP3
   <sub><b>▶ Watch on YouTube:</b> a two-person ballroom dance as an OStim scene. Original video · in game, with the close hold tuned by the partner position slider.</sub>
 </p>
 
+## Why OStim is here
+
+OStim is only here because I remember VersuchDrei once saying that he had dreams of his framework being used for more than NSFW. Unfortunately the community never really took him up on this for animations. Even Tetherball88 tried by integrating a platonic intent in OStimNet. Well, as you can see from the ballroom dance test, this should hopefully help enable that dream.
+
 ## System requirements
 | | |
 |---|---|
@@ -81,6 +85,10 @@ double-click **`install.bat`**: it sets up everything inside that folder and wal
 You need an NVIDIA GPU (at least 12 GB of GPU memory) and ~25 GB of disk; no Python, Git or CUDA install.
 Step by step: **[installer/README_INSTALL.md](installer/README_INSTALL.md)**.
 
+## Also play Cyberpunk 2077?
+
+[Cyberpunk AR27](https://github.com/Coronerra/Cyberpunk-AR27) is the Cyberpunk 2077 version. If you play both, drop the files into the same AR27 folder. They share the tracking models and Python, so the big downloads happen once and a second copy doesn't bloat your hard drive. Forks and new game versions are welcome to use the same technique: one folder, shared resources, to save end users' drives.
+
 ## How to use it
 The **[user manual](MANUAL.md)** covers recording a good video, making idle replacers, new runs, walks and attacks,
 picking a person in multi-person videos, OStim couple scenes, camera angles (two to five cameras), the pack builder, OStim test packs from your own
@@ -97,7 +105,8 @@ steps for getting it and importing/exporting your animations.
 
 ## Licence
 **Apache License 2.0**: see [LICENSE](LICENSE) and [NOTICE](NOTICE). You may use, modify and share this project,
-but you **must give credit** (keep the NOTICE crediting Coronerra / AR27) and state your changes.
+but you **must give credit**. Keep the NOTICE crediting Coronerra / AR27, state your changes, and in any public
+release credit That Guy (Coronerra) somewhere people will see it (the README, the mod page, or the in-app credits).
 
 Generated animations depend on third-party models (FAB/FAH weights: **research and non-commercial use only**;
 SMPL, MANO and SAM 3D Body have their own licences). **Don't sell or paywall** animations made with AR27. **No
