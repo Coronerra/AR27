@@ -4,11 +4,6 @@
 
 # Coronerra's Animation Revolution (AR27)
 
-# WELCOME ALPHA TESTERS!!
-This section will disappear with official release on Nexus.
-
-Just for Alpha testing your name will go down in the credits for doing so, unless you tell me not to. I'm old-school like Min so any contributions you do to get this running will go in the credits, just like how Min does with Skyrimnet releases.
-
 **Turn a video of a person into a Skyrim SE/AE animation.** Drop in a clip, press *Process video*, and get a
 ready-to-install Open Animation Replacer mod for male and female characters (XP32 Maximum Skeleton).
 
@@ -88,6 +83,16 @@ Step by step: **[installer/README_INSTALL.md](installer/README_INSTALL.md)**.
 ## Also play Cyberpunk 2077?
 
 [Cyberpunk AR27](https://github.com/Coronerra/Cyberpunk-AR27) is the Cyberpunk 2077 version. If you play both, drop the files into the same AR27 folder. They share the tracking models and Python, so the big downloads happen once and a second copy doesn't bloat your hard drive. Forks and new game versions are welcome to use the same technique: one folder, shared resources, to save end users' drives.
+
+## Why Skyrim and Cyberpunk?
+
+I started with Skyrim and had to fight with Grok and Claude, who thought it might not be possible. Then I had to hold Claude's hand building it. I've been working in SkyrimNet's Discord and saw we work with the Cyberpunk version as well. So I tested my theory on Cyberpunk and I was right. This can be applied to any skeleton-driven game.
+
+## What does the future hold?
+
+Whatever you can imagine. We're modders. We find a way. Create plugins for these to give them more or new options. Create AR27s for other games and share resources between versions so they don't bloat drives. Use it to develop your own game. Make movies... no more blue tracking dots needed. The future is now only limited to your own creativity and ingenuity.
+
+Join the revolution in the [SkyrimNet Discord](https://discord.gg/gHHS7HpJS9).
 
 ## How to use it
 The **[user manual](MANUAL.md)** covers recording a good video, making idle replacers, new runs, walks and attacks,
