@@ -8,6 +8,12 @@ Under the Apache License 2.0, anyone who redistributes this software or a modifi
 version of it MUST keep this NOTICE file (credit to Coronerra / AR27) and state
 what they changed.
 
+Any public release of this software, or of a modified version of it, must also credit
+That Guy (Coronerra) as the original author of Coronerra's Animation Revolution (AR27)
+somewhere people will see it: the README, the mod page, or the in-app credits.
+Keeping this NOTICE file in the source is required, and it is not a substitute for
+that public credit.
+
 Third-party components (not covered by this licence; see their own terms):
 - FAB / FAH (github.com/noahcao): code Apache-2.0; model weights research and NON-COMMERCIAL use only,
   downloaded by each user.

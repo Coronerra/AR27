@@ -696,7 +696,8 @@ python toolsppid2hkx_cli.py --job my_pack_job.json                       (Pack
   sell animations made with AR27 or put them behind a paywall.
 - **No adult content.**
 - **Use videos you have the rights to,** with the consent of the people in them.
-- **Credit:** AR27 is Apache 2.0. Keep the NOTICE file crediting Coronerra / AR27 when you share or modify it.
+- **Credit:** AR27 is Apache 2.0. Keep the NOTICE file crediting Coronerra / AR27 when you share or modify it,
+  and in any public release credit That Guy (Coronerra) somewhere people will see it.
 - SMPL, MANO and SAM 3D Body have their own licences, which you accepted when you downloaded them.
 
 <a id="disclaimer-and-warning"></a>

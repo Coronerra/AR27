@@ -41,7 +41,7 @@ ready-to-install Open Animation Replacer mod for male and female characters (XP3
   installs inside it (no Python, Git or CUDA needed), it walks you through the three sign-ups, and you get an AR27
   shortcut
 
-> Status: **early (v0.0.7).** Tested on an RTX 5090 with Skyrim SE 1.5.97 (Nolvus). Rough animations that you can
+> Status: **early (v0.0.8).** Tested on an RTX 5090 with Skyrim SE 1.5.97 (Nolvus). Rough animations that you can
 > refine; an Animation Studio for in-depth tweaking is planned.
 
 > **Needs an NVIDIA GPU with CUDA and at least 12 GB of GPU memory (VRAM).** See [System requirements](#system-requirements).

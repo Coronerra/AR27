@@ -73,7 +73,7 @@ installer writes the steps to **`Blender_addon\HOW_TO_INSTALL_AND_USE.txt`** in 
 - **Check without installing:** run `install.bat -CheckOnly` from a command prompt.
 
 ## Licences (important)
-- AR27's own code: Apache-2.0 (`app\LICENSE`, credit required: `app\NOTICE`).
+- AR27's own code: Apache-2.0 (`app\LICENSE`, credit required: `app\NOTICE`). Any public release must also credit That Guy (Coronerra) somewhere people will see it.
 - The FAB/FAH model weights are licensed for **research and non-commercial use only**. Don't sell animations made
   with AR27 or put them behind a paywall.
 - SMPL, MANO and SAM 3D Body have their own licences, which you accept when you sign up.
