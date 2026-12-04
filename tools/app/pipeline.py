@@ -797,17 +797,33 @@ class Job:
         with open(body_pkl, "rb") as f:
             r = pickle.load(f)
         frames = r["frames"]
-        if not frames or any(fr["people"] for fr in frames):
+        # also when the detector found the one body only now and then (a dark AI werewolf: 74 of 145 frames, on and
+        # off; Russ, 2026-12-04): the frames it found give the boxes, the gaps are filled in between. Only clips
+        # that never show two people at once and have frames with nobody: those failed before ("nobody tracked").
+        if not frames or max(len(fr["people"]) for fr in frames) > 1 or all(fr["people"] for fr in frames):
             return
         W, H = r["size"]
         T = len(frames)
-        self.log(f"FAB (body){label}: the person detector found nobody in this clip (a creature it doesn't take "
-                 f"for a person?); tracking the whole frame instead, then a box around the body")
+        seen = [t for t, fr in enumerate(frames) if fr["people"]]
         whole, boxes = os.path.join(work, "boxes_whole.npz"), os.path.join(work, "boxes_body.npz")
         pass1 = os.path.join(work, "body_whole_frame.pkl")
-        np.savez(whole, box=np.tile(np.array([[0.0, 0.0, W, H]]), (T, 1)))
+        if seen:
+            self.log(f"FAB (body){label}: the person detector found the body in only {len(seen)} of {T} frames (a "
+                     f"creature it doesn't always take for a person?); filling the gaps from those frames, then a "
+                     f"box around the body")
+            got = np.array([np.asarray(frames[t]["people"][0]["box"], float)[:4] for t in seen])
+            b1 = np.stack([np.interp(np.arange(T), seen, got[:, c]) for c in range(4)], 1)
+            c, half = (b1[:, :2] + b1[:, 2:]) / 2, (b1[:, 2:] - b1[:, :2]) * 0.6     # 20% bigger: the gaps guess
+            b1 = np.concatenate([c - half, c + half], 1)
+            b1[:, [0, 2]] = b1[:, [0, 2]].clip(0, W)
+            b1[:, [1, 3]] = b1[:, [1, 3]].clip(0, H)
+        else:
+            self.log(f"FAB (body){label}: the person detector found nobody in this clip (a creature it doesn't take "
+                     f"for a person?); tracking the whole frame instead, then a box around the body")
+            b1 = np.tile(np.array([[0.0, 0.0, W, H]]), (T, 1))
+        np.savez(whole, box=b1)
         self._run([fab, clip, "--no-render", "--results", pass1, "--eager", "--boxes", whole],
-                  self._env(), f"FAB (body, whole frame){label}")
+                  self._env(), f"FAB (body, first pass){label}")
         with open(pass1, "rb") as f:
             r1 = pickle.load(f)
         bx = []
