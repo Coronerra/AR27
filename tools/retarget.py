@@ -624,6 +624,9 @@ def hand_head_ik(names, parents, loc_t, loc_q, idx, Pp, smpl_to_world, k, near=2
     return report
 
 
+HAND_FLOOR_EASE = 8.0      # frames (sigma) over which hand_floor's bend comes and goes
+
+
 def hand_floor(names, parents, loc_t, loc_q, idx, floor=None):
     """Hands (with their fingers) that would go through the floor are bent up onto it (two-bone arm IK; the hand keeps
     its turn). Arms don't hold the body up: a werewolf's long arms went 36-63 units under the floor while its
@@ -638,13 +641,19 @@ def hand_floor(names, parents, loc_t, loc_q, idx, floor=None):
         h = idx[hd]
         sub = [i for i in range(len(names)) if i == h or _descends(parents, i, h)]
         low = wp[:, sub, 2].min(1)
-        need = _gauss(np.maximum(0.0, floor - low), 1.5)
+        # eased in and out: the widest need over +-4 frames, then smoothed (a fist punched into the ground needed
+        # 96 cm within a few frames; switched on that fast, the forearm stepped 43 deg in one frame; Russ, 2026-12-04)
+        raw = np.maximum(0.0, floor - low)
+        wide = np.max([np.roll(np.pad(raw, 4, mode="edge"), k)[4:-4] for k in range(-4, 5)], 0)
+        need = _gauss(wide, HAND_FLOOR_EASE)
         need = np.where(need > 0.05, need, 0.0)
         if need.max() <= 0:
             continue
         Tg = wp[:, h].copy()
         Tg[:, 2] += need
-        arm_to(parents, loc_q, idx, wp, wq, side, Tg)
+        # the hand turns with the forearm: held still in the world while the forearm swung up to 96 cm, the wrist
+        # twisted past 180 deg and the forearm twist bones flipped 88 deg in one frame (Russ, 2026-12-04)
+        arm_to(parents, loc_q, idx, wp, wq, side, Tg, hand_world=False)
         report[side] = (int((need > 0).sum()), float(need.max() * CM_PER_UNIT))
     return report
 
@@ -657,8 +666,9 @@ def _descends(parents, i, anc):
     return False
 
 
-def arm_to(parents, loc_q, idx, wp, wq, side, Tg):
-    """Bend the shoulder and elbow so the hand reaches Tg (T,3); the hand keeps its world orientation.
+def arm_to(parents, loc_q, idx, wp, wq, side, Tg, hand_world=True):
+    """Bend the shoulder and elbow so the hand reaches Tg (T,3); the hand keeps its world orientation (hand_world;
+    False: it keeps its turn relative to the forearm).
     wp/wq: world positions/rotations before the change (the other arm is not affected)."""
     ua, fa, hd, _ = ARMS[side]
     S, E, H = wp[:, idx[ua]], wp[:, idx[fa]], wp[:, idx[hd]]
@@ -670,7 +680,8 @@ def arm_to(parents, loc_q, idx, wp, wq, side, Tg):
     q_fa = r2 * r1 * wq[idx[fa]]
     loc_q[idx[ua]] = wq[parents[idx[ua]]].inv() * q_ua
     loc_q[idx[fa]] = q_ua.inv() * q_fa
-    loc_q[idx[hd]] = q_fa.inv() * wq[idx[hd]]
+    if hand_world:                                          # else the hand turns with the forearm
+        loc_q[idx[hd]] = q_fa.inv() * wq[idx[hd]]
 
 
 def forearm_twist(rest_t, rest_q, idx, loc_q):
