@@ -73,6 +73,15 @@ TWIST = {  # twist bone -> (forearm, hand)
     "NPC R ForearmTwist2 [RLt2]": ("NPC R Forearm [RLar]", "NPC R Hand [RHnd]"),
 }
 FEET = ["NPC L Foot [Lft ]", "NPC R Foot [Rft ]", "NPC L Toe0 [LToe]", "NPC R Toe0 [RToe]"]
+# posture="creature" (the video shows the beast itself, e.g. a generated werewolf): these bones also take the video's
+# own direction (bone -> child bone, SMPL child joint) instead of keeping the skeleton's built-in shape. With a human
+# performer the werewolf keeps its hunch and stands on its toes; with a werewolf video that hunch was added twice
+# (bent double in a crouch, tipped past flat lying down; Russ, 2026-12-04).
+CREATURE_ALIGN = {
+    "NPC Spine [Spn0]": ("NPC Spine1 [Spn1]", 6), "NPC Spine1 [Spn1]": ("NPC Spine2 [Spn2]", 9),
+    "NPC Spine2 [Spn2]": ("NPC Neck [Neck]", 12), "NPC Neck [Neck]": ("NPC Head [Head]", 15),
+    "NPC L Foot [Lft ]": ("NPC L Toe0 [LToe]", 10), "NPC R Foot [Rft ]": ("NPC R Toe0 [RToe]", 11),
+}
 
 
 # ---------------- inputs ----------------
@@ -277,14 +286,15 @@ def load_fab(path, person=None, min_visible=None):
     if person is None:
         for t, fr in enumerate(frames):
             if not fr["people"]:
-                raise SystemExit("a frame has no person; Phase 1 needs one person tracked in every frame")
+                raise ValueError("Nobody was tracked in some frames of this clip (the person detector didn't find anyone). "
+                                 "Trim the clip to where the person is in view.")
             chosen[t] = min(fr["people"], key=lambda q: q.get("track", 0))
     else:
         people = people_in(frames)
         g = next((p for p in people if int(person) in p["tracks"]), None)
         if g is None:
             found = ", ".join(f"{p['id']} ({p['coverage']:.0%})" for p in people if p["main"]) or "none"
-            raise SystemExit(f"person {person} is not in this clip's tracking (people found: {found})")
+            raise ValueError(f"person {person} is not in this clip's tracking (people found: {found})")
         want = set(g["tracks"])
         for t, fr in enumerate(frames):
             mine = [p for p in fr["people"] if int(p.get("track", 0)) in want]
@@ -298,7 +308,7 @@ def load_fab(path, person=None, min_visible=None):
         meta["flips"] = len(flips)
         meta.update(coverage=len(seen) / T, held=T - len(seen))
         if g["visible"] < (MIN_VISIBLE if min_visible is None else min_visible):
-            raise SystemExit(f"person {person} is {hidden_note(g, r['fps'])}. The converter needs to see a person in "
+            raise ValueError(f"person {person} is {hidden_note(g, r['fps'])}. The converter needs to see a person in "
                              f"at least {MIN_VISIBLE:.0%} of the clip, or it would have to invent their moves. Use a "
                              f"clip (or a camera angle) where they stay in view, or trim to where they are visible "
                              f"(frames {g['first']}-{g['last']} at {r['fps']:.0f} fps)")
@@ -614,6 +624,39 @@ def hand_head_ik(names, parents, loc_t, loc_q, idx, Pp, smpl_to_world, k, near=2
     return report
 
 
+def hand_floor(names, parents, loc_t, loc_q, idx, floor=None):
+    """Hands (with their fingers) that would go through the floor are bent up onto it (two-bone arm IK; the hand keeps
+    its turn). Arms don't hold the body up: a werewolf's long arms went 36-63 units under the floor while its
+    performer knelt with hands near the ground, and lifting the whole body for them made it float (Russ,
+    2026-12-04). Returns {side: (frames moved, max cm)}."""
+    floor = BODY_FLOOR if floor is None else floor
+    wp, wq = fk_world(names, parents, loc_t, loc_q)
+    report = {}
+    for side, (ua, fa, hd, _jw) in ARMS.items():
+        if hd not in idx:
+            continue
+        h = idx[hd]
+        sub = [i for i in range(len(names)) if i == h or _descends(parents, i, h)]
+        low = wp[:, sub, 2].min(1)
+        need = _gauss(np.maximum(0.0, floor - low), 1.5)
+        need = np.where(need > 0.05, need, 0.0)
+        if need.max() <= 0:
+            continue
+        Tg = wp[:, h].copy()
+        Tg[:, 2] += need
+        arm_to(parents, loc_q, idx, wp, wq, side, Tg)
+        report[side] = (int((need > 0).sum()), float(need.max() * CM_PER_UNIT))
+    return report
+
+
+def _descends(parents, i, anc):
+    while i >= 0:
+        i = int(parents[i])
+        if i == anc:
+            return True
+    return False
+
+
 def arm_to(parents, loc_q, idx, wp, wq, side, Tg):
     """Bend the shoulder and elbow so the hand reaches Tg (T,3); the hand keeps its world orientation.
     wp/wq: world positions/rotations before the change (the other arm is not affected)."""
@@ -674,7 +717,7 @@ def load_fah_fingers(path, T, owner=None):
         r = pickle.load(f)
     frames = r["frames"]
     if len(frames) != T:
-        raise SystemExit(f"FAH has {len(frames)} frames, FAB has {T}: run both on the same clip")
+        raise ValueError(f"FAH has {len(frames)} frames, FAB has {T}: run both on the same clip")
     out = {}
     for side, want_right in (("R", True), ("L", False)):
         d = np.full((T, 5, 3, 3), np.nan)
@@ -867,6 +910,25 @@ FLAT_FOOT_MAX_DEG = 35.0    # a planted sole counts for the level only when it i
 # Lowest the pelvis bone may go (units above the ground): the game's own idlesit_crosslegged has it at 8.4 (lying
 # down, idlelaydown: 9.7; kneeling: 23-33), measured 2026-12-04 from Skyrim - Animations.bsa.
 PELVIS_FLOOR = 8.4
+BODY_FLOOR = 3.0            # any other body bone (knee, elbow, hand, back, head) stays this far above the ground
+FLOOR_SKIP = ("Root", "COM", "Weapon", "Shield", "Magic", "Item", "Camera", "Pauldron", "Quiver", "Bolt", "Anus",
+              "Belly", "Breast", "Butt", "Genital", "Tail",   # not body parts that rest on the ground
+              "UpperArm", "Upperarm", "Forearm", "Hand", "Finger")   # arms: bent onto the floor instead (hand_floor)
+
+
+MAX_LEVEL_DEG = 25.0        # a level correction larger than this is not believed: the camera's own up is used
+
+
+def _level_cap(up, level_src):
+    """A real camera is rarely tilted much, so the feet / chest level is used only while it stays within
+    MAX_LEVEL_DEG of the camera's up. More than that means the reference lies (a creature on its toes: soles facing
+    backwards turned a werewolf clip by 79 deg; a hunched chest; Russ, 2026-12-04). Saved clips: 1-20 deg, so only
+    those cases change. Returns (up, level_src)."""
+    tilt = float(np.degrees(np.arccos(np.clip(up[2] / max(np.linalg.norm(up), 1e-9), -1.0, 1.0))))
+    if tilt <= MAX_LEVEL_DEG:
+        return up, level_src
+    return np.array([0.0, 0.0, 1.0]), (f"the camera (the {level_src} said {tilt:.0f} deg, more than "
+                                       f"{MAX_LEVEL_DEG:.0f}: not believed)")
 
 
 def _feet_up(D, contact):
@@ -914,6 +976,7 @@ def pair_scene(pkl, people, skel_xml, smooth_sigma=2.0):
         up, level_src = ups / wsum, f"planted feet of {len(people)} people (weight {wsum:.1f} foot-frames)"
     else:
         up, level_src = np.mean(chest, 0), "chests (no feet planted flat, e.g. sitting or kneeling)"
+    up, level_src = _level_cap(up, level_src)
     C1 = min_rot(up, np.array([0, 0, 1.0]))
     toward_cam = C1.apply([0, 1.0, 0])        # +Y before levelling = toward the camera
     toward_cam[2] = 0
@@ -936,8 +999,10 @@ def pair_scene(pkl, people, skel_xml, smooth_sigma=2.0):
 
 def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airborne=True, hand_ik=True,
              hands_pkl=None, shoulder_lift=True, hand_orient=True, body="male", ua_twist=True, tweaks=None,
-             person=None, scene=None):
-    """scene: from pair_scene() for a multi-person (OStim) scene: shared level/heading and this person's position
+             person=None, scene=None, posture="performer"):
+    """posture: "performer" (a person acting the part: the skeleton keeps its own build, e.g. a werewolf's hunch) or
+    "creature" (the video shows the creature itself: spine, neck and feet follow the video too; CREATURE_ALIGN).
+    scene: from pair_scene() for a multi-person (OStim) scene: shared level/heading and this person's position
     relative to the scene centre (person must be one of the scene's people). None = one person, in place."""
     names, parents, rest_t, rest_q = load_skeleton_rest(skel_xml)
     idx = {n: i for i, n in enumerate(names)}
@@ -952,6 +1017,8 @@ def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airbor
     for bn, (j, child, jc) in MAP.items():
         if bn not in idx:
             continue
+        if posture == "creature" and bn in CREATURE_ALIGN and CREATURE_ALIGN[bn][0] in idx:
+            child, jc = CREATURE_ALIGN[bn]          # the video shows the creature: follow its spine / feet too
         if child is None or child not in idx:
             A[bn] = R.identity()
         else:
@@ -972,6 +1039,7 @@ def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airbor
                      else "chest (no feet planted flat, e.g. sitting or kneeling)")
         if wsum <= 3.0:
             up = (D[9].apply([0, 0, 1])).mean(0)
+        up, level_src = _level_cap(up, level_src)
         C1 = min_rot(up, np.array([0, 0, 1.0]))
         fwd = (C1 * D[0]).apply([0, 1, 0]).mean(0)
         fwd[2] = 0
@@ -1019,17 +1087,23 @@ def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airbor
     dz = dz + lift
     # seated / lying: the feet rule alone let a cross-legged pelvis sink below the ground (feet ride above the hips);
     # the pelvis may not go lower than the game's own lowest pelvis (sitting on the ground)
+    seat = np.zeros(T)
     if "NPC Pelvis [Pelv]" in idx:
         pz = wp[:, idx["NPC Pelvis [Pelv]"], 2] + dz
         seat = np.maximum(0.0, PELVIS_FLOOR - pz)
         dz = dz + seat
-        if seat.max() > 0:
-            info_seat = (int((seat > 0).sum()), float(seat.max()))
-        else:
-            info_seat = None
-    else:
-        info_seat = None
+    # kneeling / lying / crawling: no other body part (knees, hands, back, head) may go through the floor either
+    # (a kneeling werewolf on its long feet went 30-60 units under it; Russ, 2026-12-04)
+    body = [i for i, n in enumerate(names) if n.startswith("NPC ") and i not in feet
+            and not any(k in n for k in FLOOR_SKIP)]
+    if body:
+        low = (wp[:, body, 2] + dz[:, None]).min(1)
+        rise = np.maximum(0.0, BODY_FLOOR - low)
+        dz = dz + rise
+        seat = seat + rise
+    info_seat = (int((seat > 0).sum()), float(seat.max())) if seat.max() > 0 else None
     loc_t[:, idx["NPC COM [COM ]"], 2] += dz
+    floor_report = hand_floor(names, parents, loc_t, loc_q, idx)
 
     # contact IK: hands that touch the head land on the Skyrim head (scale = body height ratio)
     ik_report = {}
@@ -1066,7 +1140,9 @@ def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airbor
                 foot_lock_range=tuple(float(v) for v in np.ptp(lock_xy, 0).round(1)),
                 airborne_frames=[int(i) for i in np.where(air_w > 0.5)[0]],
                 max_lift=float(lift.max().round(1)),
-                seated=(f"pelvis kept above the ground in {info_seat[0]} frames (up to {info_seat[1]:.1f} units)"
+                level=level_src,
+                hands_on_floor={s: f"{n} frames, up to {c:.0f} cm" for s, (n, c) in floor_report.items()} or "no",
+                seated=(f"body lifted onto the ground in {info_seat[0]} frames (up to {info_seat[1]:.1f} units)"
                         if info_seat else "no"),
                 hand_head_ik={s: f"max weight {w:.2f}, {n} frames > 0.5" for s, (w, n) in ik_report.items()},
                 fingers=finger_report or "off (no --hands)",

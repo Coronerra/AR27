@@ -156,6 +156,12 @@ time ranges fix the rest (more hunch, wider arms...). Custom skeletons work when
 `NPC ...` names; any that don't keep their rest pose. In the 3D preview the beast's body is shown (werewolf or
 werebear; male or female vampire lord, *Body* choice); a custom race shows its skeleton only.
 
+**Video shows the creature** (the box next to *Skeleton*, beasts only): tick it when the video shows the creature itself, for example an AI-generated werewolf. Its back, neck and feet then follow the video's posture instead of adding the beast's own hunch on top of the creature's (a double hunch). Leave it off when a person acts the part.
+
+**A creature the tracker doesn't see:** the body tracker looks for people. When it finds nobody in the whole clip (a dark, shaggy werewolf can score as "not a person"), AR27 says so in the log and tracks the whole frame instead, then a box around the body it found. This takes about twice as long. It only happens when nobody at all was found, so clips of people are not affected.
+
+**Floor and tilt for creatures:** a werewolf stands on its toes, so its soles don't show which way is level. AR27 notices this (the log says *level from the camera ... not believed*) and uses the camera's up instead. Parts that would sink into the floor (knees, back, head) are lifted onto it, and hands that would go through it are bent onto it. A camera that looks down steeply can still leave a creature lying on the ground a little tipped: fix it in the Studio for that time range (turn *NPC Pelvis* and the spine).
+
 #### Walkthrough: a new werewolf attack
 
 > **Not tested in game yet.** Beast animations are built and checked off-game (the files convert, the motion
@@ -168,7 +174,7 @@ werebear; male or female vampire lord, *Body* choice); a custom race shows its s
 2. **Set your game folders once** (Studio tab, *3D preview...*, *Game folders...*), if you haven't already.
    AR27 reads the werewolf's skeleton and animations from your game.
 3. **Choose the tab:** **OAR mod** (recommended: it wins over other mods) or **Animation** (loose files).
-4. **Skeleton: Werewolf / werebear.** You don't need to tick *Male* or *Female*: a beast gets one file.
+4. **Skeleton: Werewolf / werebear.** You don't need to tick *Male* or *Female*: a beast gets one file. If the video shows a werewolf (not a person acting), also tick *Video shows the creature*.
 5. **Replaces:** open the list. With a beast skeleton it shows the werewolf's own animations (`ww_...`), for
    example `ww_attackleft.hkx`. The list needs your game folders.
 6. **Tick Match the game's animation.** The line under it shows the game's version: its length and, for attacks,

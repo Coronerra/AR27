@@ -617,6 +617,20 @@ class App(gui_builder.BuilderTab):
         sc.bind("<<ComboboxSelected>>", lambda _e: self._skeleton_chosen())
         Tooltip(sc, "Who the animation is for: people (XPMSSE), werewolves and werebears, vampire lords, or a custom "
                     "race (pick its skeleton.hkx). Beasts get one file, in their own animations folder.")
+        if "creature_video" not in self.var:
+            self.var["creature_video"] = tk.BooleanVar(value=False)
+        cv = ttk.Checkbutton(r, text="Video shows the creature", variable=self.var["creature_video"])
+        cv.pack(side="left", padx=(8, 0))
+        self.creature_check = cv
+        Tooltip(cv, "Beasts only. Tick it when the video shows the creature itself (e.g. an AI werewolf video): its "
+                    "back and neck follow the video's posture. Leave it off when a person acts the part: the beast "
+                    "keeps its own hunch.")
+        self._creature_state()
+
+    def _creature_state(self):
+        cv = getattr(self, "creature_check", None)
+        if cv is not None:
+            cv.configure(state="normal" if self._skel_profile() != "human" else "disabled")
 
     def _skel_profile(self):
         import skeletons
@@ -637,6 +651,7 @@ class App(gui_builder.BuilderTab):
         beast = prof != "human"
         for cb in getattr(self, "body_checks", []):
             cb.configure(state="disabled" if beast else "normal")
+        self._creature_state()
         self._catalog = None                                 # the animation list depends on the skeleton
         self._match_info()
 
@@ -783,7 +798,8 @@ class App(gui_builder.BuilderTab):
 
     def _skeleton_job(self):
         return {"profile": self._skel_profile(), "path": self.var["skel_path"].get().strip() if "skel_path" in self.var
-                else "", "anim_dir": ""}
+                else "", "anim_dir": "",
+                "creature_video": bool(self.var["creature_video"].get()) if "creature_video" in self.var else False}
 
     def _clip_time(self):
         """The video preview's time, in seconds of the tracked (trimmed) clip."""
@@ -1960,8 +1976,11 @@ class App(gui_builder.BuilderTab):
         prof = sk.get("profile") or "human"
         self.var["skel_label"].set(skeletons.PROFILES.get(prof, skeletons.PROFILES["human"])["label"])
         self.var["skel_path"].set(sk.get("path") or "")
+        if "creature_video" in self.var:
+            self.var["creature_video"].set(bool(sk.get("creature_video")))
         for cb in getattr(self, "body_checks", []):
             cb.configure(state="disabled" if prof != "human" else "normal")
+        self._creature_state()
         self._catalog = None
         m = j.get("match") or {}
         self.var["match_on"].set(bool(m.get("on")))
@@ -2201,8 +2220,8 @@ class App(gui_builder.BuilderTab):
                 self.q.put(("pick", f"match:{e.camera}"))
             except pipeline.NeedChoice as e:
                 self.q.put(("pick", str(e)))
-            except Exception as e:  # noqa: BLE001
-                self.q.put(("failed", str(e)))
+            except BaseException as e:  # noqa: BLE001  (SystemExit too: a silent thread death left the window waiting)
+                self.q.put(("failed", str(e) or type(e).__name__))
 
         self.worker = threading.Thread(target=work, daemon=True)
         self.worker.start()
@@ -2234,8 +2253,8 @@ class App(gui_builder.BuilderTab):
                     description=j["ostim_description"])
                 res["seconds"] = 0
                 self.q.put(("done", res))
-            except Exception as e:  # noqa: BLE001
-                self.q.put(("failed", str(e)))
+            except BaseException as e:  # noqa: BLE001  (SystemExit too: a silent thread death left the window waiting)
+                self.q.put(("failed", str(e) or type(e).__name__))
 
         self.worker = threading.Thread(target=work, daemon=True)
         self.worker.start()

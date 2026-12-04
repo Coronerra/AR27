@@ -50,7 +50,7 @@ DEFAULT_JOB = {
     "match": {"on": False, "start": 0.0, "end": 0.0, "hit": None, "hit_game": None, "in_place": True,
               "face_forward": True},   # Animation / OAR: fit the game's own version of target_file (gameanims.py):
                                    # seconds of the tracked clip; hit = the impact moment; hit_game = override the game's
-    "skeleton": {"profile": "human", "path": "", "anim_dir": ""},   # Animation / OAR: human | werewolf | vampirelord
+    "skeleton": {"profile": "human", "path": "", "anim_dir": "", "creature_video": False},   # Animation / OAR: human | werewolf | vampirelord
                                    # | custom (path = the race's skeleton.hkx / .xml); tools/app/skeletons.py
     "studio": {"on": False, "mirror": True, "actors": [{}, {}]},  # Studio: per-bone fine-tuning for actors 1-2,
                                    # {bone name: [x, y, z]}: deg (turn), NPC COM in cm (move); retarget.studio_apply
@@ -565,7 +565,8 @@ class Job:
                     foot_lock=j.get("foot_lock", True), airborne=j.get("airborne", True),
                     hand_ik=j.get("hand_contact", True), hands_pkl=hands_pkl,
                     hand_orient=j.get("hand_orient", True), body="male" if body == "beast" else body, tweaks=tw,
-                    person=j.get("person"))
+                    person=j.get("person"),
+                    posture="creature" if beast and (j.get("skeleton") or {}).get("creature_video") else "performer")
                 notes, lb_max = [], None
                 m = j.get("match") or {}
                 if m.get("on") and j.get("target_file"):
@@ -586,6 +587,8 @@ class Job:
                 msg = (f"{body}: {len(out_t)} frames, {(len(out_t) - 1) / fps_o:.2f} s | max step "
                        f"{chk['max_step_deg']:.1f} deg/frame ({chk['max_step_bone']}) | {info.get('body', '')}")
                 self.log(msg)
+                if info.get("level"):
+                    self.log(f"{body}: level from {info['level']}")
                 if chk["max_step_deg"] > j.get("max_step_block", 45.0):
                     raise RuntimeError(f"{body}: a bone jumps {chk['max_step_deg']:.0f} deg in one frame "
                                        f"({chk['max_step_bone']}). That's a flip; not exporting. Try trimming the "
@@ -757,7 +760,8 @@ class Job:
         if reuse and os.path.exists(clip):
             self.log(f"prepare{label}: same video and trim as last time; reusing the tracking results")
         else:
-            for stale in ("clip.mp4", "body.pkl", "hands.pkl", "source.json", "people.json", "people.png"):
+            for stale in ("clip.mp4", "body.pkl", "hands.pkl", "source.json", "people.json", "people.png",
+                          "body_whole_frame.pkl", "boxes_whole.npz", "boxes_body.npz"):
                 if os.path.exists(os.path.join(work, stale)):
                     os.remove(os.path.join(work, stale))
             reuse = False
@@ -774,13 +778,56 @@ class Job:
                 json.dump(src, f)
         self._step(1)
         body_pkl = os.path.join(work, "body.pkl")
+        fab = os.path.join(self.cfg["fab_venv"], "Scripts", "fab-video.exe")
         if reuse and os.path.exists(body_pkl):
             self.log(f"FAB (body){label}: reused")
         else:
-            fab = os.path.join(self.cfg["fab_venv"], "Scripts", "fab-video.exe")
             self._run([fab, clip, "--no-render", "--results", body_pkl, "--eager", "--tracker", "oc"],
                       self._env(), f"FAB (body){label}")
+        self._nobody_found(fab, clip, body_pkl, work, label)
         return clip, body_pkl, reuse
+
+    def _nobody_found(self, fab, clip, body_pkl, work, label=""):
+        """FAB's person detector found nobody in the whole clip: a creature it doesn't take for a person (a black,
+        shaggy AI werewolf scored under 0.01; Russ, 2026-12-04). FAB itself fits such bodies well when it is handed
+        a box, so: one pass with the whole frame as the box, then a second with a box per frame around the first
+        pass's keypoints (padded, smoothed). Clips where anyone was detected are left alone."""
+        import pickle
+        import numpy as np
+        with open(body_pkl, "rb") as f:
+            r = pickle.load(f)
+        frames = r["frames"]
+        if not frames or any(fr["people"] for fr in frames):
+            return
+        W, H = r["size"]
+        T = len(frames)
+        self.log(f"FAB (body){label}: the person detector found nobody in this clip (a creature it doesn't take "
+                 f"for a person?); tracking the whole frame instead, then a box around the body")
+        whole, boxes = os.path.join(work, "boxes_whole.npz"), os.path.join(work, "boxes_body.npz")
+        pass1 = os.path.join(work, "body_whole_frame.pkl")
+        np.savez(whole, box=np.tile(np.array([[0.0, 0.0, W, H]]), (T, 1)))
+        self._run([fab, clip, "--no-render", "--results", pass1, "--eager", "--boxes", whole],
+                  self._env(), f"FAB (body, whole frame){label}")
+        with open(pass1, "rb") as f:
+            r1 = pickle.load(f)
+        bx = []
+        for fr in r1["frames"]:
+            k = np.asarray(fr["people"][0]["keypoints2d"], float)[:, :2] if fr["people"] else np.zeros((0, 2))
+            k = k[np.isfinite(k).all(1)]
+            if len(k) < 2:
+                bx.append([0.0, 0.0, W, H])
+                continue
+            (x0, y0), (x1, y1) = k.min(0), k.max(0)
+            cx, cy, s = (x0 + x1) / 2, (y0 + y1) / 2, max(x1 - x0, y1 - y0) * 1.3 / 2
+            bx.append([cx - s, cy - s, cx + s, cy + s])
+        bx = np.array(bx)
+        ker = np.ones(5) / 5                                     # a 5-frame moving average (edges: repeat the end)
+        bx = np.stack([np.convolve(np.pad(bx[:, c], 2, mode="edge"), ker, "valid") for c in range(4)], 1)
+        bx[:, [0, 2]] = bx[:, [0, 2]].clip(0, W)
+        bx[:, [1, 3]] = bx[:, [1, 3]].clip(0, H)
+        np.savez(boxes, box=bx)
+        self._run([fab, clip, "--no-render", "--results", body_pkl, "--eager", "--boxes", boxes],
+                  self._env(), f"FAB (body, box around the body){label}")
 
     def _second_angle(self, j, work, people_a, order):
         """Camera angles: track every other camera's video, match its people to the scene's (camera 1) people, and
