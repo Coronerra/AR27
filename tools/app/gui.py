@@ -621,15 +621,14 @@ class App(gui_builder.BuilderTab):
             self.var["creature_video"] = tk.BooleanVar(value=False)
         cv = ttk.Checkbutton(r, text="Video shows the creature", variable=self.var["creature_video"])
         cv.pack(side="left", padx=(8, 0))
-        self.creature_check = cv
+        self.creature_checks = getattr(self, "creature_checks", []) + [cv]   # Animation and OAR tabs: one each
         Tooltip(cv, "Beasts only. Tick it when the video shows the creature itself (e.g. an AI werewolf video): its "
                     "back and neck follow the video's posture. Leave it off when a person acts the part: the beast "
                     "keeps its own hunch.")
         self._creature_state()
 
     def _creature_state(self):
-        cv = getattr(self, "creature_check", None)
-        if cv is not None:
+        for cv in getattr(self, "creature_checks", []):
             cv.configure(state="normal" if self._skel_profile() != "human" else "disabled")
 
     def _skel_profile(self):
