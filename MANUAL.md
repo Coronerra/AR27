@@ -546,6 +546,10 @@ change before you export. Drag to turn the view, right-drag to move it, use the 
 timeline step through the clip. For an OStim scene both actors are shown together (actor 1 blue, actor 2 gold); for
 Animation and OAR mods you pick the male or female version.
 
+The preview shows the **last Make** of the video. If you have picked another **Skeleton** since (a werewolf instead
+of a person, say) or switched between an OStim scene and an animation, *3D preview...* offers to make it again first
+(seconds: the tracking is reused) and then opens on the new one. An open preview also reloads after every Make.
+
 **Click a bone** (one of the white dots; a click without dragging) and the Studio jumps to it: the bone turns gold
 in the preview, its row in the Studio is highlighted, and the cursor waits in that actor's **X** box, ready to type
 or drag. Bones without a row of their own go to the nearest one (a twist bone to its forearm or upper arm), a

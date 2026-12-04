@@ -1155,10 +1155,16 @@ class App(gui_builder.BuilderTab):
         """The 3D preview window for the current job (needs a finished Make run: <work>/preview.npz)."""
         import preview3d
         import retarget as rt
-        if self.p3d is not None and self.p3d.alive():
-            self.p3d.top.lift()
-            return
         j = self._form_to_job()
+        if self.p3d is not None and self.p3d.alive():
+            out = j.get("output")
+            want = ((j.get("skeleton") or {}).get("profile", "human") if out in ("animation", "oar") else "human",
+                    "scene" if out == "ostim" else "bodies")
+            if (self.p3d.data.get("profile", "human"), self.p3d.data.get("kind")) == want:
+                self.p3d.top.lift()
+                return
+            self.p3d.top.destroy()           # it shows another skeleton / kind: check and reopen below
+            self.p3d = None
         if not j.get("video") or not j.get("output_dir"):
             messagebox.showinfo("vid2hkx", "Choose a video and an output folder, and make the animation once first.")
             return
@@ -1170,6 +1176,26 @@ class App(gui_builder.BuilderTab):
             return
         try:
             data = preview3d.load_preview(path)
+            # the preview shows the last Make of this video: if the skeleton (human / werewolf / vampire lord /
+            # custom) or the kind of output changed since, make it again first (Russ, 2026-12-04: "There is no
+            # preview for the werewolf?" - Werewolf was picked, but the last Make was the human version)
+            import skeletons
+            sk = j.get("skeleton") or {}
+            out = j.get("output")
+            want_profile = sk.get("profile", "human") if out in ("animation", "oar") else "human"
+            want_kind = "scene" if out == "ostim" else "bodies"
+            if data.get("profile", "human") != want_profile or data.get("kind") != want_kind:
+                lab = lambda p: skeletons.PROFILES.get(p, {}).get("label", p)
+                was = ("an OStim scene" if data.get("kind") == "scene" else f"for the {lab(data.get('profile', 'human'))}"
+                       " skeleton")
+                now = ("an OStim scene" if want_kind == "scene" else f"the {lab(want_profile)} skeleton")
+                if messagebox.askyesno("vid2hkx", f"The last Make of this video was {was}, but {now} is picked now."
+                                                  "\n\nMake it again now and then open the 3D preview? It takes "
+                                                  "seconds: the tracking is reused.\n\n(No = show the last Make "
+                                                  "as it is.)"):
+                    self._p3d_after_make = True
+                    self._start()
+                    return
             rest = rt.load_skeleton_rest(data.get("skeleton") or pipeline.load_config()["skeleton_xml"])
             self.p3d = preview3d.PreviewWindow(self.root, data, rest, j,
                                                title=f"{APP_NAME}: 3D preview ({os.path.basename(j['video'])})",
@@ -2269,6 +2295,17 @@ class App(gui_builder.BuilderTab):
                         self.btn_open.config(state="normal")
                         self.btn_prev.config(state="normal" if not self._from_hkx() else "disabled")
                         self.step_lbl.config(text=f"Done in {data.get('seconds', '?')} s. Install the mod, then run Pandora.")
+                        # a 3D preview shows the last Make: reopen it on the new one (or open it when the Make was
+                        # started from the preview button)
+                        wanted = getattr(self, "_p3d_after_make", False)
+                        self._p3d_after_make = False
+                        if self.p3d is not None and self.p3d.alive():
+                            self.p3d.top.destroy()
+                            self.p3d = None
+                            wanted = True
+                        if wanted and not data.get("builder"):
+                            self.root.after(100, self._open_preview3d)
+                            continue
                         install = (f"Your mod: {os.path.basename(data['zip'])} (in the output folder). Install it "
                                    "with your mod manager (MO2: 'Install a new mod from an archive'; Vortex: drag "
                                    "it in), then RUN PANDORA (or Nemesis) before playing." if data.get("zip") else
