@@ -701,7 +701,7 @@ python tools\app\vid2hkx_cli.py --video front.mp4 --video-b side.mp4 --out D:\mo
     --match 0=0,1=1[,2=skip]                     (camera 2: its id = first-video id)
     [--video3 back.mp4 --match3 0=1,1=0]          (cameras 3-5: --video3..5, --match3..5, --ignore3..5)
     [--ignore 2,3] [--ignore-b 2]                (leave people out, any mode)
-python toolsppid2hkx_cli.py --job my_pack_job.json                       (Pack builder: a job saved from that
+python tools\app\vid2hkx_cli.py --job my_pack_job.json                       (Pack builder: a job saved from that
                                                                             tab, output "builder")
 ```
 
