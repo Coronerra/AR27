@@ -1,7 +1,7 @@
 """The user's adjustments, applied the same way by the export (pipeline.py) and the 3D preview (preview3d.py):
 the Partners sliders and the Studio, each for the whole clip and for the Studio's time ranges.
 
-Job keys: partner_offset {on, distance, side, up} (whole clip, cm); studio {on, mirror, actors: [{bone: [x,y,z]} x2],
+Job keys: partner_offset {on, distance, side, up, actors: [[x, y, z] cm per actor]} (whole clip); studio {on, mirror, actors: [{bone: [x,y,z]} x2],
 ranges: [{start, end, fade (s), actors: [{...} x2], partner: [side, distance, up] (cm)}]}. A range is fully on from
 start + fade to end - fade and eases in and out over the fades (smoothstep); ranges add to the whole-clip values."""
 import numpy as np
@@ -29,14 +29,18 @@ def ranges(job):
 
 
 def apply_partner(rt, names, parents, acts, fps, job, log=None):
-    """Partners position: the whole-clip sliders, then each range's own partner values. acts: [(t, q)], in place."""
-    if len(acts) < 2:
-        return
+    """Partners position: the whole-clip sliders (pair closer / sideways, then each actor's own X / Y / Z), then each
+    range's own partner values. acts: [(t, q)], in place."""
     po = job.get("partner_offset") or {}
     if po.get("on"):
-        for line in rt.partner_offset(names, parents, acts, fps, float(po.get("distance") or 0),
-                                      float(po.get("side") or 0), float(po.get("up") or 0)):
-            log and log(f"partner position: {line}")
+        if len(acts) >= 2:
+            for line in rt.partner_offset(names, parents, acts, fps, float(po.get("distance") or 0),
+                                          float(po.get("side") or 0), float(po.get("up") or 0)):
+                log and log(f"partner position: {line}")
+        for line in rt.actor_offsets(names, acts, po.get("actors") or []):
+            log and log(f"actor position: {line}")
+    if len(acts) < 2:
+        return
     T = min(len(t) for t, _ in acts)
     for i, r in enumerate(ranges(job), start=1):
         side, dist, up = (float(v or 0) for v in (r.get("partner") or [0, 0, 0]))

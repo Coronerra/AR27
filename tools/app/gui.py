@@ -432,37 +432,62 @@ class App(gui_builder.BuilderTab):
         fr = ttk.Frame(nb, padding=4)
         nb.add(fr, text="Partners (OStim)")
         self.var["po_on"] = tk.BooleanVar(value=False)
-        cb = ttk.Checkbutton(fr, text="Adjust partner position (2 people)", variable=self.var["po_on"],
+        cb = ttk.Checkbutton(fr, text="Adjust actor positions (OStim)", variable=self.var["po_on"],
                              command=self._po_state)
-        cb.grid(row=0, column=0, columnspan=3, sticky="w", padx=4, pady=2)
-        Tooltip(cb, "Off: the partners stand where the video puts them. On: move them yourself after a first run "
+        cb.grid(row=0, column=0, sticky="w", padx=4, pady=2)
+        Tooltip(cb, "Off: everyone stands where the video puts them. On: move them yourself after a first run "
                     "(re-runs take seconds, the tracking is reused). Applied before 'Keep bodies apart' and 'Join "
                     "hands', so untick 'Keep bodies apart' to go closer than it allows.")
+        ttk.Button(fr, text="Reset to 0", command=self._po_reset).grid(row=0, column=1, columnspan=2, sticky="e",
+                                                                       pady=2)
+        # each actor's own X / Y / Z (cm), shown for the actor picked in the list (Russ, 2026-12-04)
+        self.po_actor_vals = [[0.0, 0.0, 0.0] for _ in range(pipeline.MAX_OSTIM_ACTORS)]
+        self.var["po_actor"] = tk.StringVar(value="Actor 1")
+        self.po_xyz = [tk.DoubleVar(value=0.0) for _ in range(3)]
+        self._po_loading = False
         self.po_vars, self.po_scales, self.po_boxes = {}, [], []
-        for i, (k, lab, lo, hi, tip) in enumerate((
-                ("distance", "Closer (-) / further apart (+), cm", -50, 50,
-                 "Along the line between the two, followed through the whole scene (also when they circle each "
-                 "other). Both move half the distance, so the pair stays centred."),
-                ("side", "Sideways, cm (+ = actor 1's right)", -40, 40,
-                 "Slides them past each other: + moves actor 2 to actor 1's right (as actor 1 faces actor 2)."),
-                ("up", "Actor 2 down (-) / up (+), cm", -20, 20,
-                 "Raises or lowers actor 2 only, e.g. for a much taller or shorter partner.")), start=1):
-            v = tk.DoubleVar(value=0.0)
-            self.po_vars[k] = v
-            lw = ttk.Label(fr, text=lab)
-            lw.grid(row=i, column=0, sticky="w", padx=4, pady=2)
-            sc = tk.Scale(fr, from_=lo, to=hi, resolution=1, orient="horizontal", variable=v, length=190,
+        rows = (("distance", "Pair: closer (-) / further apart (+)", -50, 50,
+                 "Actors 1 and 2: along the line between them, followed through the whole scene (also when they "
+                 "circle each other). Both move half the distance, so the pair stays centred."),
+                ("side", "Pair: sideways (+ = actor 1's right)", -40, 40,
+                 "Actors 1 and 2: slides them past each other: + moves actor 2 to actor 1's right (as actor 1 faces "
+                 "actor 2)."),
+                (0, "X: left (-) / right (+) in the video", -50, 50,
+                 "Moves only the actor picked in the list, as seen in the video."),
+                (1, "Y: away (-) / toward (+) the camera", -50, 50,
+                 "Moves only the actor picked in the list, toward or away from the camera of the video."),
+                (2, "Z: down (-) / up (+)", -30, 30,
+                 "Raises or lowers only the actor picked in the list (e.g. a taller partner, or sitting on a "
+                 "step)."))
+        for i, (k, lab, lo, hi, tip) in enumerate(rows, start=1):
+            if isinstance(k, str):
+                v = tk.DoubleVar(value=0.0)
+                self.po_vars[k] = v
+            else:
+                v = self.po_xyz[k]
+            lf_ = ttk.Frame(fr)
+            lf_.grid(row=i, column=0, sticky="w", padx=4, pady=1)
+            if k == 0:                       # the actor list sits in front of the X / Y / Z rows
+                ac = ttk.Combobox(lf_, textvariable=self.var["po_actor"], state="readonly", width=7,
+                                  values=[f"Actor {n}" for n in range(1, pipeline.MAX_OSTIM_ACTORS + 1)])
+                ac.pack(side="left", padx=(0, 4))
+                ac.bind("<<ComboboxSelected>>", lambda _e: self._po_show_actor())
+                Tooltip(ac, "Which actor the X / Y / Z sliders below move. Each actor keeps its own values.")
+                self.po_scales_extra = [ac]
+            lw = ttk.Label(lf_, text=lab + ", cm")
+            lw.pack(side="left")
+            sc = tk.Scale(fr, from_=lo, to=hi, resolution=1, orient="horizontal", variable=v, length=150,
                           showvalue=False, width=12, sliderlength=18, bg=C["accent_dark"], troughcolor=C["field"],
                           activebackground=C["accent"], highlightthickness=0, bd=0, sliderrelief="flat")
-            sc.grid(row=i, column=1, sticky="w", pady=2)
+            sc.grid(row=i, column=1, sticky="w", pady=1)
             val, _t = self._num_box(fr, v, lo, hi, 1, width=5, signed=True)
             val.grid(row=i, column=2, sticky="w", padx=(4, 0))
             self.po_boxes.append(val)
             self.po_scales.append(sc)
             for w in (lw, sc):
                 Tooltip(w, tip)
-        ttk.Button(fr, text="Reset to 0", command=lambda: [v.set(0.0) for v in self.po_vars.values()]).grid(
-            row=4, column=0, sticky="w", pady=4)
+        for n, v in enumerate(self.po_xyz):
+            v.trace_add("write", lambda *_a, n=n: self._po_store(n))
         self._po_state()
 
         lf = ttk.LabelFrame(bottom, text="Log", padding=4)
@@ -478,7 +503,7 @@ class App(gui_builder.BuilderTab):
         self.p3d, self._p3d_after = None, None
         for k in ("po_on", "studio_on", "partner_spacing", "partner_hands", "loop_blend"):
             self.var[k].trace_add("write", lambda *_a: self._preview_dirty())
-        for v in self.po_vars.values():
+        for v in list(self.po_vars.values()) + self.po_xyz:
             v.trace_add("write", lambda *_a: self._preview_dirty())
 
     def _po_state(self):
@@ -487,6 +512,39 @@ class App(gui_builder.BuilderTab):
             sc.config(state="normal" if on else "disabled", bg=C["accent_dark"] if on else C["border"])
         for e in getattr(self, "po_boxes", []):
             e.config(state="normal" if on else "disabled")
+        for w in getattr(self, "po_scales_extra", []):
+            w.config(state="readonly" if on else "disabled")
+
+    def _po_actor(self):
+        try:
+            return max(0, int(self.var["po_actor"].get().split()[-1]) - 1)
+        except (ValueError, IndexError):
+            return 0
+
+    def _po_store(self, n):
+        """An X / Y / Z slider moved: keep the value for the actor shown."""
+        if self._po_loading:
+            return
+        try:
+            self.po_actor_vals[self._po_actor()][n] = round(float(self.po_xyz[n].get()), 1)
+        except tk.TclError:
+            pass
+
+    def _po_show_actor(self):
+        """The actor list changed: show that actor's own X / Y / Z."""
+        self._po_loading = True
+        try:
+            for n, v in enumerate(self.po_xyz):
+                v.set(self.po_actor_vals[self._po_actor()][n])
+        finally:
+            self._po_loading = False
+
+    def _po_reset(self):
+        for v in self.po_vars.values():
+            v.set(0.0)
+        self.po_actor_vals = [[0.0, 0.0, 0.0] for _ in self.po_actor_vals]
+        self._po_show_actor()
+        self._preview_dirty()
 
     def _num_box(self, parent, var, lo, hi, res=1.0, width=5, signed=False, enabled=True):
         """A small box next to a slider that shows its value and takes a typed one (Russ, 2026-12-02): Enter, Tab
@@ -1852,6 +1910,13 @@ class App(gui_builder.BuilderTab):
         self.var["po_on"].set(bool(po.get("on")))
         for k, v in self.po_vars.items():
             v.set(float(po.get(k) or 0.0))
+        vals = [[float(x or 0) for x in (list(a) + [0, 0, 0])[:3]] for a in (po.get("actors") or [])]
+        vals = (vals + [[0.0, 0.0, 0.0] for _ in range(pipeline.MAX_OSTIM_ACTORS)])[:pipeline.MAX_OSTIM_ACTORS]
+        if float(po.get("up") or 0):          # jobs before 2026-12-04: "actor 2 up" is now actor 2's Z
+            vals[1][2] += float(po["up"])
+        self.po_actor_vals = vals
+        self.var["po_actor"].set("Actor 1")
+        self._po_show_actor()
         self._po_state()
         self.person = j.get("person")
         self.person_sex = {int(k): v for k, v in (j.get("person_sex") or {}).items()}
@@ -1929,8 +1994,9 @@ class App(gui_builder.BuilderTab):
         j["match"] = {"on": bool(self.var["match_on"].get()), "start": num("match_start") or 0.0,
                       "end": num("match_end") or 0.0, "hit": num("match_hit"), "hit_game": num("match_hit_game"),
                       "in_place": bool(self.var["match_in_place"].get()), "face_forward": bool(self.var["match_face"].get())}
-        j["partner_offset"] = dict(on=bool(self.var["po_on"].get()),
-                                   **{k: round(float(v.get()), 1) for k, v in self.po_vars.items()})
+        j["partner_offset"] = dict(on=bool(self.var["po_on"].get()), up=0.0,
+                                   **{k: round(float(v.get()), 1) for k, v in self.po_vars.items()},
+                                   actors=[list(a) for a in self.po_actor_vals])
         j["tweaks"] = {b: {k: round(float(v.get()), 3) for k, v in self.tweak_vars[b].items()} for b in ("male", "female")}
         j["person"] = self.person
         j["output"] = "ostim" if self._job_mode() == "angle2" else self._job_mode()

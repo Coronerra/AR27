@@ -863,13 +863,26 @@ def blend_to_start(out_q, out_t, k):
     return new_q, new_t
 
 
+FLAT_FOOT_MAX_DEG = 35.0    # a planted sole counts for the level only when it is this close to the chest's "up"
+# Lowest the pelvis bone may go (units above the ground): the game's own idlesit_crosslegged has it at 8.4 (lying
+# down, idlelaydown: 9.7; kneeling: 23-33), measured 2026-12-04 from Skyrim - Animations.bsa.
+PELVIS_FLOOR = 8.4
+
+
 def _feet_up(D, contact):
     """Level: planted feet (heel AND toe static contact) must be flat, so the mean sole "up" of the retargeted feet,
-    weighted by contact confidence, should be +Z. Returns (summed up vector / weight, weight)."""
+    weighted by contact confidence, should be +Z. Returns (summed up vector / weight, weight).
+    Only soles within FLAT_FOOT_MAX_DEG of the chest's up count: a foot can touch the ground without standing flat on
+    its sole (sitting cross-legged, kneeling), and levelling on those tipped a seated couple back by 63 deg (Russ,
+    2026-12-04). Standing / dancing clips keep 87-100% of their foot weight (level within 0.5 deg of before);
+    with no flat foot left, the caller falls back to the chest."""
     ups, wts = [], []
+    chest_up = D[9].apply([0, 0, 1])
     for bn, (j, heel, toe) in FOOT_FLAT.items():
-        w = np.minimum(contact[:, heel], contact[:, toe])
-        ups.append(D[j].apply([0, 0, 1]) * w[:, None])   # SMPL rest has flat feet: D_j alone (not D_j*A)
+        sole = D[j].apply([0, 0, 1])                       # SMPL rest has flat feet: D_j alone (not D_j*A)
+        flat = np.degrees(np.arccos(np.clip((sole * chest_up).sum(1), -1.0, 1.0))) <= FLAT_FOOT_MAX_DEG
+        w = np.minimum(contact[:, heel], contact[:, toe]) * flat
+        ups.append(sole * w[:, None])
         wts.append(w)
     wsum = float(np.sum(wts))
     return np.sum(ups, axis=(0, 1)) / max(wsum, 1e-9), wsum
@@ -900,7 +913,7 @@ def pair_scene(pkl, people, skel_xml, smooth_sigma=2.0):
     if wsum > 3.0:
         up, level_src = ups / wsum, f"planted feet of {len(people)} people (weight {wsum:.1f} foot-frames)"
     else:
-        up, level_src = np.mean(chest, 0), "chests (too few planted-foot frames)"
+        up, level_src = np.mean(chest, 0), "chests (no feet planted flat, e.g. sitting or kneeling)"
     C1 = min_rot(up, np.array([0, 0, 1.0]))
     toward_cam = C1.apply([0, 1.0, 0])        # +Y before levelling = toward the camera
     toward_cam[2] = 0
@@ -956,7 +969,7 @@ def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airbor
         # clip-wide correction C, part 1: level (see _feet_up); part 2: turn the person's mean facing to +Y
         up, wsum = _feet_up(D, contact)
         level_src = (f"planted feet (weight {wsum:.1f} foot-frames)" if wsum > 3.0
-                     else "chest (too few planted-foot frames)")
+                     else "chest (no feet planted flat, e.g. sitting or kneeling)")
         if wsum <= 3.0:
             up = (D[9].apply([0, 0, 1])).mean(0)
         C1 = min_rot(up, np.array([0, 0, 1.0]))
@@ -1004,6 +1017,18 @@ def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airbor
     dz = rest_min - wp[:, feet, 2].min(1)
     lift, air_w = airborne_lift(dz, cam_t, contact, C * Pm) if airborne else (np.zeros(T), np.zeros(T))
     dz = dz + lift
+    # seated / lying: the feet rule alone let a cross-legged pelvis sink below the ground (feet ride above the hips);
+    # the pelvis may not go lower than the game's own lowest pelvis (sitting on the ground)
+    if "NPC Pelvis [Pelv]" in idx:
+        pz = wp[:, idx["NPC Pelvis [Pelv]"], 2] + dz
+        seat = np.maximum(0.0, PELVIS_FLOOR - pz)
+        dz = dz + seat
+        if seat.max() > 0:
+            info_seat = (int((seat > 0).sum()), float(seat.max()))
+        else:
+            info_seat = None
+    else:
+        info_seat = None
     loc_t[:, idx["NPC COM [COM ]"], 2] += dz
 
     # contact IK: hands that touch the head land on the Skyrim head (scale = body height ratio)
@@ -1041,6 +1066,8 @@ def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airbor
                 foot_lock_range=tuple(float(v) for v in np.ptp(lock_xy, 0).round(1)),
                 airborne_frames=[int(i) for i in np.where(air_w > 0.5)[0]],
                 max_lift=float(lift.max().round(1)),
+                seated=(f"pelvis kept above the ground in {info_seat[0]} frames (up to {info_seat[1]:.1f} units)"
+                        if info_seat else "no"),
                 hand_head_ik={s: f"max weight {w:.2f}, {n} frames > 0.5" for s, (w, n) in ik_report.items()},
                 fingers=finger_report or "off (no --hands)",
                 body=f"{body} (shoulder floor {preset['floor']:+.1f} units, lift ratio {preset['ratio']})",
@@ -1159,6 +1186,27 @@ def partner_offset(names, parents, actors, fps, distance_cm=0.0, side_cm=0.0, up
     actors[1][0][:F, com, 2] += up_cm / CM_PER_UNIT * w
     return [f"actor 2 vs actor 1: {distance_cm:+.0f} cm {'further' if distance_cm >= 0 else 'closer'}, "
             f"{side_cm:+.0f} cm sideways, {up_cm:+.0f} cm up"]
+
+
+def actor_offsets(names, actors, offsets, weight=None):
+    """Per-actor position (Russ, 2026-12-04: "an adjustment of xyz for each character"). offsets: one (x, y, z) in cm
+    per actor, in the scene as seen in the video: x + = to the right in the video, y + = toward the camera, z + = up.
+    The whole actor moves (COM), changed in place. Scene axes (pair_scene): +Y toward the camera, and a person on the
+    right of the video has the lower X (checked on the waving couple), so video-right is -X."""
+    com = {n: i for i, n in enumerate(names)}["NPC COM [COM ]"]
+    lines = []
+    for a, (t, _q) in enumerate(actors):
+        if a >= len(offsets):
+            break
+        x, y, z = (float(v or 0) for v in offsets[a])
+        if not (x or y or z):
+            continue
+        w = np.ones(len(t)) if weight is None else np.asarray(weight, float)[:len(t)]
+        t[:len(w), com, 0] -= x / CM_PER_UNIT * w
+        t[:len(w), com, 1] += y / CM_PER_UNIT * w
+        t[:len(w), com, 2] += z / CM_PER_UNIT * w
+        lines.append(f"actor {a + 1}: {x:+.0f} cm right, {y:+.0f} cm toward the camera, {z:+.0f} cm up")
+    return lines
 
 
 def partner_hands(names, parents, actors, rest_t, rest_q, ua_cancel, gap=PARTNER_HAND_GAP,

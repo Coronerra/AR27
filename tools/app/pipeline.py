@@ -54,8 +54,10 @@ DEFAULT_JOB = {
                                    # | custom (path = the race's skeleton.hkx / .xml); tools/app/skeletons.py
     "studio": {"on": False, "mirror": True, "actors": [{}, {}]},  # Studio: per-bone fine-tuning for actors 1-2,
                                    # {bone name: [x, y, z]}: deg (turn), NPC COM in cm (move); retarget.studio_apply
-    "partner_offset": {"on": False, "distance": 0.0, "side": 0.0, "up": 0.0},   # OStim: the user's own partner
-                                   # position, cm: distance + further / - closer, side + to actor 1's right, up (actor 2)
+    "partner_offset": {"on": False, "distance": 0.0, "side": 0.0, "up": 0.0, "actors": []},  # OStim: the user's own
+                                   # positions, cm: distance + further / - closer, side + to actor 1's right (pair of
+                                   # actors 1-2); actors: [[x right in the video, y toward the camera, z up] per actor];
+                                   # up: old jobs (actor 2 up; the window turns it into actor 2's z)
     "trim_start": 0.0,           # seconds
     "trim_end": 0.0,             # seconds, 0 = to the end
     "fingers": True,             # run FAH (fingers + hand orientation)

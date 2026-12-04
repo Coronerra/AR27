@@ -65,6 +65,8 @@ animation.
 - Film couples from a **three-quarter angle**, not exactly side-on. From the side, front and back look alike, so
   the tracker sometimes turns a person round for a moment. AR27 spots those moments and fills them in, but too
   many leave the motion rough.
+- Sitting, kneeling or lying on the ground works too: AR27 then levels the scene on the upper body (feet resting on
+  their sides aren't flat on the floor) and keeps the hips on the ground at the game's own sitting height.
 
 **Avoid:**
 - Camera cuts, slow motion, mirrored footage and heavy filters.
@@ -267,12 +269,15 @@ it:
 - **Join hands that nearly meet:** where two actors' hands come within about 30 cm, both arms bend so the hands
   meet, as in a hand-hold. Hands are about the same size on every body, so this works for any BodySlide preset.
 
-**Your own partner position.** If the partners stand too far apart (or too close) all through a scene, open the
-**Partners (OStim)** tab in *4. Manual adjustment*, tick **Adjust partner position** and move the sliders:
-- **Closer / further apart** (cm): along the line between the two, through the whole scene, even when they circle
-  each other. Both move half, so the pair stays centred.
-- **Sideways** (cm): slides them past each other.
-- **Actor 2 up / down** (cm): for a much taller or shorter partner.
+**Your own actor positions.** If people stand too far apart (or too close) all through a scene, or one of them is
+off, open the **Partners (OStim)** tab in *4. Manual adjustment*, tick **Adjust actor positions** and move the
+sliders:
+- **Pair: closer / further apart** (cm): actors 1 and 2, along the line between them, through the whole scene, even
+  when they circle each other. Both move half, so the pair stays centred.
+- **Pair: sideways** (cm): slides actors 1 and 2 past each other.
+- **Each actor on its own:** pick **Actor 1** to **Actor 4** in the list, then move that actor with **X** (left /
+  right, as seen in the video), **Y** (away from / toward the camera) and **Z** (down / up, e.g. a taller partner or
+  someone sitting on a step). Each actor keeps its own values; *Reset to 0* clears them all.
 
 The sliders move **whole bodies**, hands included: in a close hold, hips, heads and hands are usually off by the
 same amount, so one slider fixes them together, and *Join hands that nearly meet* closes the rest. Make the pack
@@ -614,7 +619,7 @@ isn't a number, the old value comes back.
 | | Make a preview video | The video next to the skeleton, front and side |
 | | Also export for Blender (LE) | 32-bit copies for the blender-hkx add-on |
 | | Loop blend | Seconds at the end blended back into the start |
-| 4. Manual adjustment | Partners (OStim) tab | *Adjust partner position*: closer / further, sideways, actor 2 up / down (cm); *Reset to 0* |
+| 4. Manual adjustment | Partners (OStim) tab | *Adjust actor positions*: pair closer / further and sideways (actors 1-2), then for the actor picked in the list (1-4) X left / right, Y away / toward the camera, Z down / up (cm); *Reset to 0* |
 | | Male / Female tabs | Shoulder height at rest, Shoulder lift when arms go up, Upper-arm twist smoothing, Max finger bend, *Reset to ... preset* (hover any slider for help) |
 | Who to convert | Preview and slider | The video, with a numbered box for every person after tracking |
 | | Click a box / Clear choice | Picks who is converted (gold box) |
