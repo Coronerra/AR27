@@ -162,6 +162,7 @@ class App(gui_builder.BuilderTab):
         s.configure("TFrame", background=C["bg"])
         s.configure("TLabel", background=C["bg"], foreground=C["text"])
         s.configure("Dim.TLabel", background=C["bg"], foreground=C["dim"])
+        s.configure("Pick.TLabel", background=C["gold"], foreground=C["bg"])     # a bone picked in the 3D preview
         s.configure("TLabelframe", background=C["bg"], bordercolor=C["border"], relief="solid")
         s.configure("TLabelframe.Label", background=C["bg"], foreground=C["gold"], font=("Segoe UI Semibold", 11))
         s.configure("TCheckbutton", background=C["bg"], foreground=C["text"], indicatorbackground=C["field"],
@@ -1064,9 +1065,12 @@ class App(gui_builder.BuilderTab):
         for var, tid in getattr(self, "_studio_traces", []):      # value labels of the old grid
             var.trace_remove("write", tid)
         self._studio_traces = []
+        self._studio_row = {}            # bone -> (name label, {actor: [X, Y, Z boxes]}) for the 3D preview's picks
+        self._studio_picked = None
         for r, b in enumerate(bones, start=2):
             nm = ttk.Label(g, text=b + ("  (cm)" if b == rt.STUDIO_POSITION else ""), width=30)
             nm.grid(row=r, column=0, sticky="w", padx=(0, 6))
+            self._studio_row[b] = (nm, {0: [], 1: []})
             lim = STUDIO_POS if b == rt.STUDIO_POSITION else STUDIO_ROT
             for a, col in ((0, 1), (1, 7)):
                 on = two or a == 0
@@ -1081,7 +1085,54 @@ class App(gui_builder.BuilderTab):
                     val, tid = self._num_box(g, v, -lim, lim, 1, width=4, signed=True, enabled=on)
                     val.grid(row=r, column=col + 2 * k + 1, sticky="w", padx=(2, 0))
                     self._studio_traces.append((v, tid))
+                    self._studio_row[b][1][a].append(val)
         self.studio_cv.yview_moveto(0)
+
+    def _studio_pick(self, ai, bone):
+        """A bone was clicked in the 3D preview (Russ, 2026-12-04): open the Studio at its row, highlight it and put
+        the cursor in that actor's X box. Bones without a row of their own go to the nearest listed parent (twist
+        bones -> upper arm / forearm); fingers open 'Show fingers'. ai: the preview's actor (an OStim scene's actor
+        number - 1; for Animation / OAR files every body is Studio actor 1)."""
+        import retarget as rt
+        data = self.p3d.data if self.p3d is not None else {}
+        actor = ai if data.get("kind") == "scene" else 0
+        names, parents = data.get("names") or [], data.get("parents") or []
+        listed = set(rt.STUDIO_BONES) | set(rt.STUDIO_FINGERS)
+        b = bone
+        i = names.index(bone) if bone in names else -1
+        while b not in listed and i >= 0:
+            i = int(parents[i]) if i < len(parents) else -1
+            b = names[i] if i >= 0 else None
+        if b is None:
+            self.step_lbl.config(text=f"3D preview: {bone} has no Studio row.")
+            return
+        if actor > 1:
+            self.step_lbl.config(text=f"3D preview: actor {actor + 1}'s {b}. The Studio covers actors 1 and 2; "
+                                      "move actor 3 or 4 with the Partners (OStim) tab.")
+            return
+        if b in rt.STUDIO_FINGERS and not self.var["studio_fingers"].get():
+            self.var["studio_fingers"].set(True)
+            self._studio_rows()
+        keys = [m[0] for m in MODES]
+        if self._mode() != "studio":
+            self.tabs.select(keys.index("studio"))
+            self.root.update()       # let the tab change (it rebuilds the Studio rows) finish before highlighting
+        if self._studio_picked and self._studio_picked in self._studio_row:
+            self._studio_row[self._studio_picked][0].configure(style="TLabel")
+        lab, boxes = self._studio_row[b]
+        lab.configure(style="Pick.TLabel")
+        self._studio_picked = b
+        self.root.update_idletasks()
+        h = max(1, self.studio_grid.winfo_height())
+        self.studio_cv.yview_moveto(max(0.0, (lab.winfo_y() - 60) / h))
+        box = boxes[actor][0] if boxes[actor] else None
+        if box is not None and str(box.cget("state")) != "disabled":
+            box.focus_force()
+            box.select_range(0, "end")
+        two = self._out_mode in ("ostim", "angle2")
+        note = "" if (two or actor == 0) else " (actor 2 is for OStim scenes only)"
+        self.step_lbl.config(text=f"3D preview: {b}, actor {actor + 1}{note}"
+                                  + (f" (you clicked {bone})" if b != bone else "") + ". Type a value or drag.")
 
     def _studio_changed(self, a, b, k):
         """Mirror L/R: a left bone's change is copied to the right one (Y and Z flip sign), and back."""
@@ -1121,7 +1172,8 @@ class App(gui_builder.BuilderTab):
             data = preview3d.load_preview(path)
             rest = rt.load_skeleton_rest(data.get("skeleton") or pipeline.load_config()["skeleton_xml"])
             self.p3d = preview3d.PreviewWindow(self.root, data, rest, j,
-                                               title=f"{APP_NAME}: 3D preview ({os.path.basename(j['video'])})")
+                                               title=f"{APP_NAME}: 3D preview ({os.path.basename(j['video'])})",
+                                               on_pick=self._studio_pick)
         except Exception as e:  # noqa: BLE001
             messagebox.showerror("vid2hkx", f"The 3D preview could not open: {e}")
 

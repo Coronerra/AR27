@@ -546,6 +546,11 @@ change before you export. Drag to turn the view, right-drag to move it, use the 
 timeline step through the clip. For an OStim scene both actors are shown together (actor 1 blue, actor 2 gold); for
 Animation and OAR mods you pick the male or female version.
 
+**Click a bone** (one of the white dots; a click without dragging) and the Studio jumps to it: the bone turns gold
+in the preview, its row in the Studio is highlighted, and the cursor waits in that actor's **X** box, ready to type
+or drag. Bones without a row of their own go to the nearest one (a twist bone to its forearm or upper arm), a
+finger opens *Show fingers*, and actors 3 and 4 are moved with the Partners (OStim) tab instead.
+
 **Show: Skeleton / Meshes / Textures.** Switch freely between the bare skeletons, the bodies, and the bodies with
 their skin textures (or bodies with the skeleton drawn on top). The bodies are **your own**, read from your game
 like BodySlide does: body, hands and feet for each actor's sex (from your BodySlide output first), plus the vanilla

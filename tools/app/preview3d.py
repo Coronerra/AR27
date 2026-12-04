@@ -123,6 +123,8 @@ class _View:
                 if meshes:
                     self._draw_meshes(o, f)
                 if not o.show_skel.get():
+                    self._draw_pick(o, f)
+                    GL.glEnable(GL.GL_DEPTH_TEST)
                     return
                 if meshes:
                     GL.glDisable(GL.GL_DEPTH_TEST)           # bones on top of the bodies
@@ -144,7 +146,21 @@ class _View:
                     for i, _ in o.pairs:
                         GL.glVertex3f(*P[i])
                     GL.glEnd()
+                self._draw_pick(o, f)
                 GL.glEnable(GL.GL_DEPTH_TEST)
+
+            def _draw_pick(self, o, f):
+                """The bone picked with a click: a big gold dot (on top of everything)."""
+                if not o.picked or o.picked[0] >= len(o.world):
+                    return
+                ai, b = o.picked
+                wp = o.world[ai]
+                GL.glDisable(GL.GL_DEPTH_TEST)
+                GL.glPointSize(13.0)
+                GL.glColor3f(0.85, 0.71, 0.35)
+                GL.glBegin(GL.GL_POINTS)
+                GL.glVertex3f(*wp[min(f, len(wp) - 1), b])
+                GL.glEnd()
 
             def _draw_meshes(self, o, f):
                 GL.glEnable(GL.GL_LIGHTING)
@@ -207,8 +223,10 @@ class _View:
 class PreviewWindow:
     """Toplevel: 3D view, timeline, play; refresh(job) re-applies the adjustments (called by the main window)."""
 
-    def __init__(self, root, data, rest, job, colors=None, title="AR27 3D preview"):
+    def __init__(self, root, data, rest, job, colors=None, title="AR27 3D preview", on_pick=None):
         self.data, self.rest = data, rest
+        self.on_pick = on_pick            # on_pick(actor index, bone name): a bone was clicked (the Studio jumps to it)
+        self.picked = None                # (actor index, bone index) shown in gold
         self.top = tk.Toplevel(root)
         self.top.title(title)
         self.top.geometry("900x720")
@@ -265,13 +283,14 @@ class PreviewWindow:
                                 command=self._variant_changed).pack(side="left", padx=2)
         self.status = ttk.Label(bar2, text="", foreground="#8b97a5")
         self.status.pack(side="left", padx=12)
-        ttk.Label(self.top, text="Drag: turn  |  right-drag: move  |  wheel: zoom  |  "
-                                 "Studio and Partners sliders update this view", foreground="#8b97a5",
+        ttk.Label(self.top, text="Click a bone: the Studio jumps to it  |  drag: turn  |  right-drag: move  |  "
+                                 "wheel: zoom  |  Studio and Partners sliders update this view", foreground="#8b97a5",
                   background="#0b0f14").pack(anchor="w", padx=8, pady=(0, 6))
         if self.view is not None:
             v = self.view
             v.bind("<ButtonPress-1>", self._press)
             v.bind("<B1-Motion>", self._orbit)
+            v.bind("<ButtonRelease-1>", self._release)
             v.bind("<ButtonPress-3>", self._press)
             v.bind("<B3-Motion>", self._pan)
             v.bind("<MouseWheel>", self._zoom)
@@ -445,8 +464,64 @@ class PreviewWindow:
     # mouse
     def _press(self, e):
         self._last = (e.x, e.y)
+        self._down, self._dragged = (e.x, e.y), False
+
+    def _release(self, e):
+        """A click (no drag): pick the bone under the mouse."""
+        if getattr(self, "_dragged", True):
+            return
+        hit = self.pick(e.x, e.y)
+        if hit is None:
+            return
+        self.picked = hit
+        self.redraw()
+        if self.on_pick:
+            self.on_pick(hit[0], self.data["names"][hit[1]])
+
+    def project(self, pts):
+        """(N, 3) world points -> (N, 2) widget pixels + (N,) depth in front of the camera, with the same camera
+        and perspective as the view draws (gluPerspective 40 deg, gluLookAt with Z up)."""
+        W, H = max(1, self.view.winfo_width()), max(1, self.view.winfo_height())
+        cy, sy, cp, sp = np.cos(self.yaw), np.sin(self.yaw), np.cos(self.pitch), np.sin(self.pitch)
+        eye = self.target + self.dist * np.array([sy * cp, -cy * cp, sp])
+        fwd = self.target - eye
+        fwd /= np.linalg.norm(fwd)
+        side = np.cross(fwd, [0.0, 0.0, 1.0])
+        side /= np.linalg.norm(side)
+        up = np.cross(side, fwd)
+        d = np.asarray(pts, float) - eye
+        xc, yc, zc = d @ side, d @ up, d @ fwd
+        fl = 1.0 / np.tan(np.radians(40.0) / 2)
+        zs = np.maximum(zc, 1e-6)
+        sx = (fl / (W / H) * xc / zs + 1) / 2 * W
+        sy_ = (1 - fl * yc / zs) / 2 * H
+        return np.stack([sx, sy_], 1), zc
+
+    def pick(self, x, y, radius=14.0):
+        """(actor index, bone index) of the drawn joint nearest to (x, y) within `radius` pixels (the closest to the
+        camera when several are that near), or None."""
+        if not self.world or self.view is None:
+            return None
+        f = self.frame
+        best = None
+        joints = sorted({i for i, _ in self.pairs} | {p for _, p in self.pairs})
+        for ai in self.visible():
+            wp = self.world[ai]
+            P = wp[min(f, len(wp) - 1)][joints]
+            scr, depth = self.project(P)
+            dist = np.hypot(scr[:, 0] - x, scr[:, 1] - y)
+            for n in np.where((dist <= radius) & (depth > 0))[0]:
+                # the dot nearest the mouse on screen; dots within 3 px of each other: the one in front
+                key = (int(dist[n] // 3), depth[n])
+                if best is None or key < best[0]:
+                    best = (key, ai, joints[n])
+        return None if best is None else (best[1], best[2])
 
     def _orbit(self, e):
+        if getattr(self, "_down", None) and abs(e.x - self._down[0]) + abs(e.y - self._down[1]) > 3:
+            self._dragged = True
+        if not getattr(self, "_dragged", True):
+            return
         dx, dy = e.x - self._last[0], e.y - self._last[1]
         self._last = (e.x, e.y)
         self.yaw -= dx * 0.01
