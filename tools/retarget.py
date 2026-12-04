@@ -942,6 +942,19 @@ def _level_cap(up, level_src):
                                        f"{MAX_LEVEL_DEG:.0f}: not believed)")
 
 
+def _level_gaze(delta):
+    """posture="creature": the turn that makes the head's average facing over the clip level, keeping its nods.
+    The body tracker's face model is human: on a wolf it reads the top of the long muzzle as a face looking down, so
+    a werewolf looking straight ahead came out 40-58 deg nose-down (Russ, 2026-12-04). delta: the head's world turn
+    from its rest pose (T,); Skyrim skeletons face +Y at rest."""
+    f = delta.apply(np.tile([0.0, 1.0, 0.0], (len(delta), 1)))
+    pitch = np.arctan2(f[:, 2], np.linalg.norm(f[:, :2], axis=1))
+    yaw = np.arctan2(f[:, 1], f[:, 0])
+    p2 = pitch - pitch.mean()
+    tgt = np.stack([np.cos(p2) * np.cos(yaw), np.cos(p2) * np.sin(yaw), np.sin(p2)], 1)
+    return min_rot_batch(f, tgt)
+
+
 def _feet_up(D, contact):
     """Level: planted feet (heel AND toe static contact) must be flat, so the mean sole "up" of the retargeted feet,
     weighted by contact confidence, should be +Z. Returns (summed up vector / weight, weight).
@@ -1070,6 +1083,8 @@ def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airbor
         if bn in A:
             j = MAP[bn][0]
             wq[b] = D[j] * A[bn] * R.from_quat(np.repeat(rest_wq[b].as_quat()[None], T, 0))
+            if posture == "creature" and bn == "NPC Head [Head]":
+                wq[b] = _level_gaze(D[j] * A[bn]) * wq[b]
             loc_q[b] = (wq[pb].inv() * wq[b]) if pb >= 0 else wq[b]
         else:
             loc_q[b] = R.from_quat(np.repeat(rest_q[b].as_quat()[None], T, 0))

@@ -156,7 +156,7 @@ time ranges fix the rest (more hunch, wider arms...). Custom skeletons work when
 `NPC ...` names; any that don't keep their rest pose. In the 3D preview the beast's body is shown (werewolf or
 werebear; male or female vampire lord, *Body* choice); a custom race shows its skeleton only.
 
-**Video shows the creature** (the box next to *Skeleton*, beasts only): tick it when the video shows the creature itself, for example an AI-generated werewolf. Its back, neck and feet then follow the video's posture instead of adding the beast's own hunch on top of the creature's (a double hunch). Leave it off when a person acts the part.
+**Video shows the creature** (the box next to *Skeleton*, beasts only): tick it when the video shows the creature itself, for example an AI-generated werewolf. Its back, neck and feet then follow the video's posture instead of adding the beast's own hunch on top of the creature's (a double hunch). The head is also kept looking ahead on average (the tracker reads a long muzzle as a face looking down); its nods and turns stay. Leave it off when a person acts the part.
 
 **A creature the tracker doesn't see:** the body tracker looks for people. When it finds nobody in the whole clip (a dark, shaggy werewolf can score as "not a person"), AR27 says so in the log and tracks the whole frame instead, then a box around the body it found. This takes about twice as long. It only happens when nobody at all was found, so clips of people are not affected.
 
