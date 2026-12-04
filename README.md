@@ -81,6 +81,9 @@ double-click **`install.bat`**: it sets up everything inside that folder and wal
 You need an NVIDIA GPU (at least 12 GB of GPU memory) and ~25 GB of disk; no Python, Git or CUDA install.
 Step by step: **[installer/README_INSTALL.md](installer/README_INSTALL.md)**.
 
+**Upgrading?** Close AR27, unpack the new zip over your AR27 folder (replace the files) and run `install.bat` again:
+your sign-ups, models and settings stay. Details in the install guide.
+
 ## Also play Cyberpunk 2077?
 
 [Cyberpunk AR27](https://github.com/Coronerra/Cyberpunk-AR27) is the Cyberpunk 2077 version. If you play both, drop the files into the same AR27 folder. They share the tracking models and Python, so the big downloads happen once and a second copy doesn't bloat your hard drive. Forks and new game versions are welcome to use the same technique: one folder, shared resources, to save end users' drives.
