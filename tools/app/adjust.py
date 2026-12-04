@@ -1,7 +1,7 @@
 """The user's adjustments, applied the same way by the export (pipeline.py) and the 3D preview (preview3d.py):
 the Partners sliders and the Studio, each for the whole clip and for the Studio's time ranges.
 
-Job keys: partner_offset {on, distance, side, up, actors: [[x, y, z] cm per actor]} (whole clip); studio {on, mirror, actors: [{bone: [x,y,z]} x2],
+Job keys (each Studio actor dict may also hold "plant": ["L", "R"]: feet put on the ground, rt.plant_feet): partner_offset {on, distance, side, up, actors: [[x, y, z] cm per actor]} (whole clip); studio {on, mirror, actors: [{bone: [x,y,z]} x2],
 ranges: [{start, end, fade (s), actors: [{...} x2], partner: [side, distance, up] (cm)}]}. A range is fully on from
 start + fade to end - fade and eases in and out over the fades (smoothstep); ranges add to the whole-clip values."""
 import numpy as np
@@ -59,10 +59,14 @@ def apply_studio(rt, names, parents, t, q, rest_t, rest_q, job, actor, ua, fps, 
     if actor < len(whole) and whole[actor]:
         for line in rt.studio_apply(names, parents, t, q, rest_t, rest_q, whole[actor], ua):
             log and log(f"studio, actor {actor + 1}: {line}")
+        for line in rt.plant_feet(names, parents, t, q, rest_t, rest_q, whole[actor].get("plant") or []):
+            log and log(f"studio, actor {actor + 1}: {line}")
     for i, r in enumerate(ranges(job), start=1):
         offs = (r.get("actors") or [{}, {}])
         if actor < len(offs) and offs[actor]:
             w = range_weight(len(t), fps, r.get("start", 0), r.get("end", 0), r.get("fade", 0))
-            for line in rt.studio_apply(names, parents, t, q, rest_t, rest_q, offs[actor], ua, weight=w):
+            for line in (rt.studio_apply(names, parents, t, q, rest_t, rest_q, offs[actor], ua, weight=w)
+                         + rt.plant_feet(names, parents, t, q, rest_t, rest_q, offs[actor].get("plant") or [],
+                                         weight=w)):
                 log and log(f"studio, actor {actor + 1}, range {i} ({r.get('start', 0):.1f}-{r.get('end', 0):.1f} s): "
                             f"{line}")

@@ -1039,6 +1039,22 @@ class App(gui_builder.BuilderTab):
             "Bones: degrees. X bends forward (+) / back, Y tilts sideways (+ toward the actor's left), Z turns about the "
             "vertical (a thigh turns about the hips). NPC COM moves the body, cm. Knees together: L Thigh Y - (mirrored)."))
         help_.pack(fill="x", pady=(2, 4))
+        plant = ttk.Frame(mid)
+        plant.pack(fill="x", pady=(0, 4))
+        ttk.Label(plant, text="Plant on the ground:").pack(side="left")
+        self.plant_vars = {}
+        for a in (0, 1):
+            ttk.Label(plant, text=f"actor {a + 1}", style="Dim.TLabel").pack(side="left", padx=(12, 2))
+            for side, lab in (("L", "left foot"), ("R", "right foot")):
+                v = tk.BooleanVar(value=False)
+                v.trace_add("write", lambda *_x: self._studio_plant_changed())
+                self.plant_vars[(a, side)] = v
+                cb = ttk.Checkbutton(plant, text=lab, variable=v)
+                cb.pack(side="left", padx=2)
+                Tooltip(cb, "Put this foot flat on the floor and keep it still where it stood (on average), for "
+                            "the adjustment chosen above: the whole clip, or a range with its fades. The hip and "
+                            "knee bend to reach it. For a leg the video only half shows (a far leg sticking out). "
+                            "Not mirrored: plant one foot or both.")
         box = ttk.Frame(mid)
         box.pack(fill="both", expand=True)
         self.studio_cv = tk.Canvas(box, height=270, bg=C["bg"], highlightthickness=0)
@@ -1240,6 +1256,8 @@ class App(gui_builder.BuilderTab):
         try:
             for v in self.studio_vars.values():
                 v.set(0.0)
+            for v in getattr(self, "plant_vars", {}).values():
+                v.set(False)
             if self.studio_sel >= 0:
                 for v in self.rng_partner:
                     v.set(0.0)
@@ -1251,7 +1269,17 @@ class App(gui_builder.BuilderTab):
         for (a, b, k), v in self.studio_vars.items():
             if v.get():
                 acts[a].setdefault(b, [0.0, 0.0, 0.0])[k] = round(float(v.get()), 1)
+        for a in (0, 1):
+            sides = [sd for sd in ("L", "R") if self.plant_vars[(a, sd)].get()] if hasattr(self, "plant_vars") else []
+            if sides:
+                acts[a]["plant"] = sides
         return acts
+
+    def _studio_plant_changed(self):
+        if self._mirroring or self._studio_loading:
+            return
+        self._studio_store()
+        self._preview_dirty()
 
     def _studio_write_vars(self, acts):
         self._mirroring = True
@@ -1259,6 +1287,8 @@ class App(gui_builder.BuilderTab):
             for (a, b, k), v in self.studio_vars.items():
                 val = ((acts[a] if a < len(acts) else {}) or {}).get(b)
                 v.set(float(val[k] or 0.0) if val else 0.0)
+            for (a, sd), v in getattr(self, "plant_vars", {}).items():
+                v.set(sd in (((acts[a] if a < len(acts) else {}) or {}).get("plant") or []))
         finally:
             self._mirroring = False
 

@@ -573,7 +573,7 @@ class Job:
                     out_t, out_q, notes, lb_max = self._match(j, rt, names, parents, out_t, out_q, body, work)
                 pre.append((out_t.copy(), list(out_q), body,
                             tw.get("ua_cancel") if tw.get("ua_cancel") is not None else 0.5))
-                self._studio(j, rt, names, parents, out_t, out_q, 0, tw)
+                self._studio(j, rt, names, parents, out_t, out_q, 0, tw, skeleton=skel_xml)
                 lb = int(round(j.get("loop_blend", 0.0) * j.get("fps", 30.0)))
                 if lb_max is not None:
                     lb = min(lb, lb_max)
@@ -734,13 +734,15 @@ class Job:
         except Exception as e:  # noqa: BLE001  (the preview is a convenience; never fail the job for it)
             self.log(f"3D preview data not saved: {e}")
 
-    def _studio(self, j, rt, names, parents, out_t, out_q, actor, tw):
-        """The Studio's per-bone offsets for actor 1 or 2 (index 0 / 1), if the Studio is ticked."""
+    def _studio(self, j, rt, names, parents, out_t, out_q, actor, tw, skeleton=None):
+        """The Studio's per-bone offsets for actor 1 or 2 (index 0 / 1), if the Studio is ticked. skeleton: the one
+        animated (a beast's), default the human one: the Studio's axes and planted feet use its rest pose."""
         import adjust
         if not (j.get("studio") or {}).get("on"):
             return
-        if not hasattr(self, "_rest"):
-            self._rest = rt.load_skeleton_rest(self.cfg["skeleton_xml"])
+        skeleton = skeleton or self.cfg["skeleton_xml"]
+        if getattr(self, "_rest_for", None) != skeleton:        # a werewolf used the human rest pose until 2026-12-04
+            self._rest, self._rest_for = rt.load_skeleton_rest(skeleton), skeleton
         _, _, rest_t, rest_q = self._rest
         ua = tw.get("ua_cancel") if tw.get("ua_cancel") is not None else 0.5
         adjust.apply_studio(rt, names, parents, out_t, out_q, rest_t, rest_q, j, actor, ua, j.get("fps", 30.0),

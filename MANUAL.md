@@ -533,6 +533,9 @@ about the elbow. The **NPC COM** row is different: it **moves** the whole body, 
 - **Knees together** (a thinner horse): `NPC L Thigh` **Y** to about **-10**. With Mirror on, the right thigh follows.
 - **Shoulders lower or higher:** `NPC L Clavicle` **X** or **Y**, a few degrees.
 - **Fingers:** tick *Show fingers* for the 30 finger bones.
+- **One leg only:** untick *Mirror L / R* first, or the other leg moves too.
+
+**Plant on the ground** (under the help line): tick *left foot* or *right foot* for actor 1 or 2 to put that foot flat on the floor and keep it still where it stood (on average). The hip and knee bend to reach it. It applies to the adjustment chosen in the box above: the whole clip, or a range (with its fade). Use it for a leg the video only half shows, such as the far leg of a creature filmed from the side. Mirror doesn't copy it. Your bone sliders apply first, so you can swing a thigh inward and then plant the foot where it lands.
 
 **Time ranges: when something is off only mid-scene.** Use the **Adjustment** box at the top of the Studio:
 - **Whole clip** (the default) applies all the time, as described above.

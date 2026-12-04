@@ -1394,8 +1394,10 @@ def studio_apply(names, parents, out_t, out_q, rest_t, rest_q, offsets, ua_cance
         rest_w[i] = rest_q[i] if parents[i] < 0 else rest_w[parents[i]] * rest_q[i]
     lines, arms = [], False
     for name, v in offsets.items():
+        if name not in idx:                            # e.g. "plant" (plant_feet), not a bone
+            continue
         x, y, z = (float(c or 0.0) for c in v)
-        if not (x or y or z) or name not in idx:
+        if not (x or y or z):
             continue
         b = idx[name]
         if name == STUDIO_POSITION:
@@ -1414,6 +1416,54 @@ def studio_apply(names, parents, out_t, out_q, rest_t, rest_q, offsets, ua_cance
     if arms:
         forearm_twist(rest_t, rest_q, idx, out_q)
         upperarm_twist(rest_t, rest_q, idx, out_q, ua_cancel)
+    return lines
+
+
+LEGS = {"L": ("NPC L Thigh [LThg]", "NPC L Calf [LClf]", "NPC L Foot [Lft ]"),
+        "R": ("NPC R Thigh [RThg]", "NPC R Calf [RClf]", "NPC R Foot [Rft ]")}
+
+
+def plant_feet(names, parents, out_t, out_q, rest_t, rest_q, sides, weight=None):
+    """The Studio's "Plant on the ground": each foot in `sides` ("L" / "R") is put flat on the floor at its rest
+    height, held still where it stood on average (over the frames the weight is fully on), turned only about the
+    vertical as it was; hip and knee bend to reach it (two-bone IK). For a far leg the video only half shows (an AI
+    werewolf's far leg stuck out; Russ, 2026-12-04). weight: optional (frames,) 0-1 (a Studio range). In place.
+    Returns one log line per foot."""
+    T = len(out_t)
+    w = np.ones(T) if weight is None else np.clip(np.asarray(weight, float)[:T], 0.0, 1.0)
+    if w.max() <= 0:
+        return []
+    idx = {n: i for i, n in enumerate(names)}
+    rest_wp, rest_wq = fk_world(names, parents, np.asarray(rest_t)[None, :len(names)],
+                                [R.from_quat(rest_q[i].as_quat()[None]) for i in range(len(names))])
+    lines = []
+    for side in sides:
+        th, ca, ft = LEGS.get(side, (None, None, None))
+        if not all(n in idx for n in (th, ca, ft)):
+            continue
+        wp, wq = fk_world(names, parents, out_t, out_q)
+        i_th, i_ca, i_ft = idx[th], idx[ca], idx[ft]
+        Rr = R.from_quat(np.repeat(rest_wq[i_ft].as_quat(), T, 0))
+        f = (wq[i_ft] * Rr.inv()).apply(np.tile([0.0, 1.0, 0.0], (T, 1)))
+        yaw = np.arctan2(-f[:, 0], f[:, 1])
+        flat = R.from_rotvec(np.outer(yaw, [0.0, 0.0, 1.0])) * Rr          # sole flat, the foot's own heading
+        full = w > 0.99 * w.max()
+        spot = wp[full, i_ft, :2].mean(0)
+        goal = np.column_stack([np.repeat(spot[None], T, 0), np.full(T, rest_wp[0, i_ft, 2])])
+        S, E, H = wp[:, i_th], wp[:, i_ca], wp[:, i_ft]
+        Tg = H + w[:, None] * (goal - H)
+        E2, H2 = two_bone_ik(S, E, H, Tg)
+        r1 = min_rot_batch(E - S, E2 - S)
+        q_th = r1 * wq[i_th]
+        h_after = E2 + r1.apply(H - E)
+        q_ca = min_rot_batch(h_after - E2, H2 - E2) * r1 * wq[i_ca]
+        rel = (wq[i_ft].inv() * flat).as_rotvec()                           # ease the sole flat with the weight
+        q_ft = wq[i_ft] * R.from_rotvec(rel * w[:, None])
+        out_q[i_th] = wq[parents[i_th]].inv() * q_th
+        out_q[i_ca] = q_th.inv() * q_ca
+        out_q[i_ft] = q_ca.inv() * q_ft
+        moved = np.linalg.norm(Tg - H, axis=1).max() * CM_PER_UNIT
+        lines.append(f"{side} foot planted on the ground in {int((w > 0).sum())} frames (moved up to {moved:.0f} cm)")
     return lines
 
 
