@@ -28,7 +28,8 @@ ready-to-install Open Animation Replacer mod for male and female characters (XP3
   like BodySlide does (Skeleton / Meshes / Textures)
 - **New runs, walks and attacks:** *Match the game's animation* fits your clip to the game's own version: its
   length, the attack's hit frame and the footstep sounds, in place and facing forward
-- **Beasts:** animations for **werewolves, werebears and vampire lords**, or a **custom race** from its own skeleton
+- **Beasts:** animations for **werewolves, werebears and vampire lords**, or a **custom race** from its own skeleton;
+  works from AI videos of the creature itself (*Video shows the creature*)
 - **Tick boxes** to leave people out of a crowded video, and a **This PC** monitor (GPU memory, GPU load, RAM)
 - A **WARNING** button with a disclaimer and a sourced guide to avoiding malware hidden in mod DLLs
 - Optional export for **Blender** fine-tuning
@@ -36,7 +37,7 @@ ready-to-install Open Animation Replacer mod for male and female characters (XP3
   installs inside it (no Python, Git or CUDA needed), it walks you through the three sign-ups, and you get an AR27
   shortcut
 
-> Status: **early (v0.0.8).** Tested on an RTX 5090 with Skyrim SE 1.5.97 (Nolvus). Rough animations that you can
+> Status: **early (v0.0.9).** Tested on an RTX 5090 with Skyrim SE 1.5.97 (Nolvus). Rough animations that you can
 > refine; an Animation Studio for in-depth tweaking is planned.
 
 > **Needs an NVIDIA GPU with CUDA and at least 12 GB of GPU memory (VRAM).** See [System requirements](#system-requirements).

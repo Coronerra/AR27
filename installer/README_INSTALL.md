@@ -26,6 +26,17 @@ Nothing else: Python, Git and CUDA are **not** needed on your PC (AR27 brings it
 *Latest code instead of a release:* **Code > Download ZIP**, unpack it, then double-click `installer\install.bat`
 (same installer).
 
+## Upgrading from an earlier version
+1. Close AR27.
+2. Unpack the new **`AR27_<version>.zip`** to the **same place** as before (e.g. `D:\`), so its `AR27` folder lands on
+   your existing one. Choose **Replace the files in the destination** when Windows asks.
+3. Double-click **`install.bat`**. It only adds what the new version needs (finished steps are skipped). It takes
+   seconds when nothing new is needed.
+
+Your sign-up files, model weights, venvs, settings (`last_job.json`) and the skeletons AR27 read from your game are
+kept: the zip only contains the program files. Your own mods and videos are elsewhere and are never touched.
+Starting fresh instead? Unpack into a new folder and follow Step 1.
+
 ## Step 2: three free sign-ups (the licences don't allow us to ship these files)
 At the end, the installer walks you through three free downloads. It opens each page in your browser for you.
 
