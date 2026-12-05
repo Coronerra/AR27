@@ -8,8 +8,11 @@
 ready-to-install Open Animation Replacer mod for male and female characters (XP32 Maximum Skeleton).
 
 - **Edit animations you already have** (no video needed): open any Skyrim animation (from your game, a mod, the
-  web, or AR27), turn the whole body or any bone by dragging **red / green / blue rings** in the 3D view, and save
-  it as .hkx files or an OAR mod
+  web, or AR27), turn the whole body or any bone by dragging **red / green / blue rings** in the 3D view, move the
+  body or a knee, foot, elbow, hand, shoulder or head with the **arrows** (to fit your own, thicker or thinner
+  bodies), and save it as .hkx files or an OAR mod
+- **Which way is up?** asked at every Make: from the feet, as the camera filmed it (lying down, getting up), or
+  sitting up straight
 - **Body tracking** from ordinary video (FAB) and **finger tracking** (FAH)
 - **Retargeting** to the XPMSSE skeleton, with male/female body presets, natural shoulders, hand-to-head
   contact, planted-foot locking and jumps

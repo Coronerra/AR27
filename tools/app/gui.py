@@ -781,11 +781,12 @@ class App(gui_builder.BuilderTab):
                        command=self._edit_open_studio)
         b.grid(row=8, column=0, columnspan=4, sticky="w", padx=6, pady=(8, 2))
         Tooltip(b, "Opens the Studio and the 3D view with this animation. Drag the coloured rings to turn the whole "
-                   "body or the bone you click, or use the Studio's sliders. Then press 'Save edited animation'.")
+                   "body or the bone you click, tick Arrows to move it instead (cm), or use the Studio's sliders. "
+                   "Then press 'Save edited animation'.")
         ttk.Label(an, style="Dim.TLabel", wraplength=640, justify="left", text=(
             "How: 1. Pick the file and the skeleton it is for.  2. 'Edit it in the Studio + 3D view': drag the red, "
-            "green and blue rings around the body (or a bone you click) to turn it, for the whole animation or a "
-            "time range.  3. Press 'Save edited animation'. Nothing else in the animation changes.")).grid(
+            "green and blue rings around the body (or a bone you click) to turn it, or tick Arrows to move it, for "
+            "the whole animation or a time range.  3. Press 'Save edited animation'. Nothing else in the animation changes.")).grid(
             row=9, column=0, columnspan=4, sticky="w", padx=6, pady=(2, 0))
 
     def _edit_browse(self):

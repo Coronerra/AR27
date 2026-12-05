@@ -63,7 +63,7 @@ shows everything that job needs, so pick the tab and fill it in from top to bott
 
 | Tab | From | What you get | Needs in game |
 |---|---|---|---|
-| **Edit animation** | An animation you already have (`.hkx` from your game, a mod, the web, or AR27), **no video** | The same animation with your changes, made in the Studio and the 3D view (drag the rings): `.hkx` files or an OAR mod ([Edit an animation](#edit-an-animation-you-already-have)) | Same as Animation or OAR mod |
+| **Edit animation** | An animation you already have (`.hkx` from your game, a mod, the web, or AR27), **no video** | The same animation with your changes, made in the Studio and the 3D view (drag the rings to turn, the arrows to move): `.hkx` files or an OAR mod ([Edit an animation](#edit-an-animation-you-already-have)) | Same as Animation or OAR mod |
 | **Animation** | A video of one person (or one person picked from several) | Plain `.hkx` animation files, male and/or female: for a vanilla replacer, Blender, or your own mods. Optionally also placed as a vanilla replacement, and fitted to the game's own version (runs, walks, attacks: see [Match the game's animation](#new-runs-walks-and-fighting-animations-match-the-games-animation)) | XPMSSE; Pandora or Nemesis for the vanilla replacement |
 | **OAR mod** | A video of one person (or one picked from several) | A mod that replaces a game animation (the standing idle, a run, an attack...), with separate male and female files, optionally fitted to the game's own version | XPMSSE, Open Animation Replacer, Pandora or Nemesis |
 | **OStim pack** *(experimental)* | A video of 1 to 4 people (2 recommended), **or** `.hkx` animations you already have | An AR27 OStim test pack: one animation per actor, placed together | XPMSSE, OStim Standalone, Pandora or Nemesis |
@@ -168,8 +168,12 @@ and the 3D view. No video, no tracking: it opens in a second.
    - **Drag the rings** in the 3D view. Around the body they turn the **whole body** (lean it forward, tilt it,
      turn it); click a bone (a white dot) and the rings move to that bone to turn just it. Red turns about X, green
      about Y, blue about Z. Click empty space (or *Whole body*) to put the rings back around the body.
-   - Or use the Studio's sliders and number boxes; the rings and the sliders are the same settings.
-   - For only part of the animation, add a **time range** in the Studio first: the rings then change that range.
+   - **Drag the arrows** to move instead of turn: tick **Arrows** in the 3D view. Around the body they move the
+     **whole body**; click a knee, foot, elbow, hand, shoulder or head to move just that joint, in cm (red
+     sideways, green forward / back, blue up / down). See *The arrows* in section 8.
+   - Or use the Studio's sliders and number boxes; the rings, the arrows and the sliders are the same settings.
+   - For only part of the animation, add a **time range** in the Studio first: the rings and arrows then change that
+     range.
 5. **Save as:** *.hkx files* (`<name>_male.hkx`, `<name>_female.hkx`, or `<name>_beast.hkx`, in the mod folder), or
    *an OAR mod, replacing:* a game animation (a ready-to-install zip, like the OAR mod tab makes).
 6. Press **Save edited animation** (or *Make again* in the Studio). Install it and run Pandora as usual
@@ -625,13 +629,19 @@ parent: a thigh turns about the hips, a forearm about the elbow.
   **Z** turns it about its own length.
 - **Spine and neck:** the other way round: **X +** bends **back**, **Y +** tilts to the actor's **right**.
 - The easiest way: drag the **rings** in the 3D view (below). A ring always turns the way you drag it, so you don't
-  need to know the signs.
+  need to know the signs. To **move** a joint instead of turning it, use the **arrows** (below).
 
 Two rows at the top are for the whole body:
 - **NPC COM** **moves** the whole body, in cm (X right, Y forward, Z up).
 - **Whole body (turn)** **turns** the whole body about the hips, up to 180 degrees: **X +** leans it forward, **Y +**
   tilts it to the actor's left, **Z +** turns it to the left (seen from above). The feet turn with it, so a big lean
   lifts them off the floor: plant them (below) or move the body down with NPC COM.
+
+**Move rows** (tick **Show moves (cm)**, or use the 3D view's arrows): the head, shoulders, elbows, hands, knees and
+feet can also be **moved**, in cm (X right, Y forward, Z up), for example `NPC L Calf [LClf] (move)` = the left
+knee. The limb bends to get there; bones never stretch. Use them when your bodies are thicker or thinner than the
+people in the video: two knees that rest on each other in the video can sink into each other in the game, so lift
+one knee a few cm. With *Mirror L / R* on, a sideways (X) move is mirrored and up / down and forward / back are copied.
 
 **Mirror L / R** (on by default) copies a left bone's change to the right one, mirrored, and back. Examples:
 - **Knees together** (a thinner horse): `NPC L Thigh` **Y** to about **-10**. With Mirror on, the right thigh follows.
@@ -822,6 +832,8 @@ report a problem: it shows how close your PC came to its limits.
 | OStim: the AR27 icon is there, but the scene doesn't move | Run Pandora again, then restart. In Pandora's `Engine.log` (in its output mod), look for a line like `FNIS Mod ... : AR27_<scene>`. If it's missing, the animations weren't registered; please report it with the log |
 | No AR27 icon in OStim | Check that the pack's `SKSE\Plugins\OStim\scenes\AR27\` and `Interface\OStim\icons\` folders made it into the game (the right side of MO2, *Data* tab) |
 | The character floats, sinks or leans | Check the preview. If it looks right there but wrong in game, report it, with front and side screenshots |
+| Sitting, kneeling or lying people come out tipped (knees sticking up, leaning back or forward) | Make it again and pick another answer to **Which way is up?** (*Camera (as filmed)* for lying down or getting up; *Sit up straight* for people sitting straight). Turn what's left with the rings or *Whole body (turn)* |
+| Knees, hands or bodies sink into each other (your bodies are thicker than the people in the video) | In the 3D preview (Meshes on), tick **Arrows**, click the knee or hand and drag it a few cm apart. Then *Make again* and run Pandora |
 | OStim partners stand inside each other or too far apart | Report it with screenshots and the source clip's name. Two-person placement is still being tuned |
 | Characters undress | They shouldn't: AR27 scenes tell OStim to keep clothes on. Please report it |
 
