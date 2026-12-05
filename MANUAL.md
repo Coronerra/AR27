@@ -96,8 +96,9 @@ animation.
 - Film couples from a **three-quarter angle**, not exactly side-on. From the side, front and back look alike, so
   the tracker sometimes turns a person round for a moment. AR27 spots those moments and fills them in, but too
   many leave the motion rough.
-- Sitting, kneeling or lying on the ground works too: AR27 then levels the scene on the upper body (feet resting on
-  their sides aren't flat on the floor) and keeps the hips on the ground at the game's own sitting height.
+- Sitting, kneeling or lying on the ground works too. AR27 keeps the hips on the ground at the game's own sitting
+  height. When you press Make, it asks **Which way is up?** (see section 3, step 5): for lying down or getting up
+  from the floor, pick *Camera (as filmed)*.
 
 **Avoid:**
 - Camera cuts, slow motion, mirrored footage and heavy filters.
@@ -133,7 +134,16 @@ Keep pieces short. For OStim, chain several short scenes with *Next* buttons ins
      still.
    - **Trim (s):** cut off anything you don't want, such as walking into frame. 0 keeps the whole clip.
 4. **3. Options:** the defaults are good. Keep *Make a preview video* on.
-5. Press **Make OAR mod**. Progress shows under the button and details appear in the Log.
+5. Press **Make OAR mod**. A small window asks **Which way is up?** AR27 stands the bodies up before it makes the
+   animation, and this is how it finds the floor. Your last choice is already picked; press **Make it**.
+   - **Automatic (recommended):** feet flat on the floor show where the ground is. When no feet are flat (sitting,
+     kneeling, lying), the bodies stay as the camera filmed them.
+   - **Camera (as filmed):** always as filmed. Best for lying down, getting up from the floor, getting out of bed,
+     or when a result comes out tipped.
+   - **Sit up straight:** when no feet are flat, each person's chest is stood upright. For people sitting or
+     kneeling up straight, filmed from above. It can lift the knees of people who lean forward.
+   Anything still tipped afterwards: turn it with the rings in the 3D preview or the Studio row *Whole body (turn)*.
+   Progress shows under the button and details appear in the Log.
    - **The first run** of a video takes a few minutes: about 1.5 to 2 minutes of body tracking per 18 seconds of
      video on an RTX 5090, plus about 30 seconds for the fingers. Slower GPUs take longer.
    - **Later runs** of the same video and trim reuse the tracking, so they take only a few seconds.
@@ -760,6 +770,7 @@ isn't a number, the old value comes back.
 | | Person ... is [ ] | Camera angles, cameras 2-5: which person from the first video this is |
 | | actor / any sex | OStim scenes: the person's actor number (men first) and whether either sex can play the role |
 | Buttons | Make animation / Make OAR mod / Make OStim pack / Make multi-angle pack / Build OStim pack, Cancel | Runs the open tab's job, or stops it |
+| | Which way is up? (asked at every Make from a video) | How the floor is found: *Automatic*, *Camera (as filmed)* or *Sit up straight* (section 3, step 5) |
 | | Save job... / Load job... | Saves or restores every setting (including which tab) |
 | | Open output folder / Open preview | After a run |
 
@@ -805,6 +816,7 @@ AR27 install:
 python tools\app\vid2hkx_cli.py --video clip.mp4 --out D:\mods [--output animation|oar|ostim] [--bodies male,female] [--target mt_idle.hkx]
 python tools\app\vid2hkx_cli.py --job "D:\mods\_vid2hkx_work\<anim>\job.json"  (re-run a saved job)
 python tools\app\vid2hkx_cli.py --job job.json --set loop_blend=0             (change any setting)
+python tools\app\vid2hkx_cli.py --job job.json --set level=camera            (which way is up: auto, camera, upright)
 python tools\app\vid2hkx_cli.py --edit run.hkx --out D:\mods [--edit-as animation|oar] [--target mt_runforward.hkx]
     [--job studio_job.json]                      (edit an animation you have: the job's Studio settings)
 python tools\app\vid2hkx_cli.py --video two.mp4 --out D:\mods --output ostim --sex 0=male,1=female[,2=skip]

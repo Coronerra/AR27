@@ -63,6 +63,7 @@ DEFAULT_JOB = {
     "trim_start": 0.0,           # seconds
     "trim_end": 0.0,             # seconds, 0 = to the end
     "fingers": True,             # run FAH (fingers + hand orientation)
+    "level": "auto",             # which way is up: auto (flat feet, else camera) | camera (as filmed) | upright
     "loop_blend": 0.5,           # seconds eased into frame 0 (looping animations)
     "foot_lock": True,
     "airborne": True,            # keep jumps
@@ -612,7 +613,8 @@ class Job:
                     hand_ik=j.get("hand_contact", True), hands_pkl=hands_pkl,
                     hand_orient=j.get("hand_orient", True), body="male" if body == "beast" else body, tweaks=tw,
                     person=j.get("person"),
-                    posture="creature" if beast and (j.get("skeleton") or {}).get("creature_video") else "performer")
+                    posture="creature" if beast and (j.get("skeleton") or {}).get("creature_video") else "performer",
+                    level=j.get("level", "auto"))
                 notes, lb_max = [], None
                 m = j.get("match") or {}
                 if m.get("on") and j.get("target_file"):
@@ -1069,11 +1071,13 @@ class Job:
         SKSE/Plugins/OStim/scenes/AR27/<pack>.json. Event names: <animation>_<actor index> (as OStim packs use)."""
         fps = j.get("fps", 30.0)
         self._step(3)
-        scene = rt.pair_scene(body_pkl, order, self.cfg["skeleton_xml"])
+        scene = rt.pair_scene(body_pkl, order, self.cfg["skeleton_xml"], level=j.get("level", "auto"))
         if scene["gap"] is not None:
             g = scene["gap"]
             self.log(f"scene: partners {g.min() / 70:.2f}-{g.max() / 70:.2f} m apart (pelvis), level from "
                      f"{scene['level_src']}")
+        else:
+            self.log(f"scene: level from {scene['level_src']}")
         pack = safe_name(f"AR27_{anim}")
         # every actor first without the loop blend, then the corrections between actors, then the blend
         raw, infos, ua_cancel = [], [], []

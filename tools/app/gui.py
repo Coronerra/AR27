@@ -33,6 +33,19 @@ BANNER_MAX_H = 150
 # dark theme, taken from the banner: near-black panels, AR27 cyan accent, gold for headings
 C = dict(bg="#0b0f14", panel="#121820", field="#1a222c", border="#2a3644", text="#e3e8ee", dim="#8b97a5",
          accent="#3cc8f0", accent_dark="#1f8fb3", gold="#d9b45a", warn="#e8a33c", bad="#e5534b")
+# "Which way is up?" asked at every Make from a video (job "level"; retarget.LEVEL_MODES). Russ, 2026-12-05.
+LEVEL_CHOICES = {
+    "auto": ("auto", "Automatic (recommended)",
+             "Feet flat on the floor are used to find the ground. When no feet are flat (sitting, kneeling, lying), "
+             "the camera is used: the bodies stay as filmed."),
+    "camera": ("camera", "Camera (as filmed)",
+               "Always the camera's own up. Best for lying down, getting up from the floor, getting out of bed, "
+               "or when the result comes out tipped."),
+    "upright": ("upright", "Sit up straight",
+                "Feet flat on the floor when there are any; otherwise each chest is stood upright. For people "
+                "sitting or kneeling up straight, filmed from above. It can lift the knees of people who lean "
+                "forward."),
+}
 MODES = [  # (job "output", tab title, what the tab makes, Process button text)
     ("edit", "Edit animation", "An animation you already have -> turn the body or any bone in the 3D view -> .hkx "
                                "files or an OAR mod. No video needed.", "Save edited animation"),
@@ -115,6 +128,7 @@ class App(gui_builder.BuilderTab):
         # (properties) are the camera shown in the preview (camera 2 while the preview shows the first video).
         self.cams = {n: {"people": None, "ignore": set(), "match": {}, "pv": None} for n in range(2, 6)}
         self._out_mode = "oar"            # the output tab the Studio's 'Make again' re-runs
+        self.level_choice = "auto"        # which way is up (job "level"), asked at every Make from a video
         self.studio_vars = {}             # {(actor 0/1, bone, axis 0-2): DoubleVar} (the selected adjustment)
         self.studio_whole = [{}, {}]      # Studio: whole-clip offsets per actor
         self.studio_ranges = []           # Studio: time ranges [{start, end, fade, actors, partner}]
@@ -1447,7 +1461,7 @@ class App(gui_builder.BuilderTab):
                                                   "seconds: the tracking is reused.\n\n(No = show the last Make "
                                                   "as it is.)"):
                     self._p3d_after_make = True
-                    self._start()
+                    self._start(ask_level=False)
                     return
             rest = rt.load_skeleton_rest(data.get("skeleton") or pipeline.load_config()["skeleton_xml"])
             self.p3d = preview3d.PreviewWindow(self.root, data, rest, j,
@@ -2234,6 +2248,7 @@ class App(gui_builder.BuilderTab):
     def _load_job_into_form(self, j):
         for k in ("video", "output_dir", "mod_name", "target_file", "oar_conditions", "anim_name"):
             self.var[k].set(j.get(k) or "")
+        self.level_choice = j.get("level") if j.get("level") in LEVEL_CHOICES else "auto"
         self.var["oar_priority"].set(str(j.get("oar_priority", 2000000000)))
         self.var["trim_start"].set(str(j.get("trim_start", 0.0)))
         self.var["trim_end"].set(str(j.get("trim_end", 0.0)))
@@ -2354,6 +2369,7 @@ class App(gui_builder.BuilderTab):
                   "write_loose_files", "vanilla_replace", "make_zip", "partner_spacing", "partner_hands"):
             j[k] = bool(self.var[k].get())
         j["loop_blend"] = round(float(self.var["loop_blend"].get()), 2)
+        j["level"] = self.level_choice
         j["studio"] = self._studio_job()
         j["skeleton"] = self._skeleton_job()
 
@@ -2446,7 +2462,55 @@ class App(gui_builder.BuilderTab):
                 j.update(json.load(f))
             self._load_job_into_form(j)
 
-    def _start(self):
+    def _ask_level(self):
+        """Before every Make from a video: which way is up for the bodies (job "level"). Returns the choice, or None
+        when the window is closed / Cancel."""
+        w = tk.Toplevel(self.root)
+        w.title(f"{APP_NAME}: level the body from")
+        w.configure(bg=C["bg"])
+        w.transient(self.root)
+        w.resizable(False, False)
+        tk.Label(w, text="Which way is up?", bg=C["bg"], fg=C["gold"], font=("Georgia", 16, "bold")).pack(
+            anchor="w", padx=16, pady=(12, 2))
+        tk.Label(w, text="AR27 stands the bodies up before it makes the animation. Pick how it finds the floor.",
+                 bg=C["bg"], fg=C["text"], font=("Segoe UI", 10), wraplength=560, justify="left").pack(
+            anchor="w", padx=16, pady=(0, 8))
+        var = tk.StringVar(value=self.level_choice)
+        for key, title, text in LEVEL_CHOICES.values():
+            fr = tk.Frame(w, bg=C["panel"], highlightthickness=1, highlightbackground=C["border"])
+            fr.pack(fill="x", padx=16, pady=4)
+            tk.Radiobutton(fr, text=title, variable=var, value=key, bg=C["panel"], fg=C["text"],
+                           selectcolor=C["field"], activebackground=C["panel"], activeforeground=C["accent"],
+                           font=("Segoe UI", 11, "bold"), anchor="w").pack(fill="x", padx=8, pady=(6, 0))
+            tk.Label(fr, text=text, bg=C["panel"], fg=C["dim"], font=("Segoe UI", 10), wraplength=520,
+                     justify="left").pack(anchor="w", padx=34, pady=(0, 8))
+        tk.Label(w, text="Whatever is still tipped afterwards: turn it with the rings in the 3D preview, or the "
+                         "Studio row Whole body (turn).", bg=C["bg"], fg=C["dim"], font=("Segoe UI", 9),
+                 wraplength=560, justify="left").pack(anchor="w", padx=16, pady=(6, 4))
+        out = {"v": None}
+
+        def ok(_e=None):
+            out["v"] = var.get()
+            w.destroy()
+
+        bar = tk.Frame(w, bg=C["bg"])
+        bar.pack(fill="x", padx=16, pady=(4, 12))
+        ttk.Button(bar, text="Cancel", command=w.destroy).pack(side="right")
+        ttk.Button(bar, text="Make it", command=ok, style="Accent.TButton").pack(side="right", padx=(0, 8))
+        w.bind("<Return>", ok)
+        w.bind("<Escape>", lambda _e: w.destroy())
+        w.update_idletasks()
+        x = self.root.winfo_rootx() + max(0, (self.root.winfo_width() - w.winfo_width()) // 2)
+        y = self.root.winfo_rooty() + max(0, (self.root.winfo_height() - w.winfo_height()) // 3)
+        w.geometry(f"+{x}+{y}")
+        w.grab_set()
+        w.focus_set()
+        self._level_win = w
+        self.root.wait_window(w)
+        self._level_win = None
+        return out["v"]
+
+    def _start(self, ask_level=True):
         j = self._form_to_job()
         if self._from_hkx():
             return self._start_hkx_pack(j)
@@ -2488,6 +2552,11 @@ class App(gui_builder.BuilderTab):
                 "profile", "human") == "human":
             messagebox.showerror("vid2hkx", "Tick Male and/or Female.")
             return
+        if j["output"] != "edit" and ask_level:
+            choice = self._ask_level()
+            if choice is None:
+                return
+            self.level_choice = j["level"] = choice
         with open(LAST_JOB, "w", encoding="utf-8") as f:
             json.dump(j, f, indent=2)
         self.logbox.delete("1.0", "end")

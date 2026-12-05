@@ -942,6 +942,29 @@ def _level_cap(up, level_src):
                                        f"{MAX_LEVEL_DEG:.0f}: not believed)")
 
 
+LEVEL_MODES = ("auto", "camera", "upright")   # job "level" (the window asks at every Make from a video)
+
+
+def _choose_up(feet_up, wsum, chest_up, level="auto", n=None):
+    """Which way is up for the clip-wide level. level: "auto" = planted flat feet when there are any, otherwise the
+    camera as filmed; "camera" = always the camera's own up (lying down, getting up, out of bed); "upright" = flat
+    feet, otherwise the chest made upright (the 2026-12-04 sitting fix). Russ, 2026-12-05: "upright" lifted a
+    cross-legged couple's knees by ~8 cm (their chests leant 19 deg toward the camera), so auto now falls back to
+    the camera. Returns (up, level_src)."""
+    who = f" of {n} people" if n else ""
+    if level not in LEVEL_MODES:
+        level = "auto"
+    if level == "camera":
+        return np.array([0.0, 0.0, 1.0]), "the camera (as filmed; chosen)"
+    if wsum > 3.0:
+        up, src = feet_up, f"planted feet{who} (weight {wsum:.1f} foot-frames)"
+    elif level == "upright":
+        up, src = chest_up, "chests made upright (no feet planted flat; chosen: Sit up straight)"
+    else:
+        return np.array([0.0, 0.0, 1.0]), "the camera (no feet planted flat, e.g. sitting, kneeling or lying)"
+    return _level_cap(up, src)
+
+
 def _level_gaze(delta):
     """posture="creature": the turn that makes the head's average facing over the clip level, keeping its nods.
     The body tracker's face model is human: on a wolf it reads the top of the long muzzle as a face looking down, so
@@ -974,7 +997,7 @@ def _feet_up(D, contact):
     return np.sum(ups, axis=(0, 1)) / max(wsum, 1e-9), wsum
 
 
-def pair_scene(pkl, people, skel_xml, smooth_sigma=2.0):
+def pair_scene(pkl, people, skel_xml, smooth_sigma=2.0, level="auto"):
     """Shared frame for a multi-person scene (OStim: every actor is placed on the same spot and the animations carry
     the offsets). One level for everyone (all planted feet together), one heading (the camera stays at +Y, so the
     partners face each other the way they do in the video), and each person's position from FAB's camera
@@ -996,11 +1019,7 @@ def pair_scene(pkl, people, skel_xml, smooth_sigma=2.0):
         ups, wsum = ups + u * w, wsum + w
         chest.append(D[9].apply([0, 0, 1]).mean(0))
         cams[p] = np.asarray(cam_t, float)
-    if wsum > 3.0:
-        up, level_src = ups / wsum, f"planted feet of {len(people)} people (weight {wsum:.1f} foot-frames)"
-    else:
-        up, level_src = np.mean(chest, 0), "chests (no feet planted flat, e.g. sitting or kneeling)"
-    up, level_src = _level_cap(up, level_src)
+    up, level_src = _choose_up(ups / max(wsum, 1e-9), wsum, np.mean(chest, 0), level, len(people))
     C1 = min_rot(up, np.array([0, 0, 1.0]))
     toward_cam = C1.apply([0, 1.0, 0])        # +Y before levelling = toward the camera
     toward_cam[2] = 0
@@ -1023,7 +1042,7 @@ def pair_scene(pkl, people, skel_xml, smooth_sigma=2.0):
 
 def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airborne=True, hand_ik=True,
              hands_pkl=None, shoulder_lift=True, hand_orient=True, body="male", ua_twist=True, tweaks=None,
-             person=None, scene=None, posture="performer"):
+             person=None, scene=None, posture="performer", level="auto"):
     """posture: "performer" (a person acting the part: the skeleton keeps its own build, e.g. a werewolf's hunch) or
     "creature" (the video shows the creature itself: spine, neck and feet follow the video too; CREATURE_ALIGN).
     scene: from pair_scene() for a multi-person (OStim) scene: shared level/heading and this person's position
@@ -1059,11 +1078,7 @@ def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airbor
     if scene is None:
         # clip-wide correction C, part 1: level (see _feet_up); part 2: turn the person's mean facing to +Y
         up, wsum = _feet_up(D, contact)
-        level_src = (f"planted feet (weight {wsum:.1f} foot-frames)" if wsum > 3.0
-                     else "chest (no feet planted flat, e.g. sitting or kneeling)")
-        if wsum <= 3.0:
-            up = (D[9].apply([0, 0, 1])).mean(0)
-        up, level_src = _level_cap(up, level_src)
+        up, level_src = _choose_up(up, wsum, D[9].apply([0, 0, 1]).mean(0), level)
         C1 = min_rot(up, np.array([0, 0, 1.0]))
         fwd = (C1 * D[0]).apply([0, 1, 0]).mean(0)
         fwd[2] = 0
@@ -1641,9 +1656,12 @@ def main():
     ap.add_argument("--person", type=int, help="which person in a multi-person clip (their FAB track id; see people_in)")
     ap.add_argument("--body", choices=sorted(BODY_PRESETS), default="male",
                     help="body preset (shoulder line); export once per body and ship in OAR's male/ and female/")
+    ap.add_argument("--level", choices=LEVEL_MODES, default="auto",
+                    help="which way is up: auto (flat feet, else the camera), camera (as filmed), upright (flat "
+                         "feet, else the chest made upright)")
     a = ap.parse_args()
     names, parents, out_t, out_q, info = retarget(a.pkl, a.skeleton, a.fps, a.loop_blend, not a.no_foot_lock,
-                                                  hands_pkl=a.hands, body=a.body, person=a.person)
+                                                  hands_pkl=a.hands, body=a.body, person=a.person, level=a.level)
     for k, v in info.items():
         if isinstance(v, dict):
             print(f"{k}:")
