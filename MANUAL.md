@@ -709,7 +709,10 @@ into the Studio.
   selected to take it out again. A plain click starts a new selection; a click on empty space goes back to one
   whole person.
 - With several selected, one drag changes **all of them by the same amount**: both knees of a couple down 3 cm, or
-  both people turned 10 degrees (each about their own hips). The rings or arrows sit between them.
+  both people turned 10 degrees. The rings or arrows sit between them.
+- **Turn people about:** *Own hips* turns each selected person where they are; *Group centre* turns them together
+  like one piece, round the point between them (each one also moves: their *NPC COM* row). Switch any time; it
+  only matters for the rings with several whole people selected.
 - With *Mirror L / R* on, a selected left knee still brings the right one along; if you selected both, each simply
   gets the drag.
 - A press on a ring or arrow only grabs it once you move the mouse: a click without moving always picks the joint
@@ -753,6 +756,7 @@ isn't a number, the old value comes back.
 | | Edit it in the Studio + 3D view | Opens the Studio and the 3D view on this animation (rings) |
 | Studio | Whole body (turn) | Turns the whole body about the hips, degrees (X + forward, Y + to the actor's left, Z + to the left) |
 | 3D preview | Rings | Show the rotation rings |
+| | Turn people about: Own hips / Group centre | Several people on the rings: each turns in place, or the group turns round its centre |
 | | Select: Whole person / Bones | What a click picks: a whole character, or one bone. **Ctrl+click** adds or removes more; one drag changes them all |
 | | Arrows | Show the move arrows instead: drag to move the whole body or a clicked knee, foot, elbow, hand, shoulder or head (cm) |
 | Studio | Show moves (cm) | Also list the move rows (*(move)*): a knee, foot, elbow, hand, shoulder or head moved in cm (X right, Y forward, Z up) |
