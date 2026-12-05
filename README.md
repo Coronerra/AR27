@@ -7,6 +7,9 @@
 **Turn a video of a person into a Skyrim SE/AE animation.** Drop in a clip, press *Process video*, and get a
 ready-to-install Open Animation Replacer mod for male and female characters (XP32 Maximum Skeleton).
 
+- **Edit animations you already have** (no video needed): open any Skyrim animation (from your game, a mod, the
+  web, or AR27), turn the whole body or any bone by dragging **red / green / blue rings** in the 3D view, and save
+  it as .hkx files or an OAR mod
 - **Body tracking** from ordinary video (FAB) and **finger tracking** (FAH)
 - **Retargeting** to the XPMSSE skeleton, with male/female body presets, natural shoulders, hand-to-head
   contact, planted-foot locking and jumps
@@ -38,7 +41,7 @@ ready-to-install Open Animation Replacer mod for male and female characters (XP3
   shortcut
 
 > Status: **early (v0.0.11).** Tested on an RTX 5090 with Skyrim SE 1.5.97 (Nolvus). Rough animations that you can
-> refine; an Animation Studio for in-depth tweaking is planned.
+> refine in the Studio, or edit animations you already have.
 
 > **Needs an NVIDIA GPU with CUDA and at least 12 GB of GPU memory (VRAM).** See [System requirements](#system-requirements).
 
@@ -99,7 +102,7 @@ Whatever you can imagine. We're modders. We find a way. Create plugins for these
 Join the revolution in the [SkyrimNet Discord](https://discord.gg/gHHS7HpJS9).
 
 ## How to use it
-The **[user manual](MANUAL.md)** covers recording a good video, making idle replacers, new runs, walks and attacks,
+The **[user manual](MANUAL.md)** covers editing animations you already have, recording a good video, making idle replacers, new runs, walks and attacks,
 picking a person in multi-person videos, OStim couple scenes, camera angles (two to five cameras), the pack builder, OStim test packs from your own
 `.hkx` files, the Studio and its 3D preview, getting it into the game, tuning, and troubleshooting.
 

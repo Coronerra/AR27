@@ -35,6 +35,8 @@ DEFAULT_CONFIG = {
 
 DEFAULT_JOB = {
     "video": "",                 # input video (any path; spaces are fine)
+    "source_anim": "",           # Edit animation tab (output "edit"): the animation to edit (.hkx / .xml; animfile.py)
+    "edit_as": "animation",      # Edit animation tab: save as plain .hkx files (animation) or an OAR mod (oar)
     "output_dir": "",            # where the mod folder is written
     "mod_name": "",              # default: from the video name
     "anim_name": "",             # internal animation name, default: anim_<8 hex> (never the video's name)
@@ -75,6 +77,7 @@ DEFAULT_JOB = {
     },
     "person": None,              # multi-person clips: which person (FAB track id, see people.json); None = the only one
     "output": "oar",             # animation = plain .hkx files | oar = OAR mod | ostim = OStim scene (1-4 people)
+                                 # | edit = edit an animation you already have (source_anim; no video)
     "person_sex": {},            # {"<track id>": "male" | "female" | "skip"}: OStim actor sex + body preset
     "person_actor": {},          # {"<track id>": 1-based OStim actor number} (default: men first, left to right)
     "person_any": {},            # {"<track id>": true}: that OStim role can be played by either sex
@@ -317,7 +320,8 @@ def job_paths(j):
     """Where a job writes: mod name, animation name, mod folder, work folder (tracking results, people.json, and the
     personal files: job.json, the log, the preview video). Names you type are used as they are; blank ones are
     neutral (neutral_name), never the video's file name."""
-    anim = safe_name(j.get("anim_name") or neutral_name(j["video"]))
+    src = j.get("source_anim") if j.get("output") == "edit" else j.get("video")
+    anim = safe_name(j.get("anim_name") or neutral_name(src or ""))
     mod = j.get("mod_name") or f"AR27 - {anim}"
     return mod, anim, os.path.join(j["output_dir"], mod), os.path.join(j["output_dir"], "_vid2hkx_work", anim)
 
@@ -489,11 +493,15 @@ class Job:
     # ---------- the job ----------
     def run(self):
         j = self.job
-        if not j.get("video") or not os.path.exists(j["video"]):
+        edit = j.get("output") == "edit"
+        if edit:
+            if not j.get("source_anim") or not os.path.exists(j["source_anim"]):
+                raise ValueError("Pick the animation file to edit first.")
+        elif not j.get("video") or not os.path.exists(j["video"]):
             raise ValueError("Pick a video file first.")
         if not j.get("output_dir"):
             raise ValueError("Pick an output folder first.")
-        missing = missing_signups(self.cfg, fingers=j.get("fingers", True))
+        missing = [] if edit else missing_signups(self.cfg, fingers=j.get("fingers", True))
         if missing:
             raise ValueError(signups_text(missing))
         mod, anim, out_mod, work = job_paths(j)
@@ -530,6 +538,8 @@ class Job:
             os.environ["FAB_REPO"] = os.path.join(self.cfg["toolchain_root"], "FAB")
             import retarget as rt
             rt.FAB_REPO = os.environ["FAB_REPO"]
+            if edit:
+                return self._edit(j, rt, out_mod, work, mod, anim, t0)
             # 1 prepare + 2 body (tracking is reused when the same video + trim was tracked here before)
             clip, body_pkl, reuse = self._track(j, j["video"], work)
             # who is in the clip? (one person: carry on; several: the job must say which one)
@@ -643,36 +653,7 @@ class Job:
             self._step(5)
             if j.get("output") == "animation":
                 return self._finish_plain(j, built, out_mod, work, mod, anim, t0)
-            oar_root = os.path.join(out_mod, skeletons.anim_dir(j), "OpenAnimationReplacer", safe_name(mod))
-            sub = os.path.join(oar_root, f"{int(j['oar_priority'])}_{anim}")
-            for body, (xml, info, chk) in built.items():
-                hkx = os.path.join(work, f"{anim}_{body}.hkx")
-                self._run([self.cfg["hkxc"], "convert", "-i", xml, "-o", hkx, "-v", "amd64"], self._env(), "convert")
-                self._step(6)
-                dst = os.path.join(sub, j["target_file"]) if body == "beast" else os.path.join(sub, body,
-                                                                                               j["target_file"])
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copy2(hkx, dst)
-                if j.get("write_loose_files"):
-                    for loose in self._loose_paths(j, out_mod, body):
-                        os.makedirs(os.path.dirname(loose), exist_ok=True)
-                        shutil.copy2(hkx, loose)
-                self.result.setdefault("hkx", {})[body] = dst
-            self._write_oar_configs(oar_root, sub, mod, anim, j)
-            self._write_readme(out_mod, mod, anim, j, built)
-            # 8 extras
-            self._step(7)
-            if j.get("blender_le"):
-                hk = [os.path.join(work, f"{anim}_{b}.hkx") for b in built]
-                self._run([sys.executable, "-I", os.path.join(TOOLS, "blender", "export_for_blender.py"),
-                           os.path.join(out_mod, "_for_blender")] + hk, self._env(), "Blender export")
-            import ostim_pack
-            self.result["zip"] = ostim_pack.make_mod_zip(out_mod, self.log)
-            self._progress_cb(len(STEPS), "done", 1.0)
-            self.result.update(mod_dir=out_mod, work_dir=work, seconds=round(time.time() - t0))
-            self.log(f"=== DONE in {self.result['seconds']} s. Install {mod}.zip with your mod manager, "
-                     f"then RUN PANDORA.")
-            return self.result
+            return self._finish_oar(j, built, out_mod, work, mod, anim, t0)
         except Cancelled:
             self.log("=== CANCELLED")
             raise
@@ -954,6 +935,94 @@ class Job:
                      "often, so expect more deformation. Not advised; check the preview carefully.")
         return order, sex
 
+    def _edit(self, j, rt, out_mod, work, mod, anim, t0):
+        """Edit animation tab: an animation you already have (animfile.read) -> the Studio -> loop blend -> checks
+        -> plain .hkx files or an OAR mod, exactly as a video's animation from the retarget step on. No tracking."""
+        import animfile
+        import skeletons
+        self._step(3)
+        skel_xml = self._skeleton_xml(j)
+        a = animfile.read(j["source_anim"], skel_xml, self.cfg["hkxc"], work)
+        names, parents, fps = a["names"], a["parents"], a["fps"]
+        j = dict(j, fps=fps)                       # the file's own frame rate: Studio ranges, loop blend, export
+        self.log(f"editing: {os.path.basename(j['source_anim'])}: {a['frames']} frames, {a['duration']:.2f} s "
+                 f"({fps:.0f} fps), {a['tracks']} bone tracks, {len(a['annotations'])} events, skeleton "
+                 f"{skeletons.PROFILES[skeletons.profile(j)]['label']}")
+        if a["note"]:
+            self.log(f"WARNING: {a['note']}")
+        bodies = ["beast"] if skeletons.is_beast(j) else (j.get("bodies") or ["male"])
+        built, pre = {}, []
+        for bi, body in enumerate(bodies):
+            self._step(3, bi / max(1, len(bodies)))
+            out_t, out_q = a["t"].copy(), list(a["q"])
+            pre.append((out_t.copy(), list(out_q), body, 0.5))
+            self._studio(j, rt, names, parents, out_t, out_q, 0, {}, skeleton=skel_xml)
+            lb = int(round(float(j.get("loop_blend") or 0.0) * fps))
+            if lb > 0:
+                out_q, out_t = rt.blend_to_start(out_q, out_t, lb)
+            xml = os.path.join(work, f"{anim}_{body}.xml")
+            rt.write_anim(xml, out_t, out_q, fps, annotations=a["annotations"])
+            chk = rt.check(names, parents, out_t, out_q, fps)
+            self._step(4)
+            self.log(f"{body}: {len(out_t)} frames, {(len(out_t) - 1) / fps:.2f} s | max step "
+                     f"{chk['max_step_deg']:.1f} deg/frame ({chk['max_step_bone']})")
+            if chk["max_step_deg"] > j.get("max_step_warn", 25.0):   # the user's own animation: warn, never block
+                self.log(f"   WARNING: fast motion ({chk['max_step_deg']:.0f} deg/frame on {chk['max_step_bone']}). "
+                         "Fine for spins and the original's own fast moves; check it in the 3D preview.")
+            built[body] = (xml, {}, chk)
+        self._save_preview(work, names, parents, fps, pre, "bodies", skel_xml, skeletons.profile(j))
+        self._step(5)
+        if j.get("edit_as") == "oar":
+            if not j.get("target_file"):
+                raise ValueError("Pick the game animation the OAR mod replaces (Replaces).")
+            return self._finish_oar(j, built, out_mod, work, mod, anim, t0)
+        return self._finish_plain(j, built, out_mod, work, mod, anim, t0)
+
+    def _finish_oar(self, j, built, out_mod, work, mod, anim, t0):
+        """OAR mod tab (and Edit animation saved as an OAR mod): convert, place in the OAR submod, configs, README,
+        Blender extras, zip."""
+        import skeletons
+        oar_root = os.path.join(out_mod, skeletons.anim_dir(j), "OpenAnimationReplacer", safe_name(mod))
+        sub = os.path.join(oar_root, f"{int(j['oar_priority'])}_{anim}")
+        for body, (xml, info, chk) in built.items():
+            hkx = os.path.join(work, f"{anim}_{body}.hkx")
+            self._run([self.cfg["hkxc"], "convert", "-i", xml, "-o", hkx, "-v", "amd64"], self._env(), "convert")
+            self._step(6)
+            dst = os.path.join(sub, j["target_file"]) if body == "beast" else os.path.join(sub, body,
+                                                                                           j["target_file"])
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(hkx, dst)
+            if j.get("write_loose_files"):
+                for loose in self._loose_paths(j, out_mod, body):
+                    os.makedirs(os.path.dirname(loose), exist_ok=True)
+                    shutil.copy2(hkx, loose)
+            self.result.setdefault("hkx", {})[body] = dst
+        self._write_oar_configs(oar_root, sub, mod, anim, j)
+        self._write_readme(out_mod, mod, anim, j, built)
+        # 8 extras
+        self._step(7)
+        if j.get("blender_le"):
+            hk = [os.path.join(work, f"{anim}_{b}.hkx") for b in built]
+            self._run([sys.executable, "-I", os.path.join(TOOLS, "blender", "export_for_blender.py"),
+                       os.path.join(out_mod, "_for_blender")] + hk, self._env(), "Blender export")
+        import ostim_pack
+        self.result["zip"] = ostim_pack.make_mod_zip(out_mod, self.log)
+        self._progress_cb(len(STEPS), "done", 1.0)
+        self.result.update(mod_dir=out_mod, work_dir=work, seconds=round(time.time() - t0))
+        self.log(f"=== DONE in {self.result['seconds']} s. Install {mod}.zip with your mod manager, "
+                 f"then RUN PANDORA.")
+        return self.result
+
+    @staticmethod
+    def _licence_lines(j):
+        """The README's licence note: an edited animation is the original author's work; a video's is FAB/FAH's."""
+        if j.get("output") == "edit":
+            return ["Edited with AR27 from an existing animation. The original animation belongs to its author: you need",
+                    "their permission to share or upload this edited version."]
+        return ["Licences: animations generated with FAB/FAH model outputs, which are licensed for research and",
+                "NON-COMMERCIAL use only. Don't sell or paywall this. No adult content. You must have the rights",
+                "to the source video and consent from the people in it."]
+
     def _finish_plain(self, j, built, out_mod, work, mod, anim, t0):
         """Animation tab: plain .hkx files (<anim>_male.hkx / _female.hkx) in the output folder, optionally also
         placed at the vanilla path (loose) so the folder installs as a simple replacer."""
@@ -977,9 +1046,7 @@ class Job:
             lines += ["", f"Also placed as a vanilla replacement for {j['target_file']} (male: meshes/actors/character/"
                       f"animations/, female: .../animations/female/). Install this folder as a mod, then RUN PANDORA "
                       f"(or Nemesis). Any OAR mod for the same animation wins over it."]
-        lines += ["", "Licences: animations generated with FAB/FAH model outputs, which are licensed for research and",
-                  "NON-COMMERCIAL use only. Don't sell or paywall this. You must have the rights to the source video",
-                  "and consent from the people in it."]
+        lines += [""] + self._licence_lines(j)
         with open(os.path.join(out_mod, "README_AR27.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
         self._step(7)
@@ -1103,10 +1170,8 @@ class Job:
                  f"conditions: {j.get('oar_conditions', 'everyone')})",
                  "Bodies: " + ", ".join(built), "",
                  "Install: install this folder with your mod manager, then RUN PANDORA (or Nemesis) and restart.",
-                 "Requires: Skyrim SE/AE, XP32 Maximum Skeleton (XPMSSE), Open Animation Replacer.", "",
-                 "Licences: animations generated with FAB/FAH model outputs, which are licensed for research and",
-                 "NON-COMMERCIAL use only. Don't sell or paywall this. No adult content. You must have the rights",
-                 "to the source video and consent from the people in it."]
+                 "Requires: Skyrim SE/AE, XP32 Maximum Skeleton (XPMSSE), Open Animation Replacer.", ""]
+        lines += self._licence_lines(j)
         with open(os.path.join(out_mod, "README_vid2hkx.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
         with open(os.path.join(out_mod, "meta.ini"), "w", encoding="utf-8") as f:

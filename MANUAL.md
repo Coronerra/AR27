@@ -12,6 +12,9 @@ You don't need to read this whole manual. For your first animation, read just th
 2. **[Section 3](#3-your-first-animation-an-idle-replacer): make your first animation**, step by step.
 3. **[Section 7](#7-putting-it-in-the-game): put it in the game.**
 
+**Already have an animation you want to change** (from your game, a mod, the web)? You don't need a video: see
+**[Edit an animation you already have](#edit-an-animation-you-already-have)** (the first tab, *Edit animation*).
+
 Everything else is for later: more people, OStim scenes, beasts, fine-tuning. Stuck? See
 [section 10, Troubleshooting](#10-troubleshooting).
 
@@ -55,11 +58,12 @@ Everything else is for later: more people, OStim scenes, beasts, fine-tuning. St
 
 ## 1. What you can make
 
-The window has **five tabs at the top**, one per kind of output, plus the **Studio** for bone-by-bone fine-tuning. Each tab shows everything that output needs,
-so pick the tab and fill it in from top to bottom.
+The window has **six tabs at the top**, one per kind of job, plus the **Studio** for bone-by-bone fine-tuning. Each tab
+shows everything that job needs, so pick the tab and fill it in from top to bottom.
 
 | Tab | From | What you get | Needs in game |
 |---|---|---|---|
+| **Edit animation** | An animation you already have (`.hkx` from your game, a mod, the web, or AR27), **no video** | The same animation with your changes, made in the Studio and the 3D view (drag the rings): `.hkx` files or an OAR mod ([Edit an animation](#edit-an-animation-you-already-have)) | Same as Animation or OAR mod |
 | **Animation** | A video of one person (or one person picked from several) | Plain `.hkx` animation files, male and/or female: for a vanilla replacer, Blender, or your own mods. Optionally also placed as a vanilla replacement, and fitted to the game's own version (runs, walks, attacks: see [Match the game's animation](#new-runs-walks-and-fighting-animations-match-the-games-animation)) | XPMSSE; Pandora or Nemesis for the vanilla replacement |
 | **OAR mod** | A video of one person (or one picked from several) | A mod that replaces a game animation (the standing idle, a run, an attack...), with separate male and female files, optionally fitted to the game's own version | XPMSSE, Open Animation Replacer, Pandora or Nemesis |
 | **OStim pack** *(experimental)* | A video of 1 to 4 people (2 recommended), **or** `.hkx` animations you already have | An AR27 OStim test pack: one animation per actor, placed together | XPMSSE, OStim Standalone, Pandora or Nemesis |
@@ -136,6 +140,37 @@ Keep pieces short. For OStim, chain several short scenes with *Next* buttons ins
 6. Press **Open preview**. You'll see your video next to the Skyrim skeleton, from the front and the side. If it
    looks wrong here, it will look wrong in game. Section 8 explains how to fix it.
 7. Install `<mod name>.zip` (in your output folder) with your mod manager and run Pandora (section 7).
+
+### Edit an animation you already have
+
+The **Edit animation** tab (the first one) opens any Skyrim animation file and lets you change it with the Studio
+and the 3D view. No video, no tracking: it opens in a second.
+
+1. **Pick the file:** *Browse...*, or drop it on the box. Any Skyrim animation works: one from your game or a mod
+   (the game's compressed format), one you downloaded, or one AR27 made; SE or LE `.hkx`, or its `.xml`. The line
+   under it shows its length, frames and events (footstep sounds, hits), which are kept.
+2. **Skeleton:** the skeleton the animation is for. AR27 picks it for you when it can tell from the file (a werewolf
+   animation switches it to *Werewolf / werebear*). For people, tick the **Bodies** to save it for (male, female or
+   both: the same animation in each).
+3. Press **Edit it in the Studio + 3D view.** The Studio opens with *Use the Studio* ticked, and the 3D view shows the
+   animation playing.
+4. **Change it** (see [The Studio](#the-studio-bone-by-bone)):
+   - **Drag the rings** in the 3D view. Around the body they turn the **whole body** (lean it forward, tilt it,
+     turn it); click a bone (a white dot) and the rings move to that bone to turn just it. Red turns about X, green
+     about Y, blue about Z. Click empty space (or *Whole body*) to put the rings back around the body.
+   - Or use the Studio's sliders and number boxes; the rings and the sliders are the same settings.
+   - For only part of the animation, add a **time range** in the Studio first: the rings then change that range.
+5. **Save as:** *.hkx files* (`<name>_male.hkx`, `<name>_female.hkx`, or `<name>_beast.hkx`, in the mod folder), or
+   *an OAR mod, replacing:* a game animation (a ready-to-install zip, like the OAR mod tab makes).
+6. Press **Save edited animation** (or *Make again* in the Studio). Install it and run Pandora as usual
+   ([section 7](#7-putting-it-in-the-game)).
+
+Good to know:
+- **Nothing else changes.** Saved without any changes, the file comes out the same as it went in (same frames,
+  length and events). *Loop blend* is 0 here; raise it only to ease the end into the start.
+- Fast moves the original already has (a spin, a toe flicking up in a run) are kept; the log may mention them.
+- **Someone else's animation stays theirs.** Editing a mod's or a downloaded animation is fine for your own game;
+  to share or upload the edited version you need its author's permission. The README AR27 writes says so.
 
 ### New runs, walks and fighting animations: Match the game's animation
 
@@ -574,13 +609,19 @@ knees need to come together.
    greyed out, and actor 1's values go on both the male and the female file.
 4. Press **Make again**: it re-runs the tab you came from, in seconds (the tracking is reused).
 
-**What the sliders do** (whole clip, degrees):
-- **X** bends the bone forward (+) or back.
-- **Y** tilts it sideways (+ toward the actor's left).
-- **Z** turns it about the vertical.
+**What the sliders do** (whole clip, degrees). They are measured in the body's own axes where the bone joins its
+parent: a thigh turns about the hips, a forearm about the elbow.
+- **Arms and legs:** **X** swings the bone forward (+) or back, **Y** moves it sideways (+ toward the actor's left),
+  **Z** turns it about its own length.
+- **Spine and neck:** the other way round: **X +** bends **back**, **Y +** tilts to the actor's **right**.
+- The easiest way: drag the **rings** in the 3D view (below). A ring always turns the way you drag it, so you don't
+  need to know the signs.
 
-They are measured in the body's own axes where the bone joins its parent: a thigh turns about the hips, a forearm
-about the elbow. The **NPC COM** row is different: it **moves** the whole body, in cm (X right, Y forward, Z up).
+Two rows at the top are for the whole body:
+- **NPC COM** **moves** the whole body, in cm (X right, Y forward, Z up).
+- **Whole body (turn)** **turns** the whole body about the hips, up to 180 degrees: **X +** leans it forward, **Y +**
+  tilts it to the actor's left, **Z +** turns it to the left (seen from above). The feet turn with it, so a big lean
+  lifts them off the floor: plant them (below) or move the body down with NPC COM.
 
 **Mirror L / R** (on by default) copies a left bone's change to the right one, mirrored, and back. Examples:
 - **Knees together** (a thinner horse): `NPC L Thigh` **Y** to about **-10**. With Mirror on, the right thigh follows.
@@ -612,6 +653,17 @@ The preview shows the **last Make** of the video. If you have picked another **S
 of a person, say) or switched between an OStim scene and an animation, *3D preview...* offers to make it again first
 (seconds: the tracking is reused) and then opens on the new one. An open preview also reloads after every Make.
 
+**The rings: turn the body or a bone with the mouse.** Three coloured rings sit around the character: **red** turns
+about X, **green** about Y, **blue** about Z (the same X / Y / Z as the Studio's sliders). Point at a ring (it
+turns gold) and drag along it; the body follows as you drag, and the number goes into the Studio's row for it.
+- Around the hips, the rings turn the **whole body** (the *Whole body (turn)* row).
+- **Click a bone** and the rings move to it: they turn just that bone (its own row; a twist bone uses its arm's row,
+  a finger opens *Show fingers*). With *Mirror L / R* on, the other side follows.
+- **Click empty space** or press **Whole body** to put the rings back around the body. Untick **Rings** to hide them.
+- The turn goes into the adjustment chosen in the Studio's **Adjustment** box: the whole clip, or the selected time
+  range. Dragging a ring also ticks *Use the Studio*.
+- Dragging anywhere else still turns the view.
+
 **Click a bone** (one of the white dots; a click without dragging) and the Studio jumps to it: the bone turns gold
 in the preview, its row in the Studio is highlighted, and the cursor waits in that actor's **X** box, ready to type
 or drag. Bones without a row of their own go to the nearest one (a twist bone to its forearm or upper arm), a
@@ -642,7 +694,14 @@ isn't a number, the old value comes back.
 
 | Section | Control | What it does |
 |---|---|---|
-| Tabs | Animation / OAR mod / OStim pack | What you're making. Each tab shows its own settings (2.) next to the shared options (3.) |
+| Tabs | Edit animation / Animation / OAR mod / OStim pack ... | What you're making. Each tab shows its own settings (2.) next to the shared options (3.) |
+| 2. Edit animation (tab) | File / Browse / drop zone | The animation to edit (`.hkx` SE or LE, or `.xml`). The line under it: length, frames, bone tracks, events |
+| | Bodies, Skeleton | Which skeleton the animation is for (picked for you when the file tells), and the bodies to save it for |
+| | Save as | *.hkx files* in the mod folder, or *an OAR mod, replacing* a game animation |
+| | Loop blend | 0 = the animation exactly as it is |
+| | Edit it in the Studio + 3D view | Opens the Studio and the 3D view on this animation (rings) |
+| Studio | Whole body (turn) | Turns the whole body about the hips, degrees (X + forward, Y + to the actor's left, Z + to the left) |
+| 3D preview | Rings / Whole body | Show the rotation rings; put them back around the whole body |
 | 1. Video and output | Video / Browse / drop zone | The source video (hidden for OStim packs made from .hkx files) |
 | | Output folder | Where the mod folder and its `<mod name>.zip` are written (plus a `_vid2hkx_work` folder with intermediate files) |
 | | Mod name | The mod's folder name (blank = `AR27 - <animation name>`) |
@@ -746,6 +805,8 @@ AR27 install:
 python tools\app\vid2hkx_cli.py --video clip.mp4 --out D:\mods [--output animation|oar|ostim] [--bodies male,female] [--target mt_idle.hkx]
 python tools\app\vid2hkx_cli.py --job "D:\mods\_vid2hkx_work\<anim>\job.json"  (re-run a saved job)
 python tools\app\vid2hkx_cli.py --job job.json --set loop_blend=0             (change any setting)
+python tools\app\vid2hkx_cli.py --edit run.hkx --out D:\mods [--edit-as animation|oar] [--target mt_runforward.hkx]
+    [--job studio_job.json]                      (edit an animation you have: the job's Studio settings)
 python tools\app\vid2hkx_cli.py --video two.mp4 --out D:\mods --output ostim --sex 0=male,1=female[,2=skip]
     [--actors 0=1,1=2] [--any-sex 1] --scene-name "Dance"
     [--intent platonic] [--description "..."]   (OStim scenes and test packs)

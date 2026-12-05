@@ -1360,7 +1360,10 @@ def partner_hands(names, parents, actors, rest_t, rest_q, ua_cancel, gap=PARTNER
 
 
 # ---------------- Studio: the user's own per-bone fine-tuning ----------------
-STUDIO_BONES = ["NPC COM [COM ]", "NPC Pelvis [Pelv]", "NPC Spine [Spn0]", "NPC Spine1 [Spn1]", "NPC Spine2 [Spn2]",
+STUDIO_TURN = "Whole body (turn)"         # not a bone: turns the whole body about the hips (NPC COM), degrees
+TURN_SIGN = (-1.0, -1.0, 1.0)              # Whole body: + X leans forward, + Y tilts to the actor's left, + Z turns
+                                           # left (seen from above). Measured on a game run facing +Y (2026-12-05).
+STUDIO_BONES = ["NPC COM [COM ]", STUDIO_TURN, "NPC Pelvis [Pelv]", "NPC Spine [Spn0]", "NPC Spine1 [Spn1]", "NPC Spine2 [Spn2]",
                 "NPC Neck [Neck]", "NPC Head [Head]",
                 "NPC L Clavicle [LClv]", "NPC L UpperArm [LUar]", "NPC L Forearm [LLar]", "NPC L Hand [LHnd]",
                 "NPC R Clavicle [RClv]", "NPC R UpperArm [RUar]", "NPC R Forearm [RLar]", "NPC R Hand [RHnd]",
@@ -1382,6 +1385,8 @@ def studio_mirror(name):
 def studio_apply(names, parents, out_t, out_q, rest_t, rest_q, offsets, ua_cancel=0.5, weight=None):
     """The Studio: offsets {bone name: [x, y, z]}, applied to the whole clip, in place.
     NPC COM: moves the whole body, cm along Skyrim's X (right) / Y (forward) / Z (up).
+    Whole body (turn) (STUDIO_TURN): turns the whole body about the hips (the NPC COM bone), degrees, same axes as
+    the bones below (the 3D preview's rings, Russ 2026-12-05).
     Any other bone: turns it, degrees about X (bend forward/back), Y (tilt sideways), Z (turn about the vertical),
     measured in the body's axes as they sit in the bone's parent (so a thigh turns about the hips' axes).
     The twist bones are recalculated afterwards, so the skin follows. weight: optional (frames,) 0-1, how much of
@@ -1394,12 +1399,17 @@ def studio_apply(names, parents, out_t, out_q, rest_t, rest_q, offsets, ua_cance
         rest_w[i] = rest_q[i] if parents[i] < 0 else rest_w[parents[i]] * rest_q[i]
     lines, arms = [], False
     for name, v in offsets.items():
-        if name not in idx:                            # e.g. "plant" (plant_feet), not a bone
+        turn = name == STUDIO_TURN
+        if not turn and name not in idx:               # e.g. "plant" (plant_feet), not a bone
+            continue
+        if turn and STUDIO_POSITION not in idx:
             continue
         x, y, z = (float(c or 0.0) for c in v)
         if not (x or y or z):
             continue
-        b = idx[name]
+        if turn:
+            x, y, z = x * TURN_SIGN[0], y * TURN_SIGN[1], z * TURN_SIGN[2]
+        b = idx[STUDIO_POSITION] if turn else idx[name]
         if name == STUDIO_POSITION:
             vec = np.array([x, y, z]) / CM_PER_UNIT
             out_t[:, b] += vec if w is None else w[:, None] * vec
@@ -1412,7 +1422,7 @@ def studio_apply(names, parents, out_t, out_q, rest_t, rest_q, offsets, ua_cance
         o_parent = pw.inv() * O * pw
         out_q[b] = o_parent * out_q[b]
         arms = arms or any(k in name for k in ("Clavicle", "UpperArm", "Forearm", "Hand"))
-        lines.append(f"{name}: turned {x:+.0f} / {y:+.0f} / {z:+.0f} deg")
+        lines.append(f"{name}: turned " + " / ".join(f"{float(c or 0):+.0f}" for c in v) + " deg")
     if arms:
         forearm_twist(rest_t, rest_q, idx, out_q)
         upperarm_twist(rest_t, rest_q, idx, out_q, ua_cancel)

@@ -34,6 +34,8 @@ BANNER_MAX_H = 150
 C = dict(bg="#0b0f14", panel="#121820", field="#1a222c", border="#2a3644", text="#e3e8ee", dim="#8b97a5",
          accent="#3cc8f0", accent_dark="#1f8fb3", gold="#d9b45a", warn="#e8a33c", bad="#e5534b")
 MODES = [  # (job "output", tab title, what the tab makes, Process button text)
+    ("edit", "Edit animation", "An animation you already have -> turn the body or any bone in the 3D view -> .hkx "
+                               "files or an OAR mod. No video needed.", "Save edited animation"),
     ("animation", "Animation", "Video -> plain .hkx animation files (one per body). For a vanilla replacer, Blender, "
                                "or your own mods.", "Make animation"),
     ("oar", "OAR mod", "Video -> an Open Animation Replacer mod that replaces a game animation (male and female "
@@ -49,6 +51,7 @@ MODES = [  # (job "output", tab title, what the tab makes, Process button text)
                          "the Studio', set the sliders, then 'Make again' re-runs the tab you came from.", "Make again"),
 ]
 STUDIO_ROT, STUDIO_POS = 45, 50        # slider ranges: degrees for a bone, cm for the whole body (NPC COM)
+STUDIO_TURN_LIM = 180                  # Whole body (turn): degrees
 STUDIO_AXES = ("X", "Y", "Z")
 TARGETS = [  # (label, file). Any other file name can be typed in.
     ("Standing idle (mt_idle.hkx)", "mt_idle.hkx"),
@@ -296,7 +299,7 @@ class App(gui_builder.BuilderTab):
         body = ttk.Frame(self.root)
         body.pack(fill="both", expand=True)
         self._build_people(body)
-        main = ttk.Frame(body, padding=8)
+        main = self.main_frame = ttk.Frame(body, padding=8)
         main.pack(side="left", fill="both", expand=True)
 
         # tabs at the top: one per kind of output. The shared panels (video/output, options, buttons) are
@@ -377,6 +380,7 @@ class App(gui_builder.BuilderTab):
         self.loop_box.pack(side="left")
         ttk.Label(lrow, text=" s (0 = not looping)").pack(side="left")
         op.columnconfigure((0, 1), weight=1)
+        self._build_tab_edit(self.page_mid["edit"], pad)
 
         # actions (shared)
         act = self.act = ttk.Frame(main)
@@ -405,7 +409,8 @@ class App(gui_builder.BuilderTab):
         # bottom: manual adjustment (left) | log (right)
         bottom = ttk.Frame(main)
         bottom.pack(fill="both", expand=True, pady=(4, 0))
-        adj = ttk.LabelFrame(bottom, text="4. Manual adjustment (per body; hover for help)", padding=6)
+        adj = self.adj_frame = ttk.LabelFrame(bottom, text="4. Manual adjustment (per body; hover for help)",
+                                              padding=6)
         adj.pack(side="left", fill="y", padx=(0, 4))
         nb = ttk.Notebook(adj)
         nb.pack(fill="x")
@@ -491,7 +496,7 @@ class App(gui_builder.BuilderTab):
             v.trace_add("write", lambda *_a, n=n: self._po_store(n))
         self._po_state()
 
-        lf = ttk.LabelFrame(bottom, text="Log", padding=4)
+        lf = self.log_frame = ttk.LabelFrame(bottom, text="Log", padding=4)
         lf.pack(side="left", fill="both", expand=True)
         self.logbox = tk.Text(lf, height=9, wrap="word", font=("Consolas", 9), bg=C["panel"], fg=C["text"],
                               insertbackground=C["text"], relief="flat", highlightthickness=1,
@@ -598,7 +603,7 @@ class App(gui_builder.BuilderTab):
         Tooltip(e, f"Type a value ({lo:g} to {hi:g}) and press Enter, or drag the bar.")
         return e, tid
 
-    def _bodies_row(self, parent, row):
+    def _bodies_row(self, parent, row, creature=True):
         import skeletons
         r = ttk.Frame(parent)
         r.grid(row=row, column=0, columnspan=2, sticky="w")
@@ -619,6 +624,8 @@ class App(gui_builder.BuilderTab):
                     "race (pick its skeleton.hkx). Beasts get one file, in their own animations folder.")
         if "creature_video" not in self.var:
             self.var["creature_video"] = tk.BooleanVar(value=False)
+        if not creature:
+            return
         cv = ttk.Checkbutton(r, text="Video shows the creature", variable=self.var["creature_video"])
         cv.pack(side="left", padx=(8, 0))
         self.creature_checks = getattr(self, "creature_checks", []) + [cv]   # Animation and OAR tabs: one each
@@ -653,6 +660,8 @@ class App(gui_builder.BuilderTab):
         self._creature_state()
         self._catalog = None                                 # the animation list depends on the skeleton
         self._match_info()
+        if self._mode() == "edit":
+            self._edit_file_changed()
 
     def _trim_row(self, parent, row, pad):
         ttk.Label(parent, text="Trim (s): start").grid(row=row, column=0, sticky="w", **pad)
@@ -688,6 +697,201 @@ class App(gui_builder.BuilderTab):
         self._match_rows(an, 6, pad)
         Tooltip(zb, "Files: <name>_male.hkx / <name>_female.hkx in the output folder (plus the vanilla copies if "
                     "ticked). With this, also <mod name>.zip with everything in it, next to the folder. The OAR and OStim tabs always make a zip.")
+
+    def _build_tab_edit(self, mid, pad):
+        """Edit animation tab (Russ, 2026-12-05: "make this an animation studio first"): an animation you already
+        have -> the Studio and the 3D view (rings) -> saved as plain .hkx files or an OAR mod (pipeline Job._edit)."""
+        self.var["source_anim"] = tk.StringVar()
+        self.var["edit_as"] = tk.StringVar(value="animation")
+        self.var["edit_loop_blend"] = tk.DoubleVar(value=0.0)
+        an = ttk.LabelFrame(mid, text="2. The animation to edit", padding=6)
+        an.pack(side="left", fill="both", expand=True)
+        an.columnconfigure(1, weight=1)
+        ttk.Label(an, text="File:").grid(row=0, column=0, sticky="w", **pad)
+        e = ttk.Entry(an, textvariable=self.var["source_anim"])
+        e.grid(row=0, column=1, columnspan=2, sticky="ew", **pad)
+        e.bind("<FocusOut>", lambda _e: self._edit_file_changed())
+        ttk.Button(an, text="Browse...", command=self._edit_browse).grid(row=0, column=3, **pad)
+        drop = tk.Label(an, text="Drop a .hkx animation here" if HAVE_DND else "Pick a .hkx (or .xml) animation with "
+                        "Browse...", height=1, pady=4, bg=C["field"], fg=C["accent"], relief="flat",
+                        highlightthickness=1, highlightbackground=C["accent_dark"], font=("Segoe UI", 10, "italic"))
+        drop.grid(row=1, column=0, columnspan=4, sticky="ew", **pad)
+        if HAVE_DND:
+            for target in (drop, e):
+                target.drop_target_register(DND_FILES)
+                target.dnd_bind("<<Drop>>", self._edit_drop)
+        self.edit_info = ttk.Label(an, style="Dim.TLabel", wraplength=640, justify="left", text=(
+            "No animation chosen yet. Any Skyrim animation file works: from your game, a mod, the web, or one AR27 "
+            "made (.hkx, SE or LE, or its .xml)."))
+        self.edit_info.grid(row=2, column=0, columnspan=4, sticky="w", **pad)
+        self._bodies_row(an, 3, creature=False)
+        ttk.Label(an, text="Animation name:").grid(row=4, column=0, sticky="w", **pad)
+        ttk.Entry(an, textvariable=self.var["anim_name"], width=24).grid(row=4, column=1, sticky="w", **pad)
+        ttk.Label(an, text="Save as:").grid(row=5, column=0, sticky="w", **pad)
+        sv = ttk.Frame(an)
+        sv.grid(row=5, column=1, columnspan=3, sticky="w", **pad)
+        r1 = ttk.Radiobutton(sv, text=".hkx files", value="animation", variable=self.var["edit_as"])
+        r1.pack(side="left")
+        Tooltip(r1, "<name>_male.hkx / <name>_female.hkx (or <name>_beast.hkx) in the mod folder, for your own mods, "
+                    "Blender or a vanilla replacer.")
+        r2 = ttk.Radiobutton(sv, text="an OAR mod, replacing:", value="oar", variable=self.var["edit_as"])
+        r2.pack(side="left", padx=(12, 4))
+        Tooltip(r2, "A ready-to-install Open Animation Replacer mod (zip) that replaces this game animation, with the "
+                    "highest priority, for everyone.")
+        self._target_combo(sv).pack(side="left")
+        ex = ttk.Frame(an)
+        ex.grid(row=6, column=0, columnspan=4, sticky="w", **pad)
+        ttk.Checkbutton(ex, text="Also make a zip (.hkx files)", variable=self.var["make_zip"]).pack(side="left")
+        ttk.Checkbutton(ex, text="Also export for Blender (LE)", variable=self.var["blender_le"]).pack(
+            side="left", padx=(12, 0))
+        lr = ttk.Frame(an)
+        lr.grid(row=7, column=0, columnspan=4, sticky="w", **pad)
+        ttk.Label(lr, text="Loop blend:").pack(side="left")
+        box, _t = self._num_box(lr, self.var["edit_loop_blend"], 0.0, 1.5, 0.01, width=5)
+        box.pack(side="left", padx=4)
+        ttk.Label(lr, text="s  (0 = keep the animation exactly as it is; more eases the end into the start)",
+                  style="Dim.TLabel").pack(side="left")
+        self.var["edit_loop_blend"].trace_add("write", lambda *_a: self._preview_dirty())
+        b = ttk.Button(an, text="Edit it in the Studio + 3D view", style="Accent.TButton",
+                       command=self._edit_open_studio)
+        b.grid(row=8, column=0, columnspan=4, sticky="w", padx=6, pady=(8, 2))
+        Tooltip(b, "Opens the Studio and the 3D view with this animation. Drag the coloured rings to turn the whole "
+                   "body or the bone you click, or use the Studio's sliders. Then press 'Save edited animation'.")
+        ttk.Label(an, style="Dim.TLabel", wraplength=640, justify="left", text=(
+            "How: 1. Pick the file and the skeleton it is for.  2. 'Edit it in the Studio + 3D view': drag the red, "
+            "green and blue rings around the body (or a bone you click) to turn it, for the whole animation or a "
+            "time range.  3. Press 'Save edited animation'. Nothing else in the animation changes.")).grid(
+            row=9, column=0, columnspan=4, sticky="w", padx=6, pady=(2, 0))
+
+    def _edit_browse(self):
+        import animfile
+        p = filedialog.askopenfilename(title="Choose the animation to edit", filetypes=animfile.TYPES)
+        if p:
+            self.var["source_anim"].set(p)
+            self._edit_file_changed()
+
+    def _edit_drop(self, event):
+        self.var["source_anim"].set(self.root.tk.splitlist(event.data)[0])
+        self._edit_file_changed()
+
+    def _game_res(self):
+        """The user's game files (Game folders settings), or None."""
+        import gameres
+        prefs = gameres.load_prefs(pipeline.CONFIG_PATH)
+        if not prefs.get("game_data"):
+            return None
+        return gameres.GameResources(prefs["game_data"], prefs.get("mo2_mods", ""), prefs.get("mo2_profile", ""))
+
+    def _edit_anim(self):
+        """(the animation being edited (animfile.read), its skeleton XML), read once per file + skeleton."""
+        import animfile
+        import skeletons
+        p = self.var["source_anim"].get().strip().strip('"')
+        if not p or not os.path.exists(p):
+            raise ValueError("Pick the animation to edit first (Edit animation tab).")
+        cfg = pipeline.load_config()
+        j = {"skeleton": self._skeleton_job()}
+        skel = skeletons.skeleton_xml(j, cfg, self._game_res() if skeletons.is_beast(j) else None)
+        key = (os.path.abspath(p), os.path.getmtime(p), skel)
+        cache = getattr(self, "_edit_cache", None)
+        if cache and cache[0] == key:
+            return cache[1], skel
+        a = animfile.read(p, skel, cfg["hkxc"], os.path.join(APP_DIR, "cache", "edit"))
+        self._edit_cache = (key, a)
+        return a, skel
+
+    def _edit_file_changed(self):
+        p = self.var["source_anim"].get().strip().strip('"')
+        if not p:
+            return
+        if not os.path.exists(p):
+            self.edit_info.config(text="File not found.")
+            return
+        self.edit_info.config(text="Reading...")
+        self.root.update_idletasks()
+        try:
+            switched = self._edit_guess_skeleton(p)
+            a, _skel = self._edit_anim()
+            self.edit_info.config(text=(
+                f"{os.path.basename(p)}: {a['frames']} frames, {a['duration']:.2f} s ({a['fps']:.0f} fps), "
+                f"{a['tracks']} bone tracks, {len(a['annotations'])} events (kept)."
+                + (f"\nSkeleton set to {switched}: this file was made for it." if switched else "")
+                + (f"\nNote: {a['note']}." if a["note"] else "")))
+        except Exception as e:  # noqa: BLE001
+            self.edit_info.config(text=f"{os.path.basename(p)} can't be read: {e}")
+
+    def _edit_guess_skeleton(self, p):
+        """Pick the skeleton the file was made for, when exactly one fits its bone tracks and the one picked doesn't
+        (a werewolf attack opened with Human picked). Returns the label switched to, or None. Custom skeletons are
+        never replaced."""
+        import animfile
+        import retarget as rt
+        import skeletons
+        cur = self._skel_profile()
+        if cur == "custom":
+            return None
+        cfg = pipeline.load_config()
+        n = animfile.track_count(p, cfg["hkxc"], os.path.join(APP_DIR, "cache", "edit"))
+        counts = getattr(self, "_skel_counts", None) or {}
+        for prof in ("human", "werewolf", "vampirelord"):
+            if prof not in counts:
+                try:
+                    res = self._game_res() if prof != "human" else None
+                    skel = skeletons.skeleton_xml({"skeleton": {"profile": prof}}, cfg, res)
+                    counts[prof] = len(rt.load_skeleton_rest(skel)[0])
+                except Exception:  # noqa: BLE001  (no game folders set: beasts can't be checked)
+                    continue
+        self._skel_counts = counts
+        fits = [k for k, c in counts.items() if c == n]
+        if cur in fits or len(fits) != 1:
+            return None
+        lab = skeletons.PROFILES[fits[0]]["label"]
+        self.var["skel_label"].set(lab)
+        for cb in getattr(self, "body_checks", []):
+            cb.configure(state="disabled" if fits[0] != "human" else "normal")
+        self._creature_state()
+        self._catalog = None
+        return lab
+
+    def _edit_open_studio(self):
+        p = self.var["source_anim"].get().strip().strip('"')
+        if not p or not os.path.exists(p):
+            messagebox.showinfo("AR27", "Pick the animation to edit first: Browse..., or drop the file on the box.")
+            return
+        self.var["studio_on"].set(True)
+        self.tabs.select([m[0] for m in MODES].index("studio"))
+        self.root.update()
+        self._open_preview3d()
+
+    def _studio_rotate(self, ai, row, k, total, phase):
+        """The 3D view's rings (Russ, 2026-12-05): a drag turns `row` (a bone or the whole body) about axis k by
+        `total` degrees since the drag began; it lands in the Studio adjustment being edited (the whole clip or the
+        chosen range), so the sliders, the preview and Make all follow. Returns the value now set."""
+        import retarget as rt
+        data = self.p3d.data if self.p3d is not None else {}
+        actor = ai if data.get("kind") == "scene" else 0
+        if actor > 1:
+            self.step_lbl.config(text="The Studio covers actors 1 and 2; move actors 3 and 4 with the Partners tab.")
+            return None
+        key = (actor, row, k)
+        if key not in self.studio_vars:
+            return None
+        if phase == "start":
+            if not self.var["studio_on"].get():
+                self.var["studio_on"].set(True)
+            if row in rt.STUDIO_FINGERS and not self.var["studio_fingers"].get():
+                self.var["studio_fingers"].set(True)
+                self._studio_rows()
+            self._gz_base = float(self.studio_vars[key].get())
+            return self._gz_base
+        lim = STUDIO_TURN_LIM if row == rt.STUDIO_TURN else STUDIO_ROT
+        v = float(max(-lim, min(lim, round(getattr(self, "_gz_base", 0.0) + total))))
+        if float(self.studio_vars[key].get()) != v:
+            self.studio_vars[key].set(v)
+        where = "whole clip" if self.studio_sel < 0 else f"range {self.studio_sel + 1}"
+        self.step_lbl.config(text=f"Rings: {row}, actor {actor + 1}, {'XYZ'[k]} = {v:+.0f} deg ({where})"
+                                  + (" - done, Make again / Save to export." if phase == "end" else ""))
+        return v
 
     def _build_tab_oar(self, mid, pad):
         an = ttk.LabelFrame(mid, text="2. OAR mod", padding=6)
@@ -1036,8 +1240,9 @@ class App(gui_builder.BuilderTab):
             self.rng_partner.append(v)
             self.rng_widgets.extend((sc, box))
         help_ = ttk.Label(mid, style="Dim.TLabel", wraplength=900, justify="left", text=(
-            "Bones: degrees. X bends forward (+) / back, Y tilts sideways (+ toward the actor's left), Z turns about the "
-            "vertical (a thigh turns about the hips). NPC COM moves the body, cm. Knees together: L Thigh Y - (mirrored)."))
+            "Easiest: drag the rings in the 3D view (red X, green Y, blue Z). Arms and legs: X + swings forward, Y + "
+            "toward the actor's left. Spine and neck: X + bends back, Y + tilts right. Whole body (turn): X + leans "
+            "forward, Y + tilts left, Z + turns left. NPC COM moves the body, cm. Knees together: L Thigh Y - (mirrored)."))
         help_.pack(fill="x", pady=(2, 4))
         plant = ttk.Frame(mid)
         plant.pack(fill="x", pady=(0, 4))
@@ -1102,7 +1307,7 @@ class App(gui_builder.BuilderTab):
             nm = ttk.Label(g, text=b + ("  (cm)" if b == rt.STUDIO_POSITION else ""), width=30)
             nm.grid(row=r, column=0, sticky="w", padx=(0, 6))
             self._studio_row[b] = (nm, {0: [], 1: []})
-            lim = STUDIO_POS if b == rt.STUDIO_POSITION else STUDIO_ROT
+            lim = STUDIO_POS if b == rt.STUDIO_POSITION else (STUDIO_TURN_LIM if b == rt.STUDIO_TURN else STUDIO_ROT)
             for a, col in ((0, 1), (1, 7)):
                 on = two or a == 0
                 for k in range(3):
@@ -1189,13 +1394,30 @@ class App(gui_builder.BuilderTab):
         j = self._form_to_job()
         if self.p3d is not None and self.p3d.alive():
             out = j.get("output")
-            want = ((j.get("skeleton") or {}).get("profile", "human") if out in ("animation", "oar") else "human",
-                    "scene" if out == "ostim" else "bodies")
-            if (self.p3d.data.get("profile", "human"), self.p3d.data.get("kind")) == want:
+            want = ((j.get("skeleton") or {}).get("profile", "human") if out in ("animation", "oar", "edit")
+                    else "human", "scene" if out == "ostim" else "bodies")
+            same_src = getattr(self, "_p3d_src", None) == (out, j.get("source_anim") if out == "edit" else j.get("video"),
+                                                           tuple(j.get("bodies") or []))
+            if (self.p3d.data.get("profile", "human"), self.p3d.data.get("kind")) == want and same_src:
                 self.p3d.top.lift()
                 return
             self.p3d.top.destroy()           # it shows another skeleton / kind: check and reopen below
             self.p3d = None
+        self._p3d_src = (j.get("output"), j.get("source_anim") if j.get("output") == "edit" else j.get("video"),
+                         tuple(j.get("bodies") or []))
+        if j.get("output") == "edit":
+            try:
+                import animfile
+                import skeletons
+                a, skel = self._edit_anim()
+                sexes = ["beast"] if skeletons.is_beast(j) else (j.get("bodies") or ["male"])
+                data = animfile.preview_data(a, sexes, skel, skeletons.profile(j))
+                self.p3d = preview3d.PreviewWindow(self.root, data, rt.load_skeleton_rest(skel), j,
+                                                   title=f"{APP_NAME}: edit {os.path.basename(j['source_anim'])}",
+                                                   on_pick=self._studio_pick, on_rotate=self._studio_rotate)
+            except Exception as e:  # noqa: BLE001
+                messagebox.showerror("AR27", f"The 3D view could not open: {e}")
+            return
         if not j.get("video") or not j.get("output_dir"):
             messagebox.showinfo("vid2hkx", "Choose a video and an output folder, and make the animation once first.")
             return
@@ -1213,7 +1435,7 @@ class App(gui_builder.BuilderTab):
             import skeletons
             sk = j.get("skeleton") or {}
             out = j.get("output")
-            want_profile = sk.get("profile", "human") if out in ("animation", "oar") else "human"
+            want_profile = sk.get("profile", "human") if out in ("animation", "oar", "edit") else "human"
             want_kind = "scene" if out == "ostim" else "bodies"
             if data.get("profile", "human") != want_profile or data.get("kind") != want_kind:
                 lab = lambda p: skeletons.PROFILES.get(p, {}).get("label", p)
@@ -1230,7 +1452,7 @@ class App(gui_builder.BuilderTab):
             rest = rt.load_skeleton_rest(data.get("skeleton") or pipeline.load_config()["skeleton_xml"])
             self.p3d = preview3d.PreviewWindow(self.root, data, rest, j,
                                                title=f"{APP_NAME}: 3D preview ({os.path.basename(j['video'])})",
-                                               on_pick=self._studio_pick)
+                                               on_pick=self._studio_pick, on_rotate=self._studio_rotate)
         except Exception as e:  # noqa: BLE001
             messagebox.showerror("vid2hkx", f"The 3D preview could not open: {e}")
 
@@ -1505,6 +1727,11 @@ class App(gui_builder.BuilderTab):
             self.studio_for.config(text=f"For: {title} tab" + ("" if self._out_mode in ("ostim", "angle2") else
                                                                 "  (one actor)"))
             self._studio_rows()
+        elif key == "edit":                     # no video: the file is in the tab; output folder + mod name
+            self._out_mode = key
+            self.io.config(text="1. Output")
+            self.io.pack(in_=pg, fill="x", before=mid)
+            self.act.pack(in_=pg, fill="x", pady=(6, 2), after=mid)
         elif key == "builder":                  # no video: output folder + mod name (= the pack name) only
             self.io.config(text="1. Output (Mod name = the pack's name)")
             self.io.pack(in_=pg, fill="x", before=mid)
@@ -1518,12 +1745,28 @@ class App(gui_builder.BuilderTab):
             self.act.pack(in_=pg, fill="x", pady=(6, 2), after=mid)
         if hasattr(self, "tweak_vars"):          # the panel follows the tab (Second angle can show the second video)
             self._people_refresh()
+        self._video_panels()
         self._ostim_source_changed()
+
+    def _video_panels(self):
+        """Editing an animation needs no video: hide 'Who to convert' and the video's manual adjustment (shoulder
+        height...) there, so a beginner sees only what applies."""
+        if not hasattr(self, "log_frame"):
+            return
+        edit = self._job_mode() == "edit"
+        if edit:
+            self.people_side.pack_forget()
+            self.adj_frame.pack_forget()
+        else:
+            if not self.people_side.winfo_manager():
+                self.people_side.pack(side="right", fill="y", padx=(0, 8), pady=8, before=self.main_frame)
+            if not self.adj_frame.winfo_manager():
+                self.adj_frame.pack(side="left", fill="y", padx=(0, 4), before=self.log_frame)
 
     def _ostim_source_changed(self):
         hkx = self._from_hkx()
         for w in self.video_rows:
-            (w.grid_remove if hkx or self._mode() == "builder" else w.grid)()
+            (w.grid_remove if hkx or self._mode() in ("builder", "edit") else w.grid)()
         if hasattr(self, "ost_video"):
             (self.ost_hkx if hkx else self.ost_video).tkraise()
             self.ost_video.grid() if not hkx else self.ost_video.grid_remove()
@@ -1537,7 +1780,7 @@ class App(gui_builder.BuilderTab):
 
     def _build_people(self, parent):
         """Right side: the video with a box around each tracked person; click one to choose who is converted."""
-        side = ttk.LabelFrame(parent, text="Who to convert", padding=6)
+        side = self.people_side = ttk.LabelFrame(parent, text="Who to convert", padding=6)
         side.pack(side="right", fill="y", padx=(0, 8), pady=8)
         self.pcanvas = tk.Canvas(side, width=PREV_W, height=PREV_H, bg=C["panel"], highlightthickness=1,
                                  highlightbackground=C["border"], cursor="hand2")
@@ -2069,7 +2312,10 @@ class App(gui_builder.BuilderTab):
         keys = [m[0] for m in MODES]
         out = "angle2" if j.get("output") == "ostim" and j.get("video_b") else j.get("output", "oar")
         self._out_mode = out if out in keys else "oar"
-        self.tabs.select(keys.index(out) if out in keys else 1)
+        self.tabs.select(keys.index(out) if out in keys else keys.index("oar"))
+        self.var["source_anim"].set(j.get("source_anim") or "")
+        self.var["edit_as"].set(j.get("edit_as") or "animation")
+        self.var["edit_loop_blend"].set(float(j.get("loop_blend", 0.0)) if out == "edit" else 0.0)
         self.var["ostim_source"].set(j.get("ostim_source") or "video")
         self._b_load(j.get("builder"))
         if j.get("ostim_hkx"):
@@ -2143,6 +2389,10 @@ class App(gui_builder.BuilderTab):
         j["ostim_intent"] = self.var["ostim_intent"].get().strip()
         j["ostim_description"] = self.var["ostim_description"].get().strip()
         j["builder"] = self._b_job()
+        j["source_anim"] = self.var["source_anim"].get().strip().strip('"')
+        j["edit_as"] = self.var["edit_as"].get() or "animation"
+        if j["output"] == "edit":                    # an animation you have: no loop blend unless asked
+            j["loop_blend"] = round(float(self.var["edit_loop_blend"].get()), 2)
         return j
 
     # ---------- actions ----------
@@ -2209,7 +2459,15 @@ class App(gui_builder.BuilderTab):
                 self.btn_go.config(state="disabled")
                 self.step_lbl.config(text="Building the OStim pack...")
             return
-        if not j["video"] or not os.path.exists(j["video"]):
+        if j["output"] == "edit":
+            if not j["source_anim"] or not os.path.exists(j["source_anim"]):
+                messagebox.showerror("AR27", "Pick the animation to edit first (Edit animation tab).")
+                return
+            if j["edit_as"] == "oar" and not j["target_file"]:
+                messagebox.showerror("AR27", "Pick the game animation the OAR mod replaces (Save as: an OAR mod, "
+                                             "replacing).")
+                return
+        elif not j["video"] or not os.path.exists(j["video"]):
             messagebox.showerror("vid2hkx", "Choose a video file first.")
             return
         if not j["output_dir"]:
@@ -2226,7 +2484,7 @@ class App(gui_builder.BuilderTab):
                     messagebox.showerror("vid2hkx", f"Camera {n}'s video can't be found. Pick it again, or empty "
                                                     "its box.")
                     return
-        if not j["bodies"] and j["output"] in ("oar", "animation") and (j.get("skeleton") or {}).get(
+        if not j["bodies"] and j["output"] in ("oar", "animation", "edit") and (j.get("skeleton") or {}).get(
                 "profile", "human") == "human":
             messagebox.showerror("vid2hkx", "Tick Male and/or Female.")
             return
@@ -2341,7 +2599,8 @@ class App(gui_builder.BuilderTab):
                     if kind == "done":
                         self.last_result = data
                         self.btn_open.config(state="normal")
-                        self.btn_prev.config(state="normal" if not self._from_hkx() else "disabled")
+                        self.btn_prev.config(state="disabled" if self._from_hkx() or self._job_mode() == "edit"
+                                             else "normal")
                         self.step_lbl.config(text=f"Done in {data.get('seconds', '?')} s. Install the mod, then run Pandora.")
                         # a 3D preview shows the last Make: reopen it on the new one (or open it when the Make was
                         # started from the preview button)

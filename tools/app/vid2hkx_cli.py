@@ -48,7 +48,11 @@ def main(argv=None):
     ap.add_argument("--conditions", dest="oar_conditions", choices=["everyone", "player", "npcs"])
     ap.add_argument("--trim", help="start,end in seconds (end 0 = to the end)")
     ap.add_argument("--person", type=int, help="multi-person clips: which person to convert (the id the run lists)")
-    ap.add_argument("--output", choices=["animation", "oar", "ostim", "builder"],
+    ap.add_argument("--edit", metavar="FILE", help="edit an animation you already have (.hkx / .xml) instead of "
+                                                    "making one from a video: the Studio settings of the job, then "
+                                                    "--edit-as animation (plain .hkx, default) or oar")
+    ap.add_argument("--edit-as", choices=["animation", "oar"])
+    ap.add_argument("--output", choices=["animation", "oar", "ostim", "builder", "edit"],
                     help="animation = plain .hkx files; oar = OAR mod (default); ostim = OStim scene; builder = "
                          "OStim pack from finished scene packs (the plan is the job's 'builder' entry; use --job)")
     ap.add_argument("--sex", help="OStim scene: each person by id: male, female or skip, e.g. 0=male,1=female,2=skip")
@@ -96,6 +100,10 @@ def main(argv=None):
         job["person"] = a.person
     if a.output:
         job["output"] = a.output
+    if a.edit:
+        job["source_anim"], job["output"] = a.edit, "edit"
+    if a.edit_as:
+        job["edit_as"] = a.edit_as
     if a.sex:
         job["person_sex"] = {k.strip(): {"m": "male", "f": "female", "-": "skip"}.get(v.strip().lower(), v.strip().lower())
                              for k, _, v in (x.partition("=") for x in a.sex.split(","))}
@@ -157,9 +165,9 @@ def main(argv=None):
         except Exception as e:  # noqa: BLE001
             print(f"FAILED: {e}")
             return 1
-    if not job.get("video") or not job.get("output_dir"):
+    if not (job.get("video") or (job.get("output") == "edit" and job.get("source_anim"))) or not job.get("output_dir"):
         ap.print_usage()
-        print("error: --video and --out (or --job) are required")
+        print("error: --video (or --edit) and --out (or --job) are required")
         return 2
 
     def progress(i, name, frac):
