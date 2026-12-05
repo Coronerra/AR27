@@ -205,15 +205,19 @@ class _View:
 
             def _draw_pick_dot(self, o, f):
                 """The bone picked with a click: a big gold dot (on top of everything)."""
-                if not o.picked or o.picked[0] >= len(o.world):
+                dots = [(ai, o._idx.get(bn)) for ai, bn in o.sel if bn and ai < len(o.world)]
+                if o.sel_mode.get() == "person" and len(o.sel) > 1:     # several people: a dot on each one's hips
+                    dots = [(ai, o._idx.get("NPC Pelvis [Pelv]")) for ai, _b in o.sel if ai < len(o.world)]
+                dots = [(ai, b) for ai, b in dots if b is not None]
+                if not dots:
                     return
-                ai, b = o.picked
-                wp = o.world[ai]
                 GL.glDisable(GL.GL_DEPTH_TEST)
                 GL.glPointSize(13.0)
                 GL.glColor3f(0.85, 0.71, 0.35)
                 GL.glBegin(GL.GL_POINTS)
-                GL.glVertex3f(*wp[min(f, len(wp) - 1), b])
+                for ai, b in dots:
+                    wp = o.world[ai]
+                    GL.glVertex3f(*wp[min(f, len(wp) - 1), b])
                 GL.glEnd()
 
             def _draw_meshes(self, o, f):
@@ -288,7 +292,11 @@ class PreviewWindow:
         # arrows (Russ, 2026-12-05): move the whole body (NPC COM row) or a knee / foot / elbow / hand / shoulder /
         # head ("<bone> (move)" rows), cm, through the same on_rotate callback. Rings and Arrows: one at a time.
         self.arrows = tk.BooleanVar(value=False)
-        self.gz = [0, None]               # [actor, clicked bone name]; None = the whole body
+        self.gz = [0, None]               # [actor, clicked bone name]; None = the whole body (the last one picked)
+        # selection (Russ, 2026-12-05): "Whole person" or "Bones"; Ctrl+click adds / removes. sel = [(actor, bone name
+        # or None = the whole person)], the last one is gz. A drag changes every selected row by the same amount.
+        self.sel_mode = tk.StringVar(value="bones")
+        self.sel = [(0, None)]
         self._gzd, self._gz_hover = None, None
         names, parents, _rt, rest_q = rest
         self._rest_w = [None] * len(names)       # rest-pose world rotations (the Studio's axes for each bone)
@@ -355,12 +363,16 @@ class PreviewWindow:
                 side="left", padx=(12, 2))
             ttk.Checkbutton(bar2, text="Arrows", variable=self.arrows, command=lambda: self._gizmo("arrows")).pack(
                 side="left", padx=2)
-            ttk.Button(bar2, text="Whole body", command=self.ring_whole_body).pack(side="left", padx=2)
+            ttk.Label(bar2, text="Select:").pack(side="left", padx=(10, 2))
+            for val, text in (("person", "Whole person"), ("bones", "Bones")):
+                ttk.Radiobutton(bar2, text=text, value=val, variable=self.sel_mode,
+                                command=self._sel_mode_changed).pack(side="left", padx=2)
         self.status = ttk.Label(bar2, text="", foreground="#8b97a5")
         self.status.pack(side="left", padx=12)
         hint = ("Rings: drag red (X), green (Y) or blue (Z) to turn  |  Arrows: drag one to move (red: sideways, green: "
-                "forward / back, blue: up / down)  |  click a bone: on it  |  click empty space or 'Whole body': the "
-                "whole body  |  drag elsewhere: look around  |  right-drag: pan  |  wheel: zoom"
+                "forward / back, blue: up / down)  |  Select Whole person: click a person; Bones: click a bone  |  "
+                "Ctrl+click: add or remove more  |  click empty space: the whole person  |  drag elsewhere: look "
+                "around  |  right-drag: pan  |  wheel: zoom"
                 if on_rotate is not None else
                 "Click a bone: the Studio jumps to it  |  drag: turn  |  right-drag: move  |  wheel: zoom  |  Studio "
                 "and Partners sliders update this view")
@@ -567,8 +579,26 @@ class PreviewWindow:
         return g["pivot"] + a * g["radius"] * 0.12, g["pivot"] + a * g["radius"]
 
     def ring_whole_body(self):
-        self.gz[1] = None
+        self._select([(self.gz[0], None)])
         self.picked = None
+        self.redraw()
+
+    def _select(self, items):
+        self.sel = list(items) or [(self.gz[0], None)]
+        self.gz = list(self.sel[-1])
+
+    def _sel_mode_changed(self):
+        """Whole person: every selected bone becomes its person; Bones: only the bones stay selected."""
+        if self.sel_mode.get() == "person":
+            seen = []
+            for ai, _b in self.sel:
+                if (ai, None) not in seen:
+                    seen.append((ai, None))
+            self._select(seen)
+            self.picked = None
+        else:
+            self._select([it for it in self.sel if it[1]] or [(self.gz[0], None)])
+        self._gz_hover = None
         self.redraw()
 
     def ring_row(self, bone):
@@ -584,17 +614,39 @@ class PreviewWindow:
         return names[i]
 
     def gz_geom(self):
-        """Where the rings are: dict(ai, row, pivot, axes [3 world unit vectors, the Studio's X / Y / Z for that
-        row], radius) or None (rings off, nothing to turn, or an actor the Studio doesn't cover)."""
+        """Where the rings / arrows are: dict(mode, ai, row, pivot, axes [3 world unit vectors, the Studio's X / Y / Z
+        for that row], radius, targets [(actor, Studio row)]) or None (off, nothing to change, or only actors the
+        Studio doesn't cover). Several selected: centred between them, axes of the last one picked; a drag changes
+        every target's row by the same amount."""
         arrows = self.arrows.get()
         if not (self.rings.get() or arrows) or not self.world or self.on_rotate is None:
             return None
-        ai, clicked = self.gz
         vis = list(self.visible())
-        if ai not in vis:
-            ai = self.gz[0] = vis[0]
-        if self.data["kind"] == "scene" and ai > 1:
+        items = [it for it in self.sel if it[0] in vis]
+        if not items:
+            self._select([(vis[0], None)])
+            items = list(self.sel)
+        geoms, seen = [], set()
+        for ai, clicked in items:
+            if self.data["kind"] == "scene" and ai > 1:
+                continue
+            g = self._item_geom(ai, clicked, arrows)
+            if g is not None and (g["ai"], g["row"]) not in seen:
+                seen.add((g["ai"], g["row"]))
+                geoms.append(g)
+        if not geoms:
             return None
+        g = dict(geoms[-1])
+        g["targets"] = [(x["ai"], x["row"]) for x in geoms]
+        if len(geoms) > 1:
+            pts = np.array([x["pivot"] for x in geoms])
+            g["pivot"] = pts.mean(0)
+            spread = float(np.linalg.norm(pts - g["pivot"], axis=1).max())
+            g["radius"] = max(x["radius"] for x in geoms) + (0.0 if arrows else spread)
+        return g
+
+    def _item_geom(self, ai, clicked, arrows):
+        """The rings / arrows of one selected item (actor, clicked bone or None)."""
         if arrows:
             mrow = self.move_row(clicked)
             bone = mrow[:-len(rt.MOVE_SUFFIX)] if mrow else rt.STUDIO_POSITION
@@ -689,7 +741,9 @@ class PreviewWindow:
                 sv = np.array([0.0, -1.0]) * self._px_per_unit(g["pivot"])
             self._gzd["screen"] = sv
         self._gzd["last"] = self._ring_angle(e.x, e.y)
-        self.on_rotate(g["ai"], g["row"], k, 0.0, "start")
+        self._gzd["targets"] = g["targets"]
+        for ai, row in g["targets"]:
+            self.on_rotate(ai, row, k, 0.0, "start")
         self.redraw()
         return True
 
@@ -709,9 +763,9 @@ class PreviewWindow:
             sv = d["screen"]
             units = float(np.dot([e.x - d["start"][0], e.y - d["start"][1]], sv) / max(1e-9, float(np.dot(sv, sv))))
             d["total"] = units * rt.CM_PER_UNIT
-            val = self.on_rotate(d["ai"], d["row"], d["k"], d["total"], "move")
+            val = self._send(d, "move")
             if val is not None:
-                self.status.config(text=f"{d['row']}  {'XYZ'[d['k']]} = {val:+.0f} cm")
+                self.status.config(text=f"{self._what(d)}  {'XYZ'[d['k']]} = {val:+.0f} cm")
             return
         if abs(d["facing"]) > 0.2:             # the ring faces the camera enough: follow the mouse around it
             a = self._ring_angle(e.x, e.y)
@@ -721,35 +775,64 @@ class PreviewWindow:
         else:                                  # seen edge-on: left / right drag
             d["total"] += (e.x - d["x"]) * 0.5
         d["x"] = e.x
-        val = self.on_rotate(d["ai"], d["row"], d["k"], d["total"], "move")
+        val = self._send(d, "move")
         if val is not None:
-            self.status.config(text=f"{d['row']}  {'XYZ'[d['k']]} = {val:+.0f} deg")
+            self.status.config(text=f"{self._what(d)}  {'XYZ'[d['k']]} = {val:+.0f} deg")
+
+    def _send(self, d, phase):
+        """The drag to every selected row; returns the last one picked's value."""
+        val = None
+        for ai, row in d["targets"]:
+            v = self.on_rotate(ai, row, d["k"], d["total"], phase)
+            if (ai, row) == (d["ai"], d["row"]):
+                val = v
+        return val
+
+    @staticmethod
+    def _what(d):
+        n = len(d["targets"])
+        return d["row"] if n == 1 else f"{n} selected (last: {d['row']})"
 
     # mouse
     def _press(self, e):
+        """A press on a ring / arrow becomes its drag only once the mouse moves: a click without moving always picks
+        the joint under it (a joint under a ring was unclickable; 2026-12-05)."""
         self._last = (e.x, e.y)
         self._down, self._dragged = (e.x, e.y), False
-        if e.num == 1 and self._ring_start(e):
-            self._dragged = True              # not a click: no bone pick on release
+        self._gz_pending = None
+        if e.num == 1 and self._ring_hit(e.x, e.y) is not None:
+            from types import SimpleNamespace
+            self._gz_pending = SimpleNamespace(x=e.x, y=e.y, state=getattr(e, "state", 0))
 
     def _release(self, e):
         """A click (no drag): pick the bone under the mouse (the rings move to it); empty space: the whole body."""
         if self._gzd is not None:
             d, self._gzd = self._gzd, None
-            self.on_rotate(d["ai"], d["row"], d["k"], d["total"], "end")
+            self._send(d, "end")
             self.redraw()
             return
+        self._gz_pending = None
         if getattr(self, "_dragged", True):
             return
+        ctrl = bool(e.state & 0x0004)
         hit = self.pick(e.x, e.y)
         if hit is None:
-            if self.picked is not None or self.gz[1] is not None:
+            if not ctrl and (self.picked is not None or self.gz[1] is not None or len(self.sel) > 1):
                 self.ring_whole_body()
             return
-        self.picked = hit
-        self.gz = [hit[0], self.data["names"][hit[1]]]
+        person = self.sel_mode.get() == "person"
+        item = (hit[0], None if person else self.data["names"][hit[1]])
+        if ctrl:                                        # Ctrl+click: add, or take away when already selected
+            sel = [it for it in self.sel if it != item] if item in self.sel and len(self.sel) > 1 else (
+                self.sel if item in self.sel else self.sel + [item])
+            if not person:
+                sel = [it for it in sel if it[1]] or [item]    # the whole-person fallback isn't a pick
+            self._select(sel)
+        else:
+            self._select([item])
+        self.picked = None if person else (self.gz[0], self._idx.get(self.gz[1])) if self.gz[1] else None
         self.redraw()
-        if self.on_pick:
+        if self.on_pick and not person and item in self.sel:
             self.on_pick(hit[0], self.data["names"][hit[1]])
 
     def _eye(self):
@@ -798,6 +881,13 @@ class PreviewWindow:
         if self._gzd is not None:
             self._ring_drag(e)
             return
+        pend = getattr(self, "_gz_pending", None)
+        if pend is not None and abs(e.x - pend.x) + abs(e.y - pend.y) > 3:
+            self._gz_pending = None
+            if self._ring_start(pend):
+                self._dragged = True          # not a click: no bone pick on release
+                self._ring_drag(e)
+                return
         if getattr(self, "_down", None) and abs(e.x - self._down[0]) + abs(e.y - self._down[1]) > 3:
             self._dragged = True
         if not getattr(self, "_dragged", True):

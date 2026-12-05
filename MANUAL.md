@@ -167,7 +167,8 @@ and the 3D view. No video, no tracking: it opens in a second.
 4. **Change it** (see [The Studio](#the-studio-bone-by-bone)):
    - **Drag the rings** in the 3D view. Around the body they turn the **whole body** (lean it forward, tilt it,
      turn it); click a bone (a white dot) and the rings move to that bone to turn just it. Red turns about X, green
-     about Y, blue about Z. Click empty space (or *Whole body*) to put the rings back around the body.
+     about Y, blue about Z. Click empty space to put the rings back around the body. **Ctrl+click** more bones to
+     change them all with one drag (see *Selecting* in section 8).
    - **Drag the arrows** to move instead of turn: tick **Arrows** in the 3D view. Around the body they move the
      **whole body**; click a knee, foot, elbow, hand, shoulder or head to move just that joint, in cm (red
      sideways, green forward / back, blue up / down). See *The arrows* in section 8.
@@ -679,7 +680,7 @@ turns gold) and drag along it; the body follows as you drag, and the number goes
 - Around the hips, the rings turn the **whole body** (the *Whole body (turn)* row).
 - **Click a bone** and the rings move to it: they turn just that bone (its own row; a twist bone uses its arm's row,
   a finger opens *Show fingers*). With *Mirror L / R* on, the other side follows.
-- **Click empty space** or press **Whole body** to put the rings back around the body. Untick **Rings** to hide them.
+- **Click empty space** to put the rings back around the body. Untick **Rings** to hide them.
 - The turn goes into the adjustment chosen in the Studio's **Adjustment** box: the whole clip, or the selected time
   range. Dragging a ring also ticks *Use the Studio*.
 - Dragging anywhere else still turns the view.
@@ -699,6 +700,20 @@ into the Studio.
   thicker body in the game: lift his knee (or lower hers) a few cm until they just touch. Everyone's bodies differ,
   so check it on yours in the 3D preview with **Meshes** on.
 - Like the rings, the move goes into the adjustment chosen in **Adjustment** (the whole clip or a time range).
+
+**Selecting: whole people or bones, one or several.** The **Select** switch under the view says what a click picks:
+- **Bones** (the start): a click picks the bone under the mouse; the rings or arrows sit on it.
+- **Whole person:** a click anywhere on a character picks that whole person; the rings turn them about their hips,
+  the arrows move them.
+- **Ctrl+click** adds another bone or person to the selection (they get gold dots); Ctrl+click one that is already
+  selected to take it out again. A plain click starts a new selection; a click on empty space goes back to one
+  whole person.
+- With several selected, one drag changes **all of them by the same amount**: both knees of a couple down 3 cm, or
+  both people turned 10 degrees (each about their own hips). The rings or arrows sit between them.
+- With *Mirror L / R* on, a selected left knee still brings the right one along; if you selected both, each simply
+  gets the drag.
+- A press on a ring or arrow only grabs it once you move the mouse: a click without moving always picks the joint
+  under it, even under a ring.
 
 **Click a bone** (one of the white dots; a click without dragging) and the Studio jumps to it: the bone turns gold
 in the preview, its row in the Studio is highlighted, and the cursor waits in that actor's **X** box, ready to type
@@ -737,7 +752,8 @@ isn't a number, the old value comes back.
 | | Loop blend | 0 = the animation exactly as it is |
 | | Edit it in the Studio + 3D view | Opens the Studio and the 3D view on this animation (rings) |
 | Studio | Whole body (turn) | Turns the whole body about the hips, degrees (X + forward, Y + to the actor's left, Z + to the left) |
-| 3D preview | Rings / Whole body | Show the rotation rings; put them back around the whole body |
+| 3D preview | Rings | Show the rotation rings |
+| | Select: Whole person / Bones | What a click picks: a whole character, or one bone. **Ctrl+click** adds or removes more; one drag changes them all |
 | | Arrows | Show the move arrows instead: drag to move the whole body or a clicked knee, foot, elbow, hand, shoulder or head (cm) |
 | Studio | Show moves (cm) | Also list the move rows (*(move)*): a knee, foot, elbow, hand, shoulder or head moved in cm (X right, Y forward, Z up) |
 | 1. Video and output | Video / Browse / drop zone | The source video (hidden for OStim packs made from .hkx files) |

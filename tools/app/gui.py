@@ -891,8 +891,9 @@ class App(gui_builder.BuilderTab):
 
     def _studio_rotate(self, ai, row, k, total, phase):
         """The 3D view's rings and arrows (Russ, 2026-12-05): a drag turns `row` (a bone or the whole body) about
-        axis k by `total` degrees since the drag began (arrows: moves NPC COM or a "(move)" row by `total` cm); it lands in the Studio adjustment being edited (the whole clip or the
-        chosen range), so the sliders, the preview and Make all follow. Returns the value now set."""
+        axis k by `total` degrees since the drag began (arrows: moves NPC COM or a "(move)" row by `total` cm). With
+        several selected, the 3D view calls once per row. It lands in the Studio adjustment being edited (the whole
+        clip or the chosen range), so the sliders, the preview and Make all follow. Returns the value now set."""
         import retarget as rt
         data = self.p3d.data if self.p3d is not None else {}
         actor = ai if data.get("kind") == "scene" else 0
@@ -911,12 +912,16 @@ class App(gui_builder.BuilderTab):
             if row in rt.STUDIO_MOVES and not self.var["studio_moves"].get():
                 self.var["studio_moves"].set(True)
                 self._studio_rows()
-            self._gz_base = float(self.studio_vars[key].get())
-            return self._gz_base
+            if not isinstance(getattr(self, "_gz_base", None), dict) or not getattr(self, "_gz_live", False):
+                self._gz_base, self._gz_live = {}, True        # a new drag (one call per selected row)
+            self._gz_base[key] = float(self.studio_vars[key].get())
+            return self._gz_base[key]
         lim = studio_limit(row)
-        v = float(max(-lim, min(lim, round(getattr(self, "_gz_base", 0.0) + total))))
+        v = float(max(-lim, min(lim, round(self._gz_base.get(key, 0.0) + total))))
         if float(self.studio_vars[key].get()) != v:
             self.studio_vars[key].set(v)
+        if phase == "end" and key == list(self._gz_base)[-1]:
+            self._gz_live = False                              # the drag's last row: done
         where = "whole clip" if self.studio_sel < 0 else f"range {self.studio_sel + 1}"
         cm = row == rt.STUDIO_POSITION or row in rt.STUDIO_MOVES
         self.step_lbl.config(text=f"{'Arrows' if cm else 'Rings'}: {row}, actor {actor + 1}, {'XYZ'[k]} = {v:+.0f} "
@@ -1421,6 +1426,8 @@ class App(gui_builder.BuilderTab):
         other = rt.studio_mirror(b)
         if not other or (a, other, k) not in self.studio_vars:
             return
+        if getattr(self, "_gz_live", False) and (a, other, k) in (getattr(self, "_gz_base", None) or {}):
+            return                     # both sides are selected in the 3D view: each gets the drag itself
         v = self.studio_vars[(a, b, k)].get()
         self._mirroring = True
         try:
