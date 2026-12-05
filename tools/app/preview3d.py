@@ -297,6 +297,9 @@ class PreviewWindow:
         # or None = the whole person)], the last one is gz. A drag changes every selected row by the same amount.
         self.sel_mode = tk.StringVar(value="bones")
         self.sel = [(0, None)]
+        # several whole people on the rings (Russ, 2026-12-05): each about its own hips, or the group about the point
+        # between them (each turns, and its NPC COM row moves it round that point)
+        self.turn_about = tk.StringVar(value="own")
         self._gzd, self._gz_hover = None, None
         names, parents, _rt, rest_q = rest
         self._rest_w = [None] * len(names)       # rest-pose world rotations (the Studio's axes for each bone)
@@ -367,11 +370,16 @@ class PreviewWindow:
             for val, text in (("person", "Whole person"), ("bones", "Bones")):
                 ttk.Radiobutton(bar2, text=text, value=val, variable=self.sel_mode,
                                 command=self._sel_mode_changed).pack(side="left", padx=2)
+            ttk.Label(bar2, text="Turn people about:").pack(side="left", padx=(10, 2))
+            for val, text in (("own", "Own hips"), ("group", "Group centre")):
+                ttk.Radiobutton(bar2, text=text, value=val, variable=self.turn_about,
+                                command=self.redraw).pack(side="left", padx=2)
         self.status = ttk.Label(bar2, text="", foreground="#8b97a5")
         self.status.pack(side="left", padx=12)
         hint = ("Rings: drag red (X), green (Y) or blue (Z) to turn  |  Arrows: drag one to move (red: sideways, green: "
                 "forward / back, blue: up / down)  |  Select Whole person: click a person; Bones: click a bone  |  "
-                "Ctrl+click: add or remove more  |  click empty space: the whole person  |  drag elsewhere: look "
+                "Ctrl+click: add or remove more  |  Turn people about: each one's own hips, or the group's centre  |  "
+                "click empty space: the whole person  |  drag elsewhere: look "
                 "around  |  right-drag: pan  |  wheel: zoom"
                 if on_rotate is not None else
                 "Click a bone: the Studio jumps to it  |  drag: turn  |  right-drag: move  |  wheel: zoom  |  Studio "
@@ -742,8 +750,12 @@ class PreviewWindow:
             self._gzd["screen"] = sv
         self._gzd["last"] = self._ring_angle(e.x, e.y)
         self._gzd["targets"] = g["targets"]
+        self._gzd["orbit"] = self._orbit_arms(g, k)
         for ai, row in g["targets"]:
             self.on_rotate(ai, row, k, 0.0, "start")
+        for ai in (self._gzd["orbit"] or {}):
+            for kk in range(3):
+                self.on_rotate(ai, rt.STUDIO_POSITION, kk, 0.0, "start")
         self.redraw()
         return True
 
@@ -779,19 +791,41 @@ class PreviewWindow:
         if val is not None:
             self.status.config(text=f"{self._what(d)}  {'XYZ'[d['k']]} = {val:+.0f} deg")
 
+    def _orbit_arms(self, g, k):
+        """Group centre: {actor: (axis, arm)} for a ring drag that turns several whole people, or None. axis = the
+        world axis the ring turns about (unit); arm = the person's hips (NPC COM, averaged over the clip) minus the
+        group's centre, in world units."""
+        if (g["mode"] != "rings" or self.turn_about.get() != "group" or len(g["targets"]) < 2
+                or any(row != rt.STUDIO_TURN for _a, row in g["targets"])):
+            return None
+        b = self._idx.get(rt.STUDIO_POSITION)
+        if b is None:
+            return None
+        hips = {ai: self.world[ai][:, b].mean(0) for ai, _row in g["targets"]}
+        centre = np.mean(list(hips.values()), 0)
+        axis = g["axes"][k] / np.linalg.norm(g["axes"][k])
+        return {ai: (axis, p - centre) for ai, p in hips.items()}
+
     def _send(self, d, phase):
-        """The drag to every selected row; returns the last one picked's value."""
+        """The drag to every selected row; returns the last one picked's value. Group centre: each person also moves
+        (NPC COM row, cm) round the group's centre by the same turn."""
         val = None
         for ai, row in d["targets"]:
             v = self.on_rotate(ai, row, d["k"], d["total"], phase)
             if (ai, row) == (d["ai"], d["row"]):
                 val = v
+        for ai, (axis, arm) in (d.get("orbit") or {}).items():
+            turn = R.from_rotvec(axis * np.radians(round(d["total"])))      # the Studio keeps whole degrees
+            off = (turn.apply(arm) - arm) * rt.CM_PER_UNIT
+            for kk in range(3):
+                self.on_rotate(ai, rt.STUDIO_POSITION, kk, float(off[kk]), phase)
         return val
 
     @staticmethod
     def _what(d):
         n = len(d["targets"])
-        return d["row"] if n == 1 else f"{n} selected (last: {d['row']})"
+        return d["row"] if n == 1 else (f"{n} people about the group centre" if d.get("orbit")
+                                        else f"{n} selected (last: {d['row']})")
 
     # mouse
     def _press(self, e):

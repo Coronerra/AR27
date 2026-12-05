@@ -73,7 +73,8 @@ MODES = [  # (job "output", tab title, what the tab makes, Process button text)
     ("studio", "Studio", "Bone-by-bone fine-tuning for up to two actors, for the whole clip or a time range. Tick 'Use "
                          "the Studio', set the sliders, then 'Make again' re-runs the tab you came from.", "Make again"),
 ]
-STUDIO_ROT, STUDIO_POS = 45, 50        # slider ranges: degrees for a bone, cm for the whole body (NPC COM)
+STUDIO_ROT, STUDIO_POS = 45, 150       # slider ranges: degrees for a bone, cm for the whole body (NPC COM; 150:
+                                       # turning a couple 180 deg about their centre moves each one ~65 cm)
 STUDIO_TURN_LIM = 180                  # Whole body (turn): degrees
 STUDIO_MOVE_LIM = 30                   # move rows (knee, foot, hand ... "(move)"): cm
 STUDIO_AXES = ("X", "Y", "Z")
