@@ -531,7 +531,7 @@ A mod is made to be shared, so AR27 keeps everything that could point back to yo
   the frames of your video). Delete that folder whenever you like; AR27 only re-tracks the video next time.
 - **Your video's own metadata** (the phone, the date, a GPS location) is dropped from the working copy AR27 makes.
 - A mod folder made by an earlier AR27 may still hold `job.json`, the log or a preview video: the next Make into
-  that folder moves them to the work folder, and the zip never includes them. Mods made before 0.0.9 keep their
+  that folder moves them to the work folder, and the zip never includes them. Mods made before 0.0.11 keep their
   old names (often the video's name): rename them, or make them again, before you share them.
 
 ## 8. Making it look better

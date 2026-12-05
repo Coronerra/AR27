@@ -33,7 +33,7 @@ manager (Mod Organizer 2 or Vortex):
 
 ### Step 1: download
 
-Go to the AR27 page on GitHub. On the right side, click **Releases**, then download **`AR27_0.0.9.zip`** (the
+Go to the AR27 page on GitHub. On the right side, click **Releases**, then download **`AR27_0.0.11.zip`** (the
 number may be newer). Don't download the "Source code" files: those are for programmers.
 
 ### Step 2: unzip it to the right place
@@ -45,7 +45,7 @@ AR27 must sit in a folder **with no spaces in its name**. The easiest place is s
 3. You should now have a folder called **`D:\AR27`** with `install.bat` inside it.
 
 > **Common mistake:** if you keep Windows' suggestion you get a folder inside a folder
-> (`...\AR27_0.0.9\AR27\`), often under `Downloads`. It may still work, but a short path like `D:\AR27` is safest.
+> (`...\AR27_0.0.11\AR27\`), often under `Downloads`. It may still work, but a short path like `D:\AR27` is safest.
 > Folders like `C:\Program Files` or `My Stuff\AR27` (with spaces) cause problems.
 
 ### Step 3: run the installer
