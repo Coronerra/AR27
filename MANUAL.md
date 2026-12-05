@@ -1,7 +1,34 @@
 # AR27 user manual
 
-Coronerra's Animation Revolution (AR27) turns a video of people into Skyrim SE/AE animations. This manual covers
-using the program. Installing it is covered in **[installer/README_INSTALL.md](installer/README_INSTALL.md)**.
+Coronerra's Animation Revolution (AR27) turns a video of people into Skyrim SE/AE animations.
+
+**Haven't installed AR27 yet?** Follow the install guide first: **`README_INSTALL.md`**, in your AR27 folder
+(on GitHub: [installer/README_INSTALL.md](installer/README_INSTALL.md)). It walks you through every click.
+
+### Start here
+
+You don't need to read this whole manual. For your first animation, read just these three parts:
+1. **[Section 2](#2-recording-or-choosing-a-good-video): pick a good video.** This matters more than any setting.
+2. **[Section 3](#3-your-first-animation-an-idle-replacer): make your first animation**, step by step.
+3. **[Section 7](#7-putting-it-in-the-game): put it in the game.**
+
+Everything else is for later: more people, OStim scenes, beasts, fine-tuning. Stuck? See
+[section 10, Troubleshooting](#10-troubleshooting).
+
+### Words used in this manual
+
+| Word | What it means |
+|---|---|
+| **Animation** / **.hkx file** | A file with the movement in it. Skyrim's animation files end in `.hkx` |
+| **Mod** | A folder (or zip) of files you add to Skyrim. AR27 makes one for you every time |
+| **Mod manager** | The program you install mods with: **Mod Organizer 2 (MO2)** or **Vortex** |
+| **Pandora** (or **Nemesis**) | A tool you run after adding animations, so the game knows they exist. **Run it every time** |
+| **XPMSSE** | XP32 Maximum Skeleton, the skeleton mod almost every Skyrim setup uses. AR27's animations are made for it |
+| **OAR** | Open Animation Replacer, a mod that lets new animations replace the game's own (like the standing idle) |
+| **Idle** | The animation a character plays while standing still. The easiest one to test |
+| **OStim** | A mod for scenes with two or more characters together |
+| **Output folder** | The folder where AR27 saves what it makes |
+| **Tracking** | AR27 watching the video and working out how the body moves. The slow part, done once per video |
 
 > AR27 is in **alpha**. Results are a good starting point, not a finished animation. Please report what works and
 > what doesn't.
@@ -455,25 +482,32 @@ be used as a source in a new pack.
 
 ## 7. Putting it in the game
 
-**What you need installed:**
-- **XP32 Maximum Skeleton (XPMSSE)**;
-- **Pandora** (or Nemesis);
-- **Open Animation Replacer**, for idle replacers;
-- **OStim Standalone**, for OStim scenes.
+**Check first that these mods are in your game** (install them like any other mod):
+- **XP32 Maximum Skeleton (XPMSSE)**: always;
+- **Pandora** (or Nemesis): always;
+- **Open Animation Replacer**: for the OAR mod tab (idles, runs, attacks...);
+- **OStim Standalone**: only for OStim scenes.
 
-**Installing a pack:**
-1. **Install the zip with your mod manager.** The OAR mod and OStim pack tabs always make a ready-to-install
-   **`<mod name>.zip`** in your output folder, next to the mod folder; the Animation tab makes one when *Also make
-   a zip* is ticked. *Open output folder* shows it.
-   - **MO2:** *Install a new mod from an archive*, pick the zip, then enable the mod.
-   - **Vortex:** drag the zip in.
-2. **Give it high priority.** In MO2, place it low in the left pane, so it wins over other mods. Load-order
-   lists with many idle replacers (such as Nolvus) need this.
-3. **Run Pandora (or Nemesis) after every new or changed animation, then start the game.** This step is not
-   optional. Without it, the game doesn't know your animation exists.
+**Then, every time you make something, do these three steps:**
 
-**Testing an idle replacer:** stand still and it plays. *Plays for* in the window chooses everyone, only the
-player, or only NPCs.
+1. **Install the zip with your mod manager.** AR27 saves a ready-made **`<mod name>.zip`** in your output folder.
+   Press *Open output folder* in AR27 to find it. (The Animation tab only makes a zip when *Also make a zip* is
+   ticked.)
+   - **Mod Organizer 2:** click the *Install a new mod from an archive* button (top left), pick
+     the zip, press OK, then tick the new mod's box in the left list to turn it on.
+   - **Vortex:** drag the zip onto the Vortex window, then enable the new mod.
+2. **Put it last, so it wins.** Many mod lists already change the same animation (Nolvus, for example, has about 60
+   idle replacers). In Mod Organizer 2, drag your mod to the **bottom** of the left list. AR27's OAR mods are
+   already set to win over other OAR mods, but this makes sure.
+3. **Run Pandora (or Nemesis), then start the game.** Start Pandora from your mod manager the way you normally
+   do, let it finish, then start Skyrim. **Never skip this step:** without it, the game doesn't know your
+   animation exists, and you keep seeing the old one.
+
+Made a new version of the same animation? Install the new zip over the old mod (MO2 asks: choose *Replace*), and
+run Pandora again.
+
+**Testing an idle replacer:** stand still for a moment and it plays. (*Plays for* in AR27 chooses who uses it:
+everyone, only your character, or only other people.)
 
 **Testing an OStim scene:**
 1. Start an OStim scene with the right actors (for example, a man and a woman).
