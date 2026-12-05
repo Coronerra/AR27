@@ -674,6 +674,22 @@ turns gold) and drag along it; the body follows as you drag, and the number goes
   range. Dragging a ring also ticks *Use the Studio*.
 - Dragging anywhere else still turns the view.
 
+**The arrows: move the body or a joint with the mouse.** Tick **Arrows** (this unticks *Rings*; tick *Rings* to go
+back). Three arrows point out of the character: **red** moves sideways (X, the actor's right), **green** forward and
+back (Y), **blue** up and down (Z). Point at an arrow (it turns gold) and drag along it; the number, in **cm**, goes
+into the Studio.
+- Around the hips, the arrows move the **whole body** (the *NPC COM* row).
+- **Click a knee, foot, elbow, hand, shoulder or head** and the arrows move to it: they move just that joint (its
+  *(move)* row; *Show moves (cm)* opens by itself). With *Mirror L / R* on, the other side follows (sideways moves
+  mirror, up / down and forward / back stay the same).
+- The limb bends to reach the new spot; bones keep their length, so a knee or elbow moves on a curve around the hip
+  or shoulder (a little sideways too), and its foot or hand stays where it was. A moved foot or hand bends the whole
+  leg or arm to reach it.
+- What it's for: **your bodies are not the ones in the video.** A thin man's knee resting on hers sinks into a
+  thicker body in the game: lift his knee (or lower hers) a few cm until they just touch. Everyone's bodies differ,
+  so check it on yours in the 3D preview with **Meshes** on.
+- Like the rings, the move goes into the adjustment chosen in **Adjustment** (the whole clip or a time range).
+
 **Click a bone** (one of the white dots; a click without dragging) and the Studio jumps to it: the bone turns gold
 in the preview, its row in the Studio is highlighted, and the cursor waits in that actor's **X** box, ready to type
 or drag. Bones without a row of their own go to the nearest one (a twist bone to its forearm or upper arm), a
@@ -712,6 +728,8 @@ isn't a number, the old value comes back.
 | | Edit it in the Studio + 3D view | Opens the Studio and the 3D view on this animation (rings) |
 | Studio | Whole body (turn) | Turns the whole body about the hips, degrees (X + forward, Y + to the actor's left, Z + to the left) |
 | 3D preview | Rings / Whole body | Show the rotation rings; put them back around the whole body |
+| | Arrows | Show the move arrows instead: drag to move the whole body or a clicked knee, foot, elbow, hand, shoulder or head (cm) |
+| Studio | Show moves (cm) | Also list the move rows (*(move)*): a knee, foot, elbow, hand, shoulder or head moved in cm (X right, Y forward, Z up) |
 | 1. Video and output | Video / Browse / drop zone | The source video (hidden for OStim packs made from .hkx files) |
 | | Output folder | Where the mod folder and its `<mod name>.zip` are written (plus a `_vid2hkx_work` folder with intermediate files) |
 | | Mod name | The mod's folder name (blank = `AR27 - <animation name>`) |

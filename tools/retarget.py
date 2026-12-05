@@ -1386,6 +1386,73 @@ STUDIO_BONES = ["NPC COM [COM ]", STUDIO_TURN, "NPC Pelvis [Pelv]", "NPC Spine [
                 "NPC R Thigh [RThg]", "NPC R Calf [RClf]", "NPC R Foot [Rft ]", "NPC R Toe0 [RToe]"]
 STUDIO_FINGERS = [n for side in "LR" for n in FINGER_NAMES[side]]
 STUDIO_POSITION = "NPC COM [COM ]"          # this row moves the whole body (cm); every other row turns a bone (deg)
+# Move rows (Russ, 2026-12-05: "X, Y, Z positioning arrows ... select an individual bone and raise it or lower it",
+# e.g. a thin man's knee resting on hers clips with thicker game bodies). "<bone> (move)" = cm along the animation's
+# X (the actor's right) / Y (forward) / Z (up), like NPC COM. The limb bends to get there; bones keep their length.
+MOVE_SUFFIX = " (move)"
+STUDIO_MOVE_BONES = ["NPC Head [Head]",
+                     "NPC L UpperArm [LUar]", "NPC L Forearm [LLar]", "NPC L Hand [LHnd]",
+                     "NPC R UpperArm [RUar]", "NPC R Forearm [RLar]", "NPC R Hand [RHnd]",
+                     "NPC L Calf [LClf]", "NPC L Foot [Lft ]", "NPC R Calf [RClf]", "NPC R Foot [Rft ]"]
+STUDIO_MOVES = [b + MOVE_SUFFIX for b in STUDIO_MOVE_BONES]
+MOVE_KEEP_END = {"NPC L Calf [LClf]": "NPC L Foot [Lft ]", "NPC R Calf [RClf]": "NPC R Foot [Rft ]",
+                 "NPC L Forearm [LLar]": "NPC L Hand [LHnd]", "NPC R Forearm [RLar]": "NPC R Hand [RHnd]"}
+MOVE_IK = {"NPC L Foot [Lft ]": ("NPC L Thigh [LThg]", "NPC L Calf [LClf]"),
+           "NPC R Foot [Rft ]": ("NPC R Thigh [RThg]", "NPC R Calf [RClf]"),
+           "NPC L Hand [LHnd]": ("NPC L UpperArm [LUar]", "NPC L Forearm [LLar]"),
+           "NPC R Hand [RHnd]": ("NPC R UpperArm [RUar]", "NPC R Forearm [RLar]")}
+
+
+def studio_move(names, parents, out_t, out_q, moves, weight=None):
+    """The Studio's move rows: moves {bone: [x, y, z] cm} (the animation's axes: X right, Y forward, Z up), in place.
+    Knee / elbow (Calf, Forearm): the thigh / upper arm turns so the joint moves; the shin / forearm turns back toward
+    where the foot / hand was (they stay close to their place, turned as before). Foot / hand: the whole leg / arm
+    reaches for the new spot (two-bone IK, hip / shoulder fixed; the foot / hand keeps its turn). Head, shoulder
+    (UpperArm): the neck / clavicle turns. Bones keep their length, so only the part of a move the limb can make
+    happens (the log says how much). weight: optional (frames,) 0-1 (a Studio range). Returns log lines."""
+    T = len(out_t)
+    w = np.ones(T) if weight is None else np.clip(np.asarray(weight, float)[:T], 0.0, 1.0)
+    idx = {n: i for i, n in enumerate(names)}
+    lines = []
+    for bone, v in moves.items():
+        b = idx.get(bone)
+        x, y, z = (float(c or 0.0) for c in v)
+        if b is None or parents[b] < 0 or not (x or y or z) or w.max() <= 0:
+            continue
+        d = np.array([x, y, z]) / CM_PER_UNIT
+        wp, wq = fk_world(names, parents, out_t, out_q)
+        before = wp[:, b].copy()
+        if bone in MOVE_IK and all(n in idx for n in MOVE_IK[bone]):
+            i_s, i_e = idx[MOVE_IK[bone][0]], idx[MOVE_IK[bone][1]]
+            S, E, H = wp[:, i_s], wp[:, i_e], wp[:, b]
+            E2, H2 = two_bone_ik(S, E, H, H + w[:, None] * d)
+            r1 = min_rot_batch(E - S, E2 - S)
+            q_s = r1 * wq[i_s]
+            q_e = min_rot_batch(E2 + r1.apply(H - E) - E2, H2 - E2) * r1 * wq[i_e]
+            out_q[i_s] = wq[parents[i_s]].inv() * q_s
+            out_q[i_e] = q_s.inv() * q_e
+            out_q[b] = q_e.inv() * wq[b]                    # the foot / hand keeps its turn
+        else:
+            p = parents[b]
+            v0 = wp[:, b] - wp[:, p]
+            Rw = min_rot_batch(v0, v0 + w[:, None] * d)
+            q_p = Rw * wq[p]
+            out_q[p] = (wq[parents[p]].inv() * q_p) if parents[p] >= 0 else q_p
+            end = MOVE_KEEP_END.get(bone)
+            if end in idx:
+                c = idx[end]
+                pos_b = wp[:, p] + Rw.apply(v0)
+                q_b = Rw * wq[b]
+                q_b = min_rot_batch(Rw.apply(wp[:, c] - wp[:, b]), wp[:, c] - pos_b) * q_b
+                out_q[b] = q_p.inv() * q_b
+                out_q[c] = q_b.inv() * wq[c]                # the foot / hand keeps its turn
+        after, _ = fk_world(names, parents, out_t, out_q)
+        full = w > 0.99 * w.max()
+        got = np.linalg.norm(after[full, b] - before[full], axis=1).mean() * CM_PER_UNIT
+        want = float(np.linalg.norm([x, y, z]) * w.max())
+        lines.append(f"{bone}: moved {x:+.0f} / {y:+.0f} / {z:+.0f} cm"
+                     + (f" (reached {got:.0f} of {want:.0f} cm: the limb can't stretch)" if got < want - 1.0 else ""))
+    return lines
 
 
 def studio_mirror(name):
@@ -1413,6 +1480,7 @@ def studio_apply(names, parents, out_t, out_q, rest_t, rest_q, offsets, ua_cance
     for i in range(len(names)):
         rest_w[i] = rest_q[i] if parents[i] < 0 else rest_w[parents[i]] * rest_q[i]
     lines, arms = [], False
+    moves = {n[:-len(MOVE_SUFFIX)]: v for n, v in offsets.items() if n.endswith(MOVE_SUFFIX)}
     for name, v in offsets.items():
         turn = name == STUDIO_TURN
         if not turn and name not in idx:               # e.g. "plant" (plant_feet), not a bone
@@ -1438,6 +1506,9 @@ def studio_apply(names, parents, out_t, out_q, rest_t, rest_q, offsets, ua_cance
         out_q[b] = o_parent * out_q[b]
         arms = arms or any(k in name for k in ("Clavicle", "UpperArm", "Forearm", "Hand"))
         lines.append(f"{name}: turned " + " / ".join(f"{float(c or 0):+.0f}" for c in v) + " deg")
+    if moves:                                          # after the turns: a move puts the joint where it is shown
+        lines += studio_move(names, parents, out_t, out_q, moves, weight)
+        arms = arms or any(("UpperArm" in n or "Forearm" in n or "Hand" in n) and any(moves[n]) for n in moves)
     if arms:
         forearm_twist(rest_t, rest_q, idx, out_q)
         upperarm_twist(rest_t, rest_q, idx, out_q, ua_cancel)

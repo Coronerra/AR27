@@ -18,6 +18,7 @@ RING_COLORS = [(0.93, 0.33, 0.31), (0.40, 0.85, 0.40), (0.35, 0.55, 1.00)]   # X
 RING_HOT = (1.0, 0.85, 0.3)
 RING_STEPS = 72
 WHOLE_BODY_RING = 42.0              # units (~60 cm) around the hips
+WHOLE_BODY_ARROW, BONE_ARROW = 34.0, 14.0   # arrow lengths (units)
 SKIN = [(0.80, 0.72, 0.66), (0.88, 0.76, 0.70), (0.78, 0.70, 0.62), (0.86, 0.74, 0.68)]   # untextured bodies
 
 
@@ -155,12 +156,34 @@ class _View:
 
             def _draw_rings(self, o):
                 """The rotation rings (gizmo): red X, green Y, blue Z around the whole body or the picked bone; the
-                one under the mouse or being dragged in gold. Drawn on top of everything."""
+                one under the mouse or being dragged in gold. Drawn on top of everything. Arrows mode: three move
+                arrows instead."""
                 g = o.gz_geom()
                 if g is None:
                     return
                 GL.glDisable(GL.GL_DEPTH_TEST)
                 hot = o._gzd["k"] if o._gzd else o._gz_hover
+                if g["mode"] == "arrows":
+                    for k in range(3):
+                        a, b = o.arrow_ends(g, k)
+                        col = RING_HOT if k == hot else RING_COLORS[k]
+                        GL.glLineWidth(5.0 if k == hot else 3.0)
+                        GL.glColor3f(*col)
+                        GL.glBegin(GL.GL_LINES)
+                        GL.glVertex3f(*a)
+                        GL.glVertex3f(*b)
+                        GL.glEnd()
+                        GL.glPointSize(14.0 if k == hot else 11.0)
+                        GL.glBegin(GL.GL_POINTS)
+                        GL.glVertex3f(*b)
+                        GL.glEnd()
+                    GL.glPointSize(8.0)
+                    GL.glColor3f(1, 1, 1)
+                    GL.glBegin(GL.GL_POINTS)
+                    GL.glVertex3f(*g["pivot"])
+                    GL.glEnd()
+                    GL.glEnable(GL.GL_DEPTH_TEST)
+                    return
                 for k in range(3):
                     pts = o.ring_points(g, k)
                     GL.glLineWidth(4.0 if k == hot else 2.5)
@@ -262,7 +285,10 @@ class PreviewWindow:
         # a bone with a Studio row.
         self.on_rotate = on_rotate
         self.rings = tk.BooleanVar(value=on_rotate is not None)
-        self.gz = [0, None]               # [actor, Studio row]; row None = the whole body
+        # arrows (Russ, 2026-12-05): move the whole body (NPC COM row) or a knee / foot / elbow / hand / shoulder /
+        # head ("<bone> (move)" rows), cm, through the same on_rotate callback. Rings and Arrows: one at a time.
+        self.arrows = tk.BooleanVar(value=False)
+        self.gz = [0, None]               # [actor, clicked bone name]; None = the whole body
         self._gzd, self._gz_hover = None, None
         names, parents, _rt, rest_q = rest
         self._rest_w = [None] * len(names)       # rest-pose world rotations (the Studio's axes for each bone)
@@ -325,14 +351,17 @@ class PreviewWindow:
                 ttk.Radiobutton(bar2, text=a, value="" if i == 0 else a, variable=self.variant,
                                 command=self._variant_changed).pack(side="left", padx=2)
         if on_rotate is not None:
-            ttk.Checkbutton(bar2, text="Rings", variable=self.rings, command=self.redraw).pack(side="left",
-                                                                                               padx=(12, 2))
+            ttk.Checkbutton(bar2, text="Rings", variable=self.rings, command=lambda: self._gizmo("rings")).pack(
+                side="left", padx=(12, 2))
+            ttk.Checkbutton(bar2, text="Arrows", variable=self.arrows, command=lambda: self._gizmo("arrows")).pack(
+                side="left", padx=2)
             ttk.Button(bar2, text="Whole body", command=self.ring_whole_body).pack(side="left", padx=2)
         self.status = ttk.Label(bar2, text="", foreground="#8b97a5")
         self.status.pack(side="left", padx=12)
-        hint = ("Rings: drag red (X), green (Y) or blue (Z) to turn  |  click a bone: rings on it  |  click empty "
-                "space or 'Whole body': rings on the whole body  |  drag elsewhere: look around  |  right-drag: move  "
-                "|  wheel: zoom" if on_rotate is not None else
+        hint = ("Rings: drag red (X), green (Y) or blue (Z) to turn  |  Arrows: drag one to move (red: sideways, green: "
+                "forward / back, blue: up / down)  |  click a bone: on it  |  click empty space or 'Whole body': the "
+                "whole body  |  drag elsewhere: look around  |  right-drag: pan  |  wheel: zoom"
+                if on_rotate is not None else
                 "Click a bone: the Studio jumps to it  |  drag: turn  |  right-drag: move  |  wheel: zoom  |  Studio "
                 "and Partners sliders update this view")
         ttk.Label(self.top, text=hint, foreground="#8b97a5", background="#0b0f14", wraplength=880,
@@ -513,7 +542,30 @@ class PreviewWindow:
         self.redraw()
         self.top.after(int(1000 / self.data["fps"]), self._tick)
 
-    # rings (the rotation gizmo)
+    # rings (the rotation gizmo) and arrows (the move gizmo)
+    def _gizmo(self, which):
+        """Rings and Arrows: ticking one unticks the other."""
+        if which == "rings" and self.rings.get():
+            self.arrows.set(False)
+        if which == "arrows" and self.arrows.get():
+            self.rings.set(False)
+        self._gz_hover = None
+        self.redraw()
+
+    def move_row(self, bone):
+        """The Studio move row for a clicked bone: the bone itself or its nearest parent that can be moved (knee,
+        foot, elbow, hand, shoulder, head), else None (= the whole body)."""
+        names, parents = self.data["names"], self.data["parents"]
+        i = self._idx.get(bone, -1) if bone else -1
+        while i >= 0 and names[i] not in rt.STUDIO_MOVE_BONES:
+            i = int(parents[i])
+        return names[i] + rt.MOVE_SUFFIX if i >= 0 else None
+
+    @staticmethod
+    def arrow_ends(g, k):
+        a = g["axes"][k] / np.linalg.norm(g["axes"][k])
+        return g["pivot"] + a * g["radius"] * 0.12, g["pivot"] + a * g["radius"]
+
     def ring_whole_body(self):
         self.gz[1] = None
         self.picked = None
@@ -534,14 +586,25 @@ class PreviewWindow:
     def gz_geom(self):
         """Where the rings are: dict(ai, row, pivot, axes [3 world unit vectors, the Studio's X / Y / Z for that
         row], radius) or None (rings off, nothing to turn, or an actor the Studio doesn't cover)."""
-        if not self.rings.get() or not self.world or self.on_rotate is None:
+        arrows = self.arrows.get()
+        if not (self.rings.get() or arrows) or not self.world or self.on_rotate is None:
             return None
-        ai, row = self.gz
+        ai, clicked = self.gz
         vis = list(self.visible())
         if ai not in vis:
             ai = self.gz[0] = vis[0]
         if self.data["kind"] == "scene" and ai > 1:
             return None
+        if arrows:
+            mrow = self.move_row(clicked)
+            bone = mrow[:-len(rt.MOVE_SUFFIX)] if mrow else rt.STUDIO_POSITION
+            b = self._idx.get(bone)
+            if b is None:
+                return None
+            f = min(self.frame, len(self.world[ai]) - 1)
+            return dict(mode="arrows", ai=ai, row=mrow or rt.STUDIO_POSITION, pivot=self.world[ai][f, b],
+                        axes=[np.eye(3)[k] for k in range(3)], radius=BONE_ARROW if mrow else WHOLE_BODY_ARROW)
+        row = self.ring_row(clicked) if clicked else None
         bone = row or rt.STUDIO_POSITION
         b = self._idx.get(bone)
         if b is None:
@@ -559,7 +622,7 @@ class PreviewWindow:
             kids = [c for c in range(len(names)) if int(parents[c]) == b and names[c].startswith("NPC ")]
             ln = max([float(np.linalg.norm(self.world[ai][f, c] - pivot)) for c in kids] or [6.0])
             radius = float(np.clip(0.6 * ln, 2.5 if "Finger" in bone else 5.0, 16.0))
-        return dict(ai=ai, row=row or rt.STUDIO_TURN, pivot=pivot, axes=axes, radius=radius)
+        return dict(mode="rings", ai=ai, row=row or rt.STUDIO_TURN, pivot=pivot, axes=axes, radius=radius)
 
     @staticmethod
     def ring_points(g, k):
@@ -576,6 +639,17 @@ class PreviewWindow:
         if g is None or self.view is None:
             return None
         best = None
+        if g["mode"] == "arrows":
+            for k in range(3):
+                (a, b), depth = self.project(np.array(self.arrow_ends(g, k)))
+                if (depth <= 0).any():
+                    continue
+                ab = b - a
+                t = float(np.clip(np.dot([x - a[0], y - a[1]], ab) / max(1e-9, float(np.dot(ab, ab))), 0, 1))
+                dist = float(np.hypot(*(a + t * ab - [x, y])))
+                if dist <= px + 3 and (best is None or dist < best[0]):
+                    best = (dist, k)
+            return None if best is None else best[1]
         for k in range(3):
             scr, depth = self.project(self.ring_points(g, k))
             d = np.hypot(scr[:, 0] - x, scr[:, 1] - y)
@@ -605,14 +679,40 @@ class PreviewWindow:
         scr, _ = self.project(g["pivot"][None])
         facing = float(np.dot(g["axes"][k] / np.linalg.norm(g["axes"][k]), self._eye() - g["pivot"]) /
                        max(1e-6, np.linalg.norm(self._eye() - g["pivot"])))
-        self._gzd = dict(k=k, ai=g["ai"], row=g["row"], center=scr[0], facing=facing, total=0.0, x=e.x)
+        self._gzd = dict(k=k, ai=g["ai"], row=g["row"], center=scr[0], facing=facing, total=0.0, x=e.x,
+                         mode=g["mode"], start=(e.x, e.y))
+        if g["mode"] == "arrows":
+            # the arrow on screen: pixels per unit along it (seen end-on: drag up / down)
+            a, b = (self.project(np.array([g["pivot"], g["pivot"] + g["axes"][k]]))[0])
+            sv = b - a
+            if np.hypot(*sv) < 0.15 * self._px_per_unit(g["pivot"]):
+                sv = np.array([0.0, -1.0]) * self._px_per_unit(g["pivot"])
+            self._gzd["screen"] = sv
         self._gzd["last"] = self._ring_angle(e.x, e.y)
         self.on_rotate(g["ai"], g["row"], k, 0.0, "start")
         self.redraw()
         return True
 
+    def _px_per_unit(self, at):
+        """Screen pixels per world unit at a point (for arrows seen end-on)."""
+        sc, _ = self.project(np.array([at, at + self._side() ]))
+        return max(1e-3, float(np.hypot(*(sc[1] - sc[0]))))
+
+    def _side(self):
+        f = self.target - self._eye()
+        s = np.cross(f, [0.0, 0.0, 1.0])
+        return s / max(1e-9, np.linalg.norm(s))
+
     def _ring_drag(self, e):
         d = self._gzd
+        if d["mode"] == "arrows":
+            sv = d["screen"]
+            units = float(np.dot([e.x - d["start"][0], e.y - d["start"][1]], sv) / max(1e-9, float(np.dot(sv, sv))))
+            d["total"] = units * rt.CM_PER_UNIT
+            val = self.on_rotate(d["ai"], d["row"], d["k"], d["total"], "move")
+            if val is not None:
+                self.status.config(text=f"{d['row']}  {'XYZ'[d['k']]} = {val:+.0f} cm")
+            return
         if abs(d["facing"]) > 0.2:             # the ring faces the camera enough: follow the mouse around it
             a = self._ring_angle(e.x, e.y)
             step = (a - d["last"] + np.pi) % (2 * np.pi) - np.pi
@@ -647,7 +747,7 @@ class PreviewWindow:
                 self.ring_whole_body()
             return
         self.picked = hit
-        self.gz = [hit[0], self.ring_row(self.data["names"][hit[1]])]
+        self.gz = [hit[0], self.data["names"][hit[1]]]
         self.redraw()
         if self.on_pick:
             self.on_pick(hit[0], self.data["names"][hit[1]])

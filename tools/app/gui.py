@@ -46,6 +46,16 @@ LEVEL_CHOICES = {
                 "sitting or kneeling up straight, filmed from above. It can lift the knees of people who lean "
                 "forward."),
 }
+def studio_limit(row):
+    """Slider range of a Studio row: cm for the whole body and the move rows, degrees for the turns."""
+    import retarget as rt
+    if row == rt.STUDIO_POSITION:
+        return STUDIO_POS
+    if row in rt.STUDIO_MOVES:
+        return STUDIO_MOVE_LIM
+    return STUDIO_TURN_LIM if row == rt.STUDIO_TURN else STUDIO_ROT
+
+
 MODES = [  # (job "output", tab title, what the tab makes, Process button text)
     ("edit", "Edit animation", "An animation you already have -> turn the body or any bone in the 3D view -> .hkx "
                                "files or an OAR mod. No video needed.", "Save edited animation"),
@@ -65,6 +75,7 @@ MODES = [  # (job "output", tab title, what the tab makes, Process button text)
 ]
 STUDIO_ROT, STUDIO_POS = 45, 50        # slider ranges: degrees for a bone, cm for the whole body (NPC COM)
 STUDIO_TURN_LIM = 180                  # Whole body (turn): degrees
+STUDIO_MOVE_LIM = 30                   # move rows (knee, foot, hand ... "(move)"): cm
 STUDIO_AXES = ("X", "Y", "Z")
 TARGETS = [  # (label, file). Any other file name can be typed in.
     ("Standing idle (mt_idle.hkx)", "mt_idle.hkx"),
@@ -878,8 +889,8 @@ class App(gui_builder.BuilderTab):
         self._open_preview3d()
 
     def _studio_rotate(self, ai, row, k, total, phase):
-        """The 3D view's rings (Russ, 2026-12-05): a drag turns `row` (a bone or the whole body) about axis k by
-        `total` degrees since the drag began; it lands in the Studio adjustment being edited (the whole clip or the
+        """The 3D view's rings and arrows (Russ, 2026-12-05): a drag turns `row` (a bone or the whole body) about
+        axis k by `total` degrees since the drag began (arrows: moves NPC COM or a "(move)" row by `total` cm); it lands in the Studio adjustment being edited (the whole clip or the
         chosen range), so the sliders, the preview and Make all follow. Returns the value now set."""
         import retarget as rt
         data = self.p3d.data if self.p3d is not None else {}
@@ -896,14 +907,19 @@ class App(gui_builder.BuilderTab):
             if row in rt.STUDIO_FINGERS and not self.var["studio_fingers"].get():
                 self.var["studio_fingers"].set(True)
                 self._studio_rows()
+            if row in rt.STUDIO_MOVES and not self.var["studio_moves"].get():
+                self.var["studio_moves"].set(True)
+                self._studio_rows()
             self._gz_base = float(self.studio_vars[key].get())
             return self._gz_base
-        lim = STUDIO_TURN_LIM if row == rt.STUDIO_TURN else STUDIO_ROT
+        lim = studio_limit(row)
         v = float(max(-lim, min(lim, round(getattr(self, "_gz_base", 0.0) + total))))
         if float(self.studio_vars[key].get()) != v:
             self.studio_vars[key].set(v)
         where = "whole clip" if self.studio_sel < 0 else f"range {self.studio_sel + 1}"
-        self.step_lbl.config(text=f"Rings: {row}, actor {actor + 1}, {'XYZ'[k]} = {v:+.0f} deg ({where})"
+        cm = row == rt.STUDIO_POSITION or row in rt.STUDIO_MOVES
+        self.step_lbl.config(text=f"{'Arrows' if cm else 'Rings'}: {row}, actor {actor + 1}, {'XYZ'[k]} = {v:+.0f} "
+                                  f"{'cm' if cm else 'deg'} ({where})"
                                   + (" - done, Make again / Save to export." if phase == "end" else ""))
         return v
 
@@ -1199,10 +1215,13 @@ class App(gui_builder.BuilderTab):
         self.studio_for.pack(side="left")
         for k, text, tip in (("studio_mirror", "Mirror L / R", "Setting a left bone sets the right one to match "
                               "(mirrored), and the other way round: e.g. bring both knees together with one slider."),
-                             ("studio_fingers", "Show fingers", "Also list the 30 finger bones.")):
+                             ("studio_fingers", "Show fingers", "Also list the 30 finger bones."),
+                             ("studio_moves", "Show moves (cm)", "Also list the move rows: raise, lower or shift a "
+                              "knee, foot, elbow, hand, shoulder or head in cm (e.g. so knees don't sink into each "
+                              "other with thicker bodies). The 3D preview's Arrows set them too.")):
             self.var[k] = tk.BooleanVar(value=(k == "studio_mirror"))
             cb = ttk.Checkbutton(top, text=text, variable=self.var[k],
-                                 command=self._studio_rows if k == "studio_fingers" else None)
+                                 command=self._studio_rows if k in ("studio_fingers", "studio_moves") else None)
             cb.pack(side="left", padx=(14, 0))
             Tooltip(cb, tip)
         ttk.Button(top, text="Reset all", command=self._studio_reset).pack(side="right")
@@ -1289,7 +1308,7 @@ class App(gui_builder.BuilderTab):
             "<MouseWheel>", lambda e: self.studio_cv.yview_scroll(int(-e.delta / 120), "units")))
         self.studio_cv.bind("<Leave>", lambda _e: self.studio_cv.unbind_all("<MouseWheel>"))
         for a in (0, 1):
-            for b in rt.STUDIO_BONES + rt.STUDIO_FINGERS:
+            for b in rt.STUDIO_BONES + rt.STUDIO_FINGERS + rt.STUDIO_MOVES:
                 for k in range(3):
                     v = tk.DoubleVar(value=0.0)
                     v.trace_add("write", lambda *_x, a=a, b=b, k=k: self._studio_changed(a, b, k))
@@ -1311,17 +1330,19 @@ class App(gui_builder.BuilderTab):
             lab.grid(row=0, column=col, columnspan=6, pady=(0, 2))
             for k, ax in enumerate(STUDIO_AXES):
                 ttk.Label(g, text=ax, style="Dim.TLabel").grid(row=1, column=col + 2 * k, columnspan=2)
-        bones = rt.STUDIO_BONES + (rt.STUDIO_FINGERS if self.var["studio_fingers"].get() else [])
+        bones = (rt.STUDIO_BONES + (rt.STUDIO_FINGERS if self.var["studio_fingers"].get() else [])
+                 + (rt.STUDIO_MOVES if self.var["studio_moves"].get() else []))
         for var, tid in getattr(self, "_studio_traces", []):      # value labels of the old grid
             var.trace_remove("write", tid)
         self._studio_traces = []
         self._studio_row = {}            # bone -> (name label, {actor: [X, Y, Z boxes]}) for the 3D preview's picks
         self._studio_picked = None
         for r, b in enumerate(bones, start=2):
-            nm = ttk.Label(g, text=b + ("  (cm)" if b == rt.STUDIO_POSITION else ""), width=30)
+            moving = b == rt.STUDIO_POSITION or b in rt.STUDIO_MOVES
+            nm = ttk.Label(g, text=b + ("  (cm)" if moving else ""), width=30)
             nm.grid(row=r, column=0, sticky="w", padx=(0, 6))
             self._studio_row[b] = (nm, {0: [], 1: []})
-            lim = STUDIO_POS if b == rt.STUDIO_POSITION else (STUDIO_TURN_LIM if b == rt.STUDIO_TURN else STUDIO_ROT)
+            lim = studio_limit(b)
             for a, col in ((0, 1), (1, 7)):
                 on = two or a == 0
                 for k in range(3):
@@ -1353,6 +1374,11 @@ class App(gui_builder.BuilderTab):
         while b not in listed and i >= 0:
             i = int(parents[i]) if i < len(parents) else -1
             b = names[i] if i >= 0 else None
+        if self.p3d is not None and self.p3d.arrows.get():
+            b = self.p3d.move_row(bone) or rt.STUDIO_POSITION       # Arrows: the row they move
+            if b in rt.STUDIO_MOVES and not self.var["studio_moves"].get():
+                self.var["studio_moves"].set(True)
+                self._studio_rows()
         if b is None:
             self.step_lbl.config(text=f"3D preview: {bone} has no Studio row.")
             return
@@ -1397,7 +1423,10 @@ class App(gui_builder.BuilderTab):
         v = self.studio_vars[(a, b, k)].get()
         self._mirroring = True
         try:
-            self.studio_vars[(a, other, k)].set(v if k == 0 else -v)
+            if b in rt.STUDIO_MOVES:                 # a move: X (sideways) flips, Y and Z stay
+                self.studio_vars[(a, other, k)].set(-v if k == 0 else v)
+            else:                                    # a turn: X stays, Y and Z flip
+                self.studio_vars[(a, other, k)].set(v if k == 0 else -v)
         finally:
             self._mirroring = False
 
@@ -1465,7 +1494,7 @@ class App(gui_builder.BuilderTab):
                     return
             rest = rt.load_skeleton_rest(data.get("skeleton") or pipeline.load_config()["skeleton_xml"])
             self.p3d = preview3d.PreviewWindow(self.root, data, rest, j,
-                                               title=f"{APP_NAME}: 3D preview ({os.path.basename(j['video'])})",
+                                               title=f"{APP_NAME}: 3D preview",
                                                on_pick=self._studio_pick, on_rotate=self._studio_rotate)
         except Exception as e:  # noqa: BLE001
             messagebox.showerror("vid2hkx", f"The 3D preview could not open: {e}")
@@ -1527,6 +1556,11 @@ class App(gui_builder.BuilderTab):
                 v.set(sd in (((acts[a] if a < len(acts) else {}) or {}).get("plant") or []))
         finally:
             self._mirroring = False
+        import retarget as rt
+        if ("studio_moves" in self.var and not self.var["studio_moves"].get() and hasattr(self, "studio_grid")
+                and any(self.studio_vars[(a, b, k)].get() for a in (0, 1) for b in rt.STUDIO_MOVES for k in range(3))):
+            self.var["studio_moves"].set(True)           # values in move rows: show them
+            self._studio_rows()
 
     def _studio_store(self):
         """Keep the grid's values in the adjustment being edited."""
