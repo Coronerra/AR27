@@ -1,14 +1,14 @@
 """vid2hkx pipeline engine: one video in, one ready-to-install OAR animation mod out.
 
 Shared by the GUI (gui.py) and the command line (vid2hkx_cli.py), so a job behaves identically whichever way it's
-started. A job is a plain dict (saved as job.json in the output, so it can be re-run exactly). Steps:
+started. A job is a plain dict (saved as job.json in the work folder, so it can be re-run exactly). Steps:
   1 prepare  copy/trim the video into a space-free work folder (ffmpeg)
   2 body     FAB fab-video (FAB venv)                         -> body.pkl
   3 hands    FAH fah-video (FAH venv), optional               -> hands.pkl
   4 retarget tools/retarget.py, once per body (male/female)   -> <anim>_<body>.xml (+ preview mp4)
   5 checks   per-bone max step, foot drift reported; blockers stop the job
   6 convert  hkxc -> 64-bit SE .hkx
-  7 package  OAR mod folder (+ optional loose files), meta, README, job.json, log
+  7 package  OAR mod folder (+ optional loose files), meta, README; job.json, log, previews stay in the work folder
   8 extras   optional Blender LE export
 """
 import copy
@@ -37,7 +37,7 @@ DEFAULT_JOB = {
     "video": "",                 # input video (any path; spaces are fine)
     "output_dir": "",            # where the mod folder is written
     "mod_name": "",              # default: from the video name
-    "anim_name": "",             # internal animation name, default: from the video name
+    "anim_name": "",             # internal animation name, default: anim_<8 hex> (never the video's name)
     "bodies": ["male", "female"],
     "target_file": "mt_idle.hkx",  # which game animation the OAR submod replaces
     "oar_priority": 2000000000,
@@ -305,12 +305,42 @@ def camera_video(j, camera):
     return (views[camera - 3] or {}).get("video", "") if 0 <= camera - 3 < len(views) else ""
 
 
+def neutral_name(video):
+    """The default animation name: anim_<8 hex>, the same for the same video file (so a re-make overwrites it), but
+    nothing of the video's name in it. Privacy: a video called "Smith family Christmas 2026.mp4" must not name a
+    mod, a file or an OStim scene that people share (Russ, 2026-12-05)."""
+    import hashlib
+    return "anim_" + hashlib.sha256(os.path.abspath(video).lower().encode("utf-8")).hexdigest()[:8]
+
+
 def job_paths(j):
-    """Where a job writes: mod name, animation name, mod folder, work folder (tracking results, people.json)."""
-    base = safe_name(os.path.splitext(os.path.basename(j["video"]))[0])
-    mod = j.get("mod_name") or f"vid2hkx - {base}"
-    anim = safe_name(j.get("anim_name") or base)
+    """Where a job writes: mod name, animation name, mod folder, work folder (tracking results, people.json, and the
+    personal files: job.json, the log, the preview video). Names you type are used as they are; blank ones are
+    neutral (neutral_name), never the video's file name."""
+    anim = safe_name(j.get("anim_name") or neutral_name(j["video"]))
+    mod = j.get("mod_name") or f"AR27 - {anim}"
     return mod, anim, os.path.join(j["output_dir"], mod), os.path.join(j["output_dir"], "_vid2hkx_work", anim)
+
+
+PRIVATE_FILES = ("job.json", "vid2hkx_log.txt")          # + any *preview.mp4: never in a mod folder
+
+
+def keep_private(out_mod, work):
+    """Move personal files an older AR27 left in the mod folder (job.json, the log, preview videos) into the work
+    folder, so they can't be installed or shared with the mod. Returns the names moved."""
+    moved = []
+    if not os.path.isdir(out_mod):
+        return moved
+    os.makedirs(work, exist_ok=True)
+    for f in os.listdir(out_mod):
+        if f in PRIVATE_FILES or f.lower().endswith("preview.mp4"):
+            dst = os.path.join(work, f)
+            if os.path.exists(dst):
+                base, ext = os.path.splitext(f)
+                dst = os.path.join(work, f"{base}_old{ext}")
+            shutil.move(os.path.join(out_mod, f), dst)
+            moved.append(f)
+    return moved
 
 
 def source_key(j, video=None):
@@ -477,7 +507,9 @@ class Job:
                              "shorter mod name.")
         os.makedirs(out_mod, exist_ok=True)
         os.makedirs(work, exist_ok=True)
-        self._logfile = open(os.path.join(out_mod, "vid2hkx_log.txt"), "a", encoding="utf-8")
+        # the mod folder gets only what the game needs: job.json (the video's path, your user name), the log (paths,
+        # this PC) and the preview video (the source video's own frames) stay in the work folder (Russ, 2026-12-05)
+        self._logfile = open(os.path.join(work, "vid2hkx_log.txt"), "a", encoding="utf-8")
         t0 = time.time()
         import sysmon
         mon = sysmon.Monitor(every=1.0)          # peak GPU memory / RAM for the log (what this PC needed)
@@ -487,7 +519,11 @@ class Job:
             self.log("this PC: " + ", ".join(x for x in (
                 f"{g[0]} ({g[2]:.0f} GB)" if g else "GPU not readable (nvidia-smi)",
                 f"RAM {r[1]:.0f} GB" if r else "") if x))
-            with open(os.path.join(out_mod, "job.json"), "w", encoding="utf-8") as f:
+            moved = keep_private(out_mod, work)
+            if moved:
+                self.log("privacy: moved " + ", ".join(moved) + " (made by an older AR27) out of the mod folder into "
+                         "the work folder")
+            with open(os.path.join(work, "job.json"), "w", encoding="utf-8") as f:
                 json.dump(j, f, indent=2)
             # retarget runs in this process: it needs FAB_HOME (SMPL) and the FAB repo (SMPL loader)
             os.environ["FAB_HOME"] = os.path.join(self.cfg["toolchain_root"], "cache", "fab")
@@ -598,7 +634,7 @@ class Job:
                              f"check the preview.")
                 built[body] = (xml, info, chk)
                 if j.get("preview", True) and bi == 0:
-                    pv = os.path.join(out_mod, f"{anim}_preview.mp4")
+                    pv = os.path.join(work, f"{anim}_preview.mp4")
                     rt.preview(pv, names, parents, out_t, out_q, j.get("fps", 30.0), clip)
                     self.log(f"preview: {pv}")
             self._save_preview(work, names, parents, j.get("fps", 30.0), pre, "bodies", skel_xml,
@@ -773,7 +809,8 @@ class Job:
         args += ["-i", video]
         if j.get("trim_end", 0) > 0:
             args += ["-t", f"{max(0.1, j['trim_end'] - j.get('trim_start', 0)):.3f}"]
-        args += ["-an", "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", clip]
+        args += ["-an", "-map_metadata", "-1", "-map_chapters", "-1", "-c:v", "libx264", "-crf", "16",
+                 "-pix_fmt", "yuv420p", clip]
         if not reuse:
             self._run(args, self._env(), f"prepare{label}")
             with open(src_file, "w", encoding="utf-8") as f:
@@ -934,7 +971,7 @@ class Job:
                     shutil.copy2(hkx, loose)
                     self.log(f"vanilla replacement: {os.path.relpath(loose, out_mod)}")
         lines = [mod, "=" * len(mod), "",
-                 f"Animation made with AR27 on {datetime.date.today()} from: {os.path.basename(j['video'])}",
+                 f"Animation made with AR27 on {datetime.date.today()}.",
                  "Files: " + ", ".join(os.path.basename(p) for p in plain.values()) + " (Skyrim SE, XPMSSE skeleton)."]
         if j.get("vanilla_replace") and j.get("target_file"):
             lines += ["", f"Also placed as a vanilla replacement for {j['target_file']} (male: meshes/actors/character/"
@@ -1013,7 +1050,7 @@ class Job:
             built.append((xml, info))
             actors.append((out_t, out_q, f"{ai + 1}{'M' if sex[pid] == 'male' else 'F'}"))
         if j.get("preview", True):
-            pv = os.path.join(out_mod, f"{anim}_scene_preview.mp4")
+            pv = os.path.join(work, f"{anim}_scene_preview.mp4")
             rt.preview_group(pv, names, parents, actors, fps, clip)
             self.log(f"preview: {pv}")
         # convert + package (shared with the "test pack from .hkx" tool: ostim_pack.py)
@@ -1025,12 +1062,12 @@ class Job:
             hkx_files.append(hkx)
         self._step(6)
         import ostim_pack
-        title = j.get("scene_name") or os.path.splitext(os.path.basename(j["video"]))[0].replace("_", " ")
+        title = j.get("scene_name") or f"AR27 {anim}"
         res = ostim_pack.write_pack(
             out_mod, pack, title, hkx_files, [sex[pid] for pid in order], built[0][1]["duration"],
             lambda x, h: self._run([self.cfg["hkxc"], "convert", "-i", x, "-o", h, "-v", "amd64"], self._env(),
                                    "convert"),
-            work, f"made with AR27 from {os.path.basename(j['video'])}", tags_extra=("fromvideo",),
+            work, "made with AR27", tags_extra=("fromvideo",),
             intent=j.get("ostim_intent", "platonic"), description=j.get("ostim_description", ""),
             any_sex=[bool((j.get("person_any") or {}).get(str(pid))) for pid in order],
             readme_extra=("", "Licences: animations generated with FAB/FAH model outputs, which are licensed for "
@@ -1061,7 +1098,7 @@ class Job:
 
     def _write_readme(self, out_mod, mod, anim, j, built):
         lines = [f"{mod}", "=" * len(mod), "",
-                 f"Made with vid2hkx on {datetime.date.today()} from: {os.path.basename(j['video'])}",
+                 f"Made with AR27 on {datetime.date.today()}.",   # never the video's name (privacy)
                  f"Replaces: {j['target_file']} (via Open Animation Replacer, priority {j['oar_priority']}, "
                  f"conditions: {j.get('oar_conditions', 'everyone')})",
                  "Bodies: " + ", ".join(built), "",

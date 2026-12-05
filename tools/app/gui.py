@@ -2396,7 +2396,7 @@ class App(gui_builder.BuilderTab):
 
     def _open_preview(self):
         if self.last_result:
-            d = self.last_result["mod_dir"]
+            d = self.last_result.get("work_dir") or self.last_result["mod_dir"]   # previews live in the work folder
             pv = [f for f in os.listdir(d) if f.endswith("preview.mp4")]
             if pv:
                 os.startfile(os.path.join(d, pv[0]))

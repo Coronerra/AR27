@@ -213,14 +213,18 @@ def write_pack(out_mod, pack, title, hkx_files, sexes, length, convert, work, so
 # ---------- install zip ----------
 
 def make_mod_zip(out_mod, log=print):
-    """<output folder>/<mod name>.zip with everything in the mod folder (Russ: the zip contains it all), ready for
-    a mod manager (MO2: Install a new mod from an archive; Vortex: drag it in). Python's own zipfile."""
+    """<output folder>/<mod name>.zip with the mod folder's game files, ready for a mod manager (MO2: Install a new
+    mod from an archive; Vortex: drag it in). Python's own zipfile. Never the personal files (job.json, the log,
+    preview videos: they hold the video's path and frames), even if an older AR27 left them there (Russ,
+    2026-12-05)."""
     import zipfile
     dst = os.path.join(os.path.dirname(out_mod), os.path.basename(out_mod) + ".zip")
     n = 0
     with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as z:
         for root, _dirs, files in os.walk(out_mod):
             for f in files:
+                if f in ("job.json", "vid2hkx_log.txt") or f.lower().endswith(".mp4"):
+                    continue
                 p = os.path.join(root, f)
                 z.write(p, os.path.relpath(p, out_mod))
                 n += 1
@@ -300,7 +304,7 @@ def test_pack_from_hkx(files, sexes, scene_name, output_dir, hkxc, mod_name=None
     os.makedirs(out_mod, exist_ok=True)
     res = write_pack(out_mod, pack, scene_name, ready, [sexes[i] for i in order], length,
                      lambda x, h: _hkxc(hkxc, x, h, "amd64"), work,
-                     "from " + ", ".join(os.path.basename(files[i]) for i in order), tags_extra=("testpack",),
+                     "made with AR27 (Pack builder)", tags_extra=("testpack",),
                      intent=intent, description=description)
     log(f"test pack '{pack}' -> {out_mod}" + ("" if res["ostim_hub"] else
                                               " (no AR27 menu entry for this cast: start it by id)"))

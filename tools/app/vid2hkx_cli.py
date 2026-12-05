@@ -1,7 +1,7 @@
 """vid2hkx command line: the same engine as the GUI, for scripting, batch runs, and for Claude.
 
   python vid2hkx_cli.py --video clip.mp4 --out D:\\mods [--bodies male,female] [--target mt_idle.hkx] ...
-  python vid2hkx_cli.py --job "D:\\mods\\vid2hkx - clip\\job.json"           # re-run a saved job exactly
+  python vid2hkx_cli.py --job "D:\\mods\\_vid2hkx_work\\anim_1a2b3c4d\\job.json"  # re-run a saved job exactly
   python vid2hkx_cli.py --job job.json --set loop_blend=0 --set tweaks.male.floor=2
 
 Run it with the FAB venv's Python (D:\\vid2hkx\\.venv\\Scripts\\python.exe); vid2hkx.bat does that for you.
@@ -11,7 +11,7 @@ The run lists the ids and saves a labelled picture; the re-run reuses the tracki
 OStim scene (1-4 people; more than 2 not advised):  --output ostim --sex 0=male,1=female[,2=skip]
   [--actors 0=1,1=2] [--scene-name "Ballroom dance"]. Files are named <scene>_1M.hkx, _2F.hkx ...
 OStim test pack from animations you already have (no video; SE or LE .hkx, one per actor):
-  python vid2hkx_cli.py --hkx him.hkx --hkx her.hkx --hkx-sex male,female --scene-name "My dance" --out D:\mods
+  python vid2hkx_cli.py --hkx him.hkx --hkx her.hkx --hkx-sex male,female --scene-name "My dance" --out D:\\mods
 """
 import argparse
 import json
@@ -37,7 +37,7 @@ def parse_match(txt):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="vid2hkx: video -> Skyrim SE animation mod (OAR)")
-    ap.add_argument("--job", help="job.json to load (e.g. from a previous run's output folder)")
+    ap.add_argument("--job", help="job.json to load (e.g. from a previous run's work folder)")
     ap.add_argument("--video")
     ap.add_argument("--out", dest="output_dir")
     ap.add_argument("--mod-name")
@@ -65,7 +65,7 @@ def main(argv=None):
         ap.add_argument(f"--match{n}", help=f"camera angles: who is who in camera {n}, its id = first-video id or "
                                             f"skip, e.g. 0=1,1=0")
         ap.add_argument(f"--ignore{n}", help=f"camera {n}'s person ids to leave out, e.g. 2")
-    ap.add_argument("--scene-name", help="OStim scene display name (default: from the video name)")
+    ap.add_argument("--scene-name", help="OStim scene display name (default: AR27 <animation name>)")
     ap.add_argument("--intent", help='OStim: OStimNet intent tag(s), typed freely (default "platonic")')
     ap.add_argument("--description", help="OStim: scene description for OStimNet/SkyrimNet (default: automatic)")
     ap.add_argument("--hkx", action="append", default=[], metavar="FILE",

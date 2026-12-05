@@ -94,7 +94,8 @@ Keep pieces short. For OStim, chain several short scenes with *Next* buttons ins
    - **Video:** choose your clip with *Browse*, or drag it onto the drop zone.
    - **Output folder:** choose where the mod is written. A folder inside your mod manager's mods folder, or any
      folder you will install from, works.
-   - **Mod name:** optional. Leave it blank to use the video's name.
+   - **Mod name:** optional. Leave it blank for a neutral name like `AR27 - anim_4c6741d1` (never the video's
+     name: see *Privacy* in section 7).
 3. **2. OAR mod:**
    - **Bodies:** tick *Male*, *Female* or both. Each body gets its own file, tuned for its shoulders.
    - **Replaces:** *Standing idle (mt_idle.hkx)* is the easiest to test, because you see it as soon as you stand
@@ -326,7 +327,7 @@ another: each new scene is **added** to the pack next to the earlier ones, and i
 AR27 icon. Run Pandora after every change. Things to know:
 - give each scene its own **Scene name**: the window keeps the last one, and two scenes with the same name look
   the same in OStim's menu;
-- the pack's `README_AR27_OStim.txt`, `job.json` and `vid2hkx_log.txt` describe only the **latest** scene;
+- the pack's `README_AR27_OStim.txt` describes only the **latest** scene;
 - to take a scene out, delete its four parts (they all carry the scene id, `AR27_<name>`): the folder
   `meshes/actors/character/animations/AR27_<name>`, the file
   `meshes/actors/character/behaviors/FNIS_AR27_<name>_Behavior.hkx`, the file
@@ -482,6 +483,23 @@ player, or only NPCs.
 **When you check it**, look at it from the **front and the side**. Problems such as leaning, sliding feet or wrong
 spacing often only show from one angle.
 
+### Privacy: nothing of your video goes into the mod
+
+A mod is made to be shared, so AR27 keeps everything that could point back to your video out of it:
+
+- **Names:** if you leave Mod name, Animation name and Scene name blank, they are neutral (`anim_4c6741d1`),
+  never the video's file name. A video called "Smith family Christmas.mp4" gives no hint of that. Names you
+  type yourself are used as you type them.
+- **The mod folder and its zip hold only game files:** the animations (.hkx: bone movements only, no picture,
+  no file names, no dates), the behaviour and scene files, meta.ini and a short README with the date it was made.
+- **Kept on your PC, in the work folder** `<output folder>\_vid2hkx_work\<animation name>\`: `job.json` (the video's path, which
+  contains your Windows user name), the log (paths, your PC's graphics card) and the preview videos (they show
+  the frames of your video). Delete that folder whenever you like; AR27 only re-tracks the video next time.
+- **Your video's own metadata** (the phone, the date, a GPS location) is dropped from the working copy AR27 makes.
+- A mod folder made by an earlier AR27 may still hold `job.json`, the log or a preview video: the next Make into
+  that folder moves them to the work folder, and the zip never includes them. Mods made before 0.0.9 keep their
+  old names (often the video's name): rename them, or make them again, before you share them.
+
 ## 8. Making it look better
 
 **Re-running is fast:** move a slider and press the *Make ...* button again; a re-run takes seconds. Then compare the
@@ -504,7 +522,8 @@ previews.
 *Reset to male/female preset* puts that body's sliders back.
 
 **Save job...** saves every setting to a `.json` file, so you can redo or share it later. **Load job...** brings
-the settings back. Every mod folder also contains the `job.json` that made it.
+the settings back. Every job also saves the `job.json` that made it in its work folder,
+`<output folder>\_vid2hkx_work\<animation name>\` (not in the mod, see *Privacy* in section 7).
 
 <a id="the-studio"></a>
 ### The Studio: bone by bone
@@ -592,9 +611,9 @@ isn't a number, the old value comes back.
 | Tabs | Animation / OAR mod / OStim pack | What you're making. Each tab shows its own settings (2.) next to the shared options (3.) |
 | 1. Video and output | Video / Browse / drop zone | The source video (hidden for OStim packs made from .hkx files) |
 | | Output folder | Where the mod folder and its `<mod name>.zip` are written (plus a `_vid2hkx_work` folder with intermediate files) |
-| | Mod name | The mod's folder name (blank = from the video name) |
+| | Mod name | The mod's folder name (blank = `AR27 - <animation name>`) |
 | 2. Animation (tab) | Bodies: Male / Female | One file per ticked body |
-| | Animation name | The file names: `<name>_male.hkx`, `<name>_female.hkx` (blank = from the video name) |
+| | Animation name | The file names: `<name>_male.hkx`, `<name>_female.hkx` (blank = a neutral `anim_<8 letters/digits>`, never the video's name) |
 | | Also place it as a vanilla replacement for | Also copies the files to the game's own path for that animation (male: `animations\<file>`, female: `animations\female\<file>`) |
 | | Also make a zip | Also makes `<mod name>.zip` with everything in the folder (the OAR and OStim tabs always do) |
 | 2. OAR mod (tab) | Bodies: Male / Female | One file per ticked body. OAR picks the right one for each character |
@@ -607,7 +626,7 @@ isn't a number, the old value comes back.
 | | Match the game's animation, In place, Face forward | Fit the clip to the game's own version of the animation it replaces (length, attack hit time, footsteps) |
 | | From / To / Impact (▸) / Hit in game | The part of the clip to use, the impact moment (s; ▸ takes the video's current time), the game's hit time if not found |
 | 2. OStim scene (tab) | From | *the video (1-4 people)* or *.hkx files I already have* |
-| | Scene name | The OStim scene name (blank = from the video or file name) |
+| | Scene name | The OStim scene name (blank = `AR27 <animation name>`; in the Pack builder, the first file's name) |
 | | OStimNet intent | Intent tag(s) for OStimNet, free text, default *platonic* (section 5) |
 | | Scene description | What happens, for OStimNet / SkyrimNet (blank = automatic) |
 | | Actor rows (.hkx) | One file per actor + male / female / any; *+ Add actor*, *Remove last* |
@@ -656,7 +675,7 @@ isn't a number, the old value comes back.
 **In the program**
 
 The **This PC** bars at the bottom right show GPU memory, GPU load and RAM for the whole PC, live. Every job's log
-(`vid2hkx_log.txt`) also records your GPU and RAM at the start and the **peak use** at the end, so include it when you
+(`vid2hkx_log.txt`, in the work folder) also records your GPU and RAM at the start and the **peak use** at the end, so include it when you
 report a problem: it shows how close your PC came to its limits.
 
 | What you see | What to do |
@@ -671,7 +690,7 @@ report a problem: it shows how close your PC came to its limits.
 | "...takes at most 4" | Leave some people out with **–** |
 | The scene doesn't show for two men (or two women) | It was made for a man and a woman. Remake it with **any sex** ticked on the role that can be played by either |
 | It stops or crashes during body tracking, and *This PC* shows GPU memory or RAM at red | The PC ran out of memory. Close other programs that use the graphics card (games, browsers with video), or use a shorter clip (trim it) |
-| Anything else that failed | The Log shows the reason. The mod folder's `vid2hkx_log.txt` has the full record; include it when you report a problem |
+| Anything else that failed | The Log shows the reason. The work folder's `vid2hkx_log.txt` (`<output folder>\_vid2hkx_work\<animation name>\`) has the full record; include it when you report a problem |
 
 **In game**
 
@@ -691,7 +710,7 @@ AR27 install:
 
 ```
 python tools\app\vid2hkx_cli.py --video clip.mp4 --out D:\mods [--output animation|oar|ostim] [--bodies male,female] [--target mt_idle.hkx]
-python tools\app\vid2hkx_cli.py --job "D:\mods\<mod>\job.json"              (re-run a saved job)
+python tools\app\vid2hkx_cli.py --job "D:\mods\_vid2hkx_work\<anim>\job.json"  (re-run a saved job)
 python tools\app\vid2hkx_cli.py --job job.json --set loop_blend=0             (change any setting)
 python tools\app\vid2hkx_cli.py --video two.mp4 --out D:\mods --output ostim --sex 0=male,1=female[,2=skip]
     [--actors 0=1,1=2] [--any-sex 1] --scene-name "Dance"
