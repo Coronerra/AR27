@@ -576,6 +576,8 @@ class PreviewWindow:
         """The Studio move row for a clicked bone: the bone itself or its nearest parent that can be moved (knee,
         foot, elbow, hand, shoulder, head), else None (= the whole body)."""
         names, parents = self.data["names"], self.data["parents"]
+        if bone == "NPC Neck [Neck]":
+            bone = "NPC Head [Head]"                     # a click on the neck means the head
         i = self._idx.get(bone, -1) if bone else -1
         while i >= 0 and names[i] not in rt.STUDIO_MOVE_BONES:
             i = int(parents[i])
@@ -865,6 +867,9 @@ class PreviewWindow:
         else:
             self._select([item])
         self.picked = None if person else (self.gz[0], self._idx.get(self.gz[1])) if self.gz[1] else None
+        if self.arrows.get() and not person and self.move_row(item[1]) is None:
+            self.status.config(text=f"{item[1]} can't be moved on its own: the arrows move the whole person. "
+                                    "Movable: head, shoulders, elbows, hands, knees, feet.")
         self.redraw()
         if self.on_pick and not person and item in self.sel:
             self.on_pick(hit[0], self.data["names"][hit[1]])

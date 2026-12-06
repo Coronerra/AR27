@@ -696,6 +696,11 @@ into the Studio.
 - The limb bends to reach the new spot; bones keep their length, so a knee or elbow moves on a curve around the hip
   or shoulder (a little sideways too), and its foot or hand stays where it was. A moved foot or hand bends the whole
   leg or arm to reach it.
+- The **head** moves exactly where you drag it (up to 15 cm): the neck stretches or shrinks a little. Use it when
+  your game heads are bigger or smaller than the people's in the video (heads touching, a hand on a head). A click
+  on the neck picks the head too.
+- The spine, hips, collarbones and thighs can't be moved on their own: clicking one keeps the arrows on the whole
+  person, and the line under the view says so. Turn those bones with the rings instead.
 - What it's for: **your bodies are not the ones in the video.** A thin man's knee resting on hers sinks into a
   thicker body in the game: lift his knee (or lower hers) a few cm until they just touch. Everyone's bodies differ,
   so check it on yours in the 3D preview with **Meshes** on.

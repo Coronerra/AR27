@@ -1397,6 +1397,8 @@ STUDIO_MOVE_BONES = ["NPC Head [Head]",
 STUDIO_MOVES = [b + MOVE_SUFFIX for b in STUDIO_MOVE_BONES]
 MOVE_KEEP_END = {"NPC L Calf [LClf]": "NPC L Foot [Lft ]", "NPC R Calf [RClf]": "NPC R Foot [Rft ]",
                  "NPC L Forearm [LLar]": "NPC L Hand [LHnd]", "NPC R Forearm [RLar]": "NPC R Hand [RHnd]"}
+MOVE_SHIFT = {"NPC Head [Head]"}   # moved itself (the neck stretches / shrinks a little): head-size fixes need exact
+                                   # up / down, which bending the neck can't give (Russ, 2026-12-05)
 MOVE_IK = {"NPC L Foot [Lft ]": ("NPC L Thigh [LThg]", "NPC L Calf [LClf]"),
            "NPC R Foot [Rft ]": ("NPC R Thigh [RThg]", "NPC R Calf [RClf]"),
            "NPC L Hand [LHnd]": ("NPC L UpperArm [LUar]", "NPC L Forearm [LLar]"),
@@ -1407,8 +1409,8 @@ def studio_move(names, parents, out_t, out_q, moves, weight=None):
     """The Studio's move rows: moves {bone: [x, y, z] cm} (the animation's axes: X right, Y forward, Z up), in place.
     Knee / elbow (Calf, Forearm): the thigh / upper arm turns so the joint moves; the shin / forearm turns back toward
     where the foot / hand was (they stay close to their place, turned as before). Foot / hand: the whole leg / arm
-    reaches for the new spot (two-bone IK, hip / shoulder fixed; the foot / hand keeps its turn). Head, shoulder
-    (UpperArm): the neck / clavicle turns. Bones keep their length, so only the part of a move the limb can make
+    reaches for the new spot (two-bone IK, hip / shoulder fixed; the foot / hand keeps its turn). Head (MOVE_SHIFT):
+    moved itself, exactly, the neck stretching a little. Shoulder (UpperArm): the clavicle turns. Bones keep their length, so only the part of a move the limb can make
     happens (the log says how much). weight: optional (frames,) 0-1 (a Studio range). Returns log lines."""
     T = len(out_t)
     w = np.ones(T) if weight is None else np.clip(np.asarray(weight, float)[:T], 0.0, 1.0)
@@ -1422,7 +1424,9 @@ def studio_move(names, parents, out_t, out_q, moves, weight=None):
         d = np.array([x, y, z]) / CM_PER_UNIT
         wp, wq = fk_world(names, parents, out_t, out_q)
         before = wp[:, b].copy()
-        if bone in MOVE_IK and all(n in idx for n in MOVE_IK[bone]):
+        if bone in MOVE_SHIFT:
+            out_t[:, b] += wq[parents[b]].inv().apply(w[:, None] * d)     # world move -> the parent's frame
+        elif bone in MOVE_IK and all(n in idx for n in MOVE_IK[bone]):
             i_s, i_e = idx[MOVE_IK[bone][0]], idx[MOVE_IK[bone][1]]
             S, E, H = wp[:, i_s], wp[:, i_e], wp[:, b]
             E2, H2 = two_bone_ik(S, E, H, H + w[:, None] * d)

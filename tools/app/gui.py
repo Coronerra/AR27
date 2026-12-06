@@ -52,7 +52,7 @@ def studio_limit(row):
     if row == rt.STUDIO_POSITION:
         return STUDIO_POS
     if row in rt.STUDIO_MOVES:
-        return STUDIO_MOVE_LIM
+        return STUDIO_HEAD_LIM if row.startswith("NPC Head") else STUDIO_MOVE_LIM
     return STUDIO_TURN_LIM if row == rt.STUDIO_TURN else STUDIO_ROT
 
 
@@ -77,6 +77,7 @@ STUDIO_ROT, STUDIO_POS = 45, 150       # slider ranges: degrees for a bone, cm f
                                        # turning a couple 180 deg about their centre moves each one ~65 cm)
 STUDIO_TURN_LIM = 180                  # Whole body (turn): degrees
 STUDIO_MOVE_LIM = 30                   # move rows (knee, foot, hand ... "(move)"): cm
+STUDIO_HEAD_LIM = 15                   # the head's move row: cm (the neck stretches)
 STUDIO_AXES = ("X", "Y", "Z")
 TARGETS = [  # (label, file). Any other file name can be typed in.
     ("Standing idle (mt_idle.hkx)", "mt_idle.hkx"),
