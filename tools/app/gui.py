@@ -159,7 +159,8 @@ class App(gui_builder.BuilderTab):
         self._pv_geom = None
         self._pv_fps = 30.0
         root.title(f"{APP_NAME}: Converter v{APP_VERSION}")
-        root.geometry("1420x1025")      # fits a 1080p screen with the taskbar
+        # fits a 1080p screen with the taskbar; wide enough for the Studio's rows (2026-12-06), never wider than the screen
+        root.geometry(f"{min(1560, root.winfo_screenwidth() - 20)}x{min(1025, root.winfo_screenheight() - 50)}")
         root.minsize(1240, 760)
         self._apply_theme()
         try:                                # the AR27 icon in the title bar and the taskbar
@@ -447,9 +448,9 @@ class App(gui_builder.BuilderTab):
         Tooltip(bnp, "Start clean: every setting back to the default, and the remembered last job (video, folders, "
                      "names, description, Studio) wiped. Files you already made are not touched.")
         self.btn_open = ttk.Button(act, text="Open output folder", command=self._open_out, state="disabled")
-        self.btn_open.pack(side="right")
+        self.btn_open.pack(side="right", before=self.btn_go)        # kept whole in a narrow window
         self.btn_prev = ttk.Button(act, text="Open preview", command=self._open_preview, state="disabled")
-        self.btn_prev.pack(side="right", padx=4)
+        self.btn_prev.pack(side="right", padx=4, before=self.btn_go)
         self.tabs.bind("<<NotebookTabChanged>>", self._on_tab)
         self._on_tab()
         self.prog = ttk.Progressbar(main, maximum=len(pipeline.STEPS))
@@ -1444,15 +1445,11 @@ class App(gui_builder.BuilderTab):
                                  else None)
             cb.pack(side="left", padx=(14, 0))
             Tooltip(cb, tip)
-        ttk.Button(top, text="Reset all", command=self._studio_reset).pack(side="right")
-        for text, redo, tip in (("Redo", True, "Redo what Undo took back (Ctrl+Y)."),
-                                ("Undo", False, "Take back the last change: a drag, a slider, a range, a pose key, "
-                                                "a cut (Ctrl+Z, here and in the 3D view).")):
-            ub = ttk.Button(top, text=text, width=6, command=lambda r=redo: self._undo_step(r))
-            ub.pack(side="right", padx=(0, 4))
-            Tooltip(ub, tip)
+        # the buttons first in the packing order: a narrow window squeezes the tick boxes, never "3D preview..."
+        # (Russ, 2026-12-06: "I almost thought we lost the preview button")
+        ttk.Button(top, text="Reset all", command=self._studio_reset).pack(side="right", before=self.studio_for)
         pb = ttk.Button(top, text="3D preview...", command=self._open_preview3d, style="Accent.TButton")
-        pb.pack(side="right", padx=(0, 8))
+        pb.pack(side="right", padx=(0, 8), before=self.studio_for)
         Tooltip(pb, "See the animation with these settings, live, before exporting: every Studio and Partners slider "
                     "updates it. Make the animation once first (the preview starts from that run).")
         adj = ttk.Frame(mid)
@@ -1505,6 +1502,12 @@ class App(gui_builder.BuilderTab):
         help_.pack(fill="x", pady=(2, 4))
         plant = ttk.Frame(mid)
         plant.pack(fill="x", pady=(0, 4))
+        for text, redo, tip in (("Redo", True, "Redo what Undo took back (Ctrl+Y)."),
+                                ("Undo", False, "Take back the last change: a drag, a slider, a range, a pose key, "
+                                                "a cut (Ctrl+Z, here and in the 3D view).")):
+            ub = ttk.Button(plant, text=text, width=6, command=lambda r=redo: self._undo_step(r))
+            ub.pack(side="right", padx=(4, 0))
+            Tooltip(ub, tip)
         ttk.Label(plant, text="Plant on the ground:").pack(side="left")
         self.plant_vars = {}
         for a in (0, 1):

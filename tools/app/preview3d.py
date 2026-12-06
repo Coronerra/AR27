@@ -7,6 +7,7 @@ save_preview -> <work>/preview.npz). The preview re-applies, in the same order a
 OStim scene: partner position -> keep bodies apart -> join hands -> Studio -> loop blend; Animation/OAR: Studio.
 So what you see is what Make again exports."""
 import os
+import re
 
 import numpy as np
 import tkinter as tk
@@ -371,8 +372,27 @@ class PreviewWindow:
         self.picked = None                # (actor index, bone index) shown in gold
         self.top = tk.Toplevel(root)
         self.top.title(title)
-        self.top.geometry("1000x900")      # the rows under the view need it (2026-12-05: + the Chain row)
+        sw, sh = self.top.winfo_screenwidth(), self.top.winfo_screenheight()
+        self.top.geometry(f"{min(1100, sw - 40)}x{min(920, sh - 80)}")     # every row fits (2026-12-06)
         self.top.configure(bg="#0b0f14")
+        # the rows under the view (Russ, 2026-12-06: "maybe a scroll bar at the bottom of the preview section ... an up
+        # and down scroll bar as well with a word wrap style setup"): one panel at the bottom; its rows wrap onto the
+        # next line when the window is narrow (_flow), and it scrolls up and down when it is taller than the room left
+        # under the view (the view keeps at least VIEW_MIN pixels)
+        outer = tk.Frame(self.top, bg="#0b0f14")
+        outer.pack(side="bottom", fill="x")
+        cv = tk.Canvas(outer, bg="#0b0f14", highlightthickness=0, height=10)
+        ys = ttk.Scrollbar(outer, orient="vertical", command=cv.yview)
+        cv.configure(yscrollcommand=ys.set)
+        cv.pack(side="left", fill="x", expand=True)
+        self.ctl = tk.Frame(cv, bg="#0b0f14")
+        self._ctl_win = cv.create_window(0, 0, window=self.ctl, anchor="nw")
+        self._ctl_cv, self._ctl_ys, self._ys_on, self._flow_bars, self._flow_after = cv, ys, False, [], None
+        self.ctl.bind("<Configure>", lambda _e: self._panel_fit())
+        cv.bind("<Configure>", lambda _e: self._flow_soon())
+        self.top.bind("<Configure>", lambda e: self._panel_fit() if e.widget is self.top else None, add="+")
+        cv.bind("<Enter>", lambda _e: self.top.bind_all("<MouseWheel>", self._panel_wheel))
+        cv.bind("<Leave>", lambda _e: self.top.unbind_all("<MouseWheel>"))
         self.world, self.frame, self.playing = None, 0, False
         self.pairs = drawn_bones(data["names"], data["parents"])
         self.xpairs = extra_bones(data["names"], data["parents"])
@@ -390,7 +410,7 @@ class PreviewWindow:
             self.view = None
             tk.Label(self.top, text=f"3D preview needs PyOpenGL + pyopengltk (re-run the installer).\n{e}",
                      bg="#0b0f14", fg="#e5534b").pack(fill="both", expand=True)
-        bar = ttk.Frame(self.top)
+        bar = ttk.Frame(self.ctl)
         bar.pack(fill="x", padx=8, pady=6)
         self.btn = ttk.Button(bar, text="Play", width=7, command=self.toggle)
         self.btn.pack(side="left")
@@ -411,7 +431,7 @@ class PreviewWindow:
             for i, sx in enumerate(data["sexes"]):
                 ttk.Radiobutton(bar, text=sx, value=str(i), variable=self.show,
                                 command=self.redraw).pack(side="left", padx=2)
-        bar2 = ttk.Frame(self.top)
+        bar2 = ttk.Frame(self.ctl)
         bar2.pack(fill="x", padx=8, pady=(0, 4))
         ttk.Label(bar2, text="Show:").pack(side="left")
         for var, text in ((self.show_skel, "Skeleton"), (self.show_mesh, "Meshes"), (self.show_tex, "Textures")):
@@ -431,7 +451,7 @@ class PreviewWindow:
             ttk.Checkbutton(bar2, text="Sway", variable=self.sway, command=lambda: self._gizmo("sway")).pack(
                 side="left", padx=2)
             self._bar2 = bar2
-            self.sway_bar = ttk.Frame(self.top)        # shown under bar2 while Sway is on
+            self.sway_bar = ttk.Frame(self.ctl)        # shown under bar2 while Sway is on
             ttk.Label(self.sway_bar, text="Sway (dashed rings: drag = how far it swings back and forth):").pack(
                 side="left")
             ttk.Label(self.sway_bar, text="every").pack(side="left", padx=(8, 2))
@@ -455,7 +475,7 @@ class PreviewWindow:
                 ttk.Radiobutton(bar2, text=text, value=val, variable=self.turn_about,
                                 command=self.redraw).pack(side="left", padx=2)
         if on_rotate is not None and on_adjust is not None:
-            bar3 = ttk.Frame(self.top)
+            bar3 = ttk.Frame(self.ctl)
             bar3.pack(fill="x", padx=8, pady=(0, 4))
             ttk.Label(bar3, text="Edits apply to:").pack(side="left")
             self.adj_combo = ttk.Combobox(bar3, state="readonly", width=24, values=["Whole clip"])
@@ -482,7 +502,7 @@ class PreviewWindow:
             b.pack(side="left", padx=2)
             self.adj_widgets.append(b)
             # pose keys (Russ, 2026-12-05): pose the bones at a moment, say when the move starts, AR27 fills it in
-            bar5 = ttk.Frame(self.top)
+            bar5 = ttk.Frame(self.ctl)
             bar5.pack(fill="x", padx=8, pady=(0, 4))
             ttk.Label(bar5, text="Pose keys:").pack(side="left")
             ttk.Button(bar5, text="+ Pose key here", command=lambda: self.on_adjust("key", self.now())).pack(
@@ -500,7 +520,7 @@ class PreviewWindow:
             ttk.Button(bar5, text="Redo", command=lambda: self.on_adjust("redo", None)).pack(side="right", padx=2)
             ttk.Button(bar5, text="Undo", command=lambda: self.on_adjust("undo", None)).pack(side="right", padx=2)
         if on_adjust is not None and length_vars is not None:
-            bar4 = ttk.Frame(self.top)
+            bar4 = ttk.Frame(self.ctl)
             bar4.pack(fill="x", padx=8, pady=(0, 4))
             ttk.Label(bar4, text="Length:").pack(side="left")
             for key, text in (("start", "Cut start here"), ("end", "Cut end here")):
@@ -532,7 +552,7 @@ class PreviewWindow:
                     side="left", padx=8)
         # chaining + where the bone is (Russ, 2026-12-05: "exact coordinates of all bones with a zero, zero, zero
         # being at the middle of the scene on the ground ... show the coordinate somewhere while they are working")
-        bar6 = ttk.Frame(self.top)
+        bar6 = ttk.Frame(self.ctl)
         bar6.pack(fill="x", padx=8, pady=(0, 4))
         if on_adjust is not None and length_vars is not None and "chain_from" in length_vars:
             ttk.Label(bar6, text="Chain:").pack(side="left")
@@ -557,10 +577,10 @@ class PreviewWindow:
             traces = [(k, length_vars[k].trace_add("write", _chain_note)) for k in ("chain_from", "chain_into")]
             self.chain_lbl.bind("<Destroy>", lambda _e: [length_vars[k].trace_remove("write", tr) for k, tr in traces])
             _chain_note()
-        self.coord_lbl = ttk.Label(bar6, text="", foreground="#d9b45a", font=("Consolas", 9))
+        self.coord_lbl = ttk.Label(bar6, text="", foreground="#d9b45a", font=("Consolas", 9), width=62)
         self.coord_lbl.pack(side="right")
         # messages on their own line (the rows above are full at the window's usual width)
-        msg = ttk.Frame(self.top)
+        msg = ttk.Frame(self.ctl)
         msg.pack(fill="x", padx=8, pady=(0, 2))
         ttk.Button(msg, text="Game folders...", command=self._settings).pack(side="right")
         self.adj_info = ttk.Label(msg, text="", foreground="#d9b45a")
@@ -579,8 +599,10 @@ class PreviewWindow:
                 if on_rotate is not None else
                 "Click a bone: the Studio jumps to it  |  drag: turn  |  middle- or right-drag: move  |  wheel: zoom  |  Studio "
                 "and Partners sliders update this view")
-        ttk.Label(self.top, text=hint, foreground="#8b97a5", background="#0b0f14", wraplength=980,
-                  justify="left").pack(anchor="w", padx=8, pady=(0, 6))
+        self._hint = ttk.Label(self.ctl, text=hint, foreground="#8b97a5", background="#0b0f14", wraplength=980,
+                               justify="left")
+        self._hint.pack(anchor="w", padx=8, pady=(0, 6))
+        self._flow_setup()
         if self.view is not None:
             v = self.view
             v.bind("<ButtonPress-1>", self._press)
@@ -593,6 +615,102 @@ class PreviewWindow:
             v.bind("<MouseWheel>", self._zoom)
             v.bind("<Motion>", self._hover)
         self.refresh(job, recenter=True)
+
+    # the bottom panel: rows that wrap, scrolled up and down
+    VIEW_MIN = 300                       # pixels the 3D view keeps; the panel scrolls below that
+
+    @property
+    def _linespace(self):
+        import tkinter.font as tkfont
+        try:
+            return tkfont.nametofont("TkDefaultFont").metrics("linespace")
+        except tk.TclError:
+            return 16
+
+    def _flow_setup(self):
+        """Turn every row of buttons under the timeline into a wrapping row: its widgets are placed left to right
+        and continue on the next line when the window is narrower (like word wrap)."""
+        rows = [w for w in self.ctl.winfo_children() if isinstance(w, ttk.Frame)][1:]      # not the timeline
+        for bar in rows:
+            kids = bar.pack_slaves()
+            left, right = [], []
+            for w in kids:
+                info = w.pack_info()
+                px = [int(float(x)) for x in re.findall(r"-?[0-9.]+", str(info.get("padx", 0)))] or [0]
+                (right if info.get("side") == "right" else left).append((w, px[0], px[-1]))
+                w.pack_forget()
+            items = left + right[::-1]                     # right-packed ones read left to right at the end
+            items.sort(key=lambda it: it[0] is self.status)    # the messages: last, on a line of their own
+            for w, _a, _b in items:
+                w.bind("<Configure>", lambda _e: self._flow_soon(), add="+")
+            bar.pack_propagate(False)
+            self._flow_bars.append((bar, items))
+        self._flow()
+
+    def _flow_soon(self):
+        if self._flow_after is None:
+            self._flow_after = self.top.after_idle(self._flow)
+
+    def _flow(self):
+        self._flow_after = None
+        if not self.alive():
+            return
+        avail = max(200, self._ctl_cv.winfo_width() - 16)
+        self._ctl_cv.itemconfigure(self._ctl_win, width=avail + 16)
+        for bar, items in self._flow_bars:
+            lines, line, x = [], [], 0
+            for w, pa, pb in items:
+                if w is getattr(self, "chain_lbl", None):
+                    w.configure(wraplength=max(150, avail - 40))   # a long name wraps inside its own label
+                if w is self.status:                       # its own line, room for two lines of text, so a longer
+                    w.configure(wraplength=max(150, avail - pa))   # message never resizes the panel (or the view)
+                    if line:
+                        lines.append(line)
+                        line, x = [], 0
+                rw = w.winfo_reqwidth()
+                if line and x + pa + rw > avail:
+                    lines.append(line)
+                    line, x = [], 0
+                line.append((w, x + pa))
+                x += pa + rw + pb
+            lines.append(line)
+            y = lh = 0
+            for i, line in enumerate(lines):
+                if i:
+                    y += lh + 3
+                lh = max([w.winfo_reqheight() for w, _x in line] or [0])
+                if any(w is self.status for w, _x in line):
+                    lh = max(lh, 2 * self._linespace + 2)
+                for w, wx in line:                         # centred on the line, as the packed rows were
+                    w.place(x=wx, y=y + (lh - w.winfo_reqheight()) // 2)
+            if int(float(str(bar.cget("height")) or 0)) != y + lh or int(float(str(bar.cget("width")) or 0)) != avail:
+                bar.configure(width=avail, height=y + lh)
+        self._hint.configure(wraplength=avail)
+        self._panel_fit()
+
+    def _panel_fit(self):
+        """The panel as tall as its rows, but never squeezing the view under VIEW_MIN: then it scrolls."""
+        if not self.alive():
+            return
+        cv = self._ctl_cv
+        h = self.ctl.winfo_reqheight()
+        room = max(80, self.top.winfo_height() - self.VIEW_MIN)
+        want = min(h, room) if self.top.winfo_height() > 1 else h
+        if int(float(str(cv.cget("height")))) != want:
+            cv.configure(height=want)
+        cv.configure(scrollregion=(0, 0, cv.winfo_width(), h))
+        need = h > want + 2
+        if need != self._ys_on:
+            self._ys_on = need
+            if need:
+                self._ctl_ys.pack(side="right", fill="y", before=cv)
+            else:
+                self._ctl_ys.pack_forget()
+                cv.yview_moveto(0)
+
+    def _panel_wheel(self, e):
+        if self._ys_on:
+            self._ctl_cv.yview_scroll(-1 if e.delta > 0 else 1, "units")
 
     # meshes
     def _all_bones_toggled(self):

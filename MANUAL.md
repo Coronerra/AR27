@@ -915,8 +915,11 @@ male or female head. Nothing is copied: the preview only reads your files.
 - The textures look darker than in game: the game adds lighting and skin tint on top.
 - Physics and collision helper shapes (3BA, HIMBO) are left out; physics bones follow their body part.
 
+**The 3D view's rows** wrap onto the next line when the window is narrow, and scroll up and down (scroll bar on
+the right, or the mouse wheel over them) when the window is short; the view itself always keeps room to work in.
+
 **Undo / Redo.** Dragged the wrong bone, or not sure what you just changed? Press **Ctrl+Z** (in the 3D view or
-the main window), or *Undo* (next to *Reset all*, and in the 3D view's *Pose keys* row). **Ctrl+Y** (or
+the main window), or *Undo* (the Studio's *Plant on the ground* row, and the 3D view's *Pose keys* row). **Ctrl+Y** (or
 Ctrl+Shift+Z, or *Redo*) puts it back again. One drag is one step, however far it went; so is a slider pull, a
 new range or pose key, a cut or a hold. AR27 remembers the last 200 steps of the animation you are working on;
 opening another job, *New project* or *New from scratch* starts a fresh history.
