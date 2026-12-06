@@ -2960,6 +2960,11 @@ class App(gui_builder.BuilderTab):
                     self.tweak_vars[body][k].set(v)
         if j.get("video"):
             self._video_changed()
+        else:                                             # no video: no old video's name, length or people
+            self.info.config(text="No video selected.")
+            if self._pv_video:
+                self._pv_video = None
+                self._people_refresh(keep_person=False)
         self._on_tab()
         self._undo_reset()
 
