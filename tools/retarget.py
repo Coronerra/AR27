@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hkanim  # noqa: E402
 
 N_TRACKS = 99
-# All bones (Russ, 2026-12-05: "pick a bone, any bone that don't get animated using fab ... move those bones
+# All bones (request, 2026-12-05: "pick a bone, any bone that don't get animated using fab ... move those bones
 # themselves manually and use the key frame generation alongside the fab generation"): bones 0-115 are the same in
 # stock XPMSSE (126 bones), Anatomica (116) and GT (116), so an animation may drive all 116 (item chains, wings,
 # belly) when the user poses one of bones 99-115; otherwise AR27 keeps writing 99 tracks as before.
@@ -81,7 +81,7 @@ FEET = ["NPC L Foot [Lft ]", "NPC R Foot [Rft ]", "NPC L Toe0 [LToe]", "NPC R To
 # posture="creature" (the video shows the beast itself, e.g. a generated werewolf): these bones also take the video's
 # own direction (bone -> child bone, SMPL child joint) instead of keeping the skeleton's built-in shape. With a human
 # performer the werewolf keeps its hunch and stands on its toes; with a werewolf video that hunch was added twice
-# (bent double in a crouch, tipped past flat lying down; Russ, 2026-12-04).
+# (bent double in a crouch, tipped past flat lying down; request, 2026-12-04).
 CREATURE_ALIGN = {
     "NPC Spine [Spn0]": ("NPC Spine1 [Spn1]", 6), "NPC Spine1 [Spn1]": ("NPC Spine2 [Spn2]", 9),
     "NPC Spine2 [Spn2]": ("NPC Neck [Neck]", 12), "NPC Neck [Neck]": ("NPC Head [Head]", 15),
@@ -472,7 +472,7 @@ def foot_lock_offsets(wp, contact, idx, smooth_sigma=1.5):
     return off
 
 
-# seated people keep their seat (Russ, 2026-12-05: a couple sits still on the grass, but when she leans her head on his
+# seated people keep their seat (request, 2026-12-05: a couple sits still on the grass, but when she leans her head on his
 # shoulder the tracker's distance to her changes and her whole body slid 25-30 cm back). In a scene each person's
 # place comes from FAB's camera translation; while someone sits on the ground, the lower body (pelvis, legs, feet)
 # is held on one spot (the median of that sitting stretch); the upper body still moves as tracked.
@@ -704,7 +704,7 @@ HAND_FLOOR_EASE = 8.0      # frames (sigma) over which hand_floor's bend comes a
 def hand_floor(names, parents, loc_t, loc_q, idx, floor=None):
     """Hands (with their fingers) that would go through the floor are bent up onto it (two-bone arm IK; the hand keeps
     its turn). Arms don't hold the body up: a werewolf's long arms went 36-63 units under the floor while its
-    performer knelt with hands near the ground, and lifting the whole body for them made it float (Russ,
+    performer knelt with hands near the ground, and lifting the whole body for them made it float (request,
     2026-12-04). Returns {side: (frames moved, max cm)}."""
     floor = BODY_FLOOR if floor is None else floor
     wp, wq = fk_world(names, parents, loc_t, loc_q)
@@ -716,7 +716,7 @@ def hand_floor(names, parents, loc_t, loc_q, idx, floor=None):
         sub = [i for i in range(len(names)) if i == h or _descends(parents, i, h)]
         low = wp[:, sub, 2].min(1)
         # eased in and out: the widest need over +-4 frames, then smoothed (a fist punched into the ground needed
-        # 96 cm within a few frames; switched on that fast, the forearm stepped 43 deg in one frame; Russ, 2026-12-04)
+        # 96 cm within a few frames; switched on that fast, the forearm stepped 43 deg in one frame; request, 2026-12-04)
         raw = np.maximum(0.0, floor - low)
         wide = np.max([np.roll(np.pad(raw, 4, mode="edge"), k)[4:-4] for k in range(-4, 5)], 0)
         need = _gauss(wide, HAND_FLOOR_EASE)
@@ -726,7 +726,7 @@ def hand_floor(names, parents, loc_t, loc_q, idx, floor=None):
         Tg = wp[:, h].copy()
         Tg[:, 2] += need
         # the hand turns with the forearm: held still in the world while the forearm swung up to 96 cm, the wrist
-        # twisted past 180 deg and the forearm twist bones flipped 88 deg in one frame (Russ, 2026-12-04)
+        # twisted past 180 deg and the forearm twist bones flipped 88 deg in one frame (request, 2026-12-04)
         arm_to(parents, loc_q, idx, wp, wq, side, Tg, hand_world=False)
         report[side] = (int((need > 0).sum()), float(need.max() * CM_PER_UNIT))
     return report
@@ -1007,7 +1007,7 @@ MAX_LEVEL_DEG = 25.0        # a level correction larger than this is not believe
 def _level_cap(up, level_src):
     """A real camera is rarely tilted much, so the feet / chest level is used only while it stays within
     MAX_LEVEL_DEG of the camera's up. More than that means the reference lies (a creature on its toes: soles facing
-    backwards turned a werewolf clip by 79 deg; a hunched chest; Russ, 2026-12-04). Saved clips: 1-20 deg, so only
+    backwards turned a werewolf clip by 79 deg; a hunched chest; request, 2026-12-04). Saved clips: 1-20 deg, so only
     those cases change. Returns (up, level_src)."""
     tilt = float(np.degrees(np.arccos(np.clip(up[2] / max(np.linalg.norm(up), 1e-9), -1.0, 1.0))))
     if tilt <= MAX_LEVEL_DEG:
@@ -1022,7 +1022,7 @@ LEVEL_MODES = ("auto", "camera", "upright")   # job "level" (the window asks at 
 def _choose_up(feet_up, wsum, chest_up, level="auto", n=None):
     """Which way is up for the clip-wide level. level: "auto" = planted flat feet when there are any, otherwise the
     camera as filmed; "camera" = always the camera's own up (lying down, getting up, out of bed); "upright" = flat
-    feet, otherwise the chest made upright (the 2026-12-04 sitting fix). Russ, 2026-12-05: "upright" lifted a
+    feet, otherwise the chest made upright (the 2026-12-04 sitting fix). Request, 2026-12-05: "upright" lifted a
     cross-legged couple's knees by ~8 cm (their chests leant 19 deg toward the camera), so auto now falls back to
     the camera. Returns (up, level_src)."""
     who = f" of {n} people" if n else ""
@@ -1042,7 +1042,7 @@ def _choose_up(feet_up, wsum, chest_up, level="auto", n=None):
 def _level_gaze(delta):
     """posture="creature": the turn that makes the head's average facing over the clip level, keeping its nods.
     The body tracker's face model is human: on a wolf it reads the top of the long muzzle as a face looking down, so
-    a werewolf looking straight ahead came out 40-58 deg nose-down (Russ, 2026-12-04). delta: the head's world turn
+    a werewolf looking straight ahead came out 40-58 deg nose-down (request, 2026-12-04). delta: the head's world turn
     from its rest pose (T,); Skyrim skeletons face +Y at rest."""
     f = delta.apply(np.tile([0.0, 1.0, 0.0], (len(delta), 1)))
     pitch = np.arctan2(f[:, 2], np.linalg.norm(f[:, :2], axis=1))
@@ -1056,7 +1056,7 @@ def _feet_up(D, contact):
     """Level: planted feet (heel AND toe static contact) must be flat, so the mean sole "up" of the retargeted feet,
     weighted by contact confidence, should be +Z. Returns (summed up vector / weight, weight).
     Only soles within FLAT_FOOT_MAX_DEG of the chest's up count: a foot can touch the ground without standing flat on
-    its sole (sitting cross-legged, kneeling), and levelling on those tipped a seated couple back by 63 deg (Russ,
+    its sole (sitting cross-legged, kneeling), and levelling on those tipped a seated couple back by 63 deg (request,
     2026-12-04). Standing / dancing clips keep 87-100% of their foot weight (level within 0.5 deg of before);
     with no flat foot left, the caller falls back to the chest."""
     ups, wts = [], []
@@ -1210,7 +1210,7 @@ def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airbor
         seat = np.maximum(0.0, PELVIS_FLOOR - pz)
         dz = dz + seat
     # kneeling / lying / crawling: no other body part (knees, hands, back, head) may go through the floor either
-    # (a kneeling werewolf on its long feet went 30-60 units under it; Russ, 2026-12-04)
+    # (a kneeling werewolf on its long feet went 30-60 units under it; request, 2026-12-04)
     body = [i for i, n in enumerate(names) if n.startswith("NPC ") and i not in feet
             and not any(k in n for k in FLOOR_SKIP)]
     if body:
@@ -1391,7 +1391,7 @@ def partner_offset(names, parents, actors, fps, distance_cm=0.0, side_cm=0.0, up
 
 
 def actor_offsets(names, actors, offsets, weight=None):
-    """Per-actor position (Russ, 2026-12-04: "an adjustment of xyz for each character"). offsets: one (x, y, z) in cm
+    """Per-actor position (request, 2026-12-04: "an adjustment of xyz for each character"). offsets: one (x, y, z) in cm
     per actor, in the scene as seen in the video: x + = to the right in the video, y + = toward the camera, z + = up.
     The whole actor moves (COM), changed in place. Scene axes (pair_scene): +Y toward the camera, and a person on the
     right of the video has the lower X (checked on the waving couple), so video-right is -X."""
@@ -1471,7 +1471,7 @@ STUDIO_BONES = ["NPC COM [COM ]", STUDIO_TURN, "NPC Pelvis [Pelv]", "NPC Spine [
                 "NPC R Thigh [RThg]", "NPC R Calf [RClf]", "NPC R Foot [Rft ]", "NPC R Toe0 [RToe]"]
 STUDIO_FINGERS = [n for side in "LR" for n in FINGER_NAMES[side]]
 STUDIO_POSITION = "NPC COM [COM ]"          # this row moves the whole body (cm); every other row turns a bone (deg)
-# Move rows (Russ, 2026-12-05: "X, Y, Z positioning arrows ... select an individual bone and raise it or lower it",
+# Move rows (request, 2026-12-05: "X, Y, Z positioning arrows ... select an individual bone and raise it or lower it",
 # e.g. a thin man's knee resting on hers clips with thicker game bodies). "<bone> (move)" = cm along the animation's
 # X (the actor's right) / Y (forward) / Z (up), like NPC COM. The limb bends to get there; bones keep their length.
 MOVE_SUFFIX = " (move)"
@@ -1480,12 +1480,12 @@ STUDIO_MOVE_BONES = ["NPC Head [Head]",
                      "NPC R UpperArm [RUar]", "NPC R Forearm [RLar]", "NPC R Hand [RHnd]",
                      "NPC L Calf [LClf]", "NPC L Foot [Lft ]", "NPC R Calf [RClf]", "NPC R Foot [Rft ]"]
 STUDIO_MOVES = [b + MOVE_SUFFIX for b in STUDIO_MOVE_BONES]
-# Sway rows (Russ, 2026-12-05: "her head turning ever so slightly back and forth with the nuzzle"; a second set of
+# Sway rows (request, 2026-12-05: "her head turning ever so slightly back and forth with the nuzzle"; a second set of
 # rings for motions like that). "<bone> (sway)" = degrees the bone swings back and forth about X / Y / Z (a sine),
 # "Sway timing" = [seconds for one back-and-forth (0 = SWAY_PERIOD), offset seconds, unused] for that actor and
 # adjustment. Applied by adjust.apply_studio (studio_apply with a sine weight); studio_apply itself skips them.
 SWAY_SUFFIX = " (sway)"
-# the bones FAB doesn't drive, for the 3D view's "All bones" (Russ, 2026-12-05): skirt chains, weapons and props, the
+# the bones FAB doesn't drive, for the 3D view's "All bones" (request, 2026-12-05): skirt chains, weapons and props, the
 # eye, pauldrons, magic nodes (all in the 99 tracks), then bones 99-115 (item chains, wings, belly: the animation
 # gets 116 tracks when one is posed). Not here: the root and look / translate / rotate helpers, the twist bones (they
 # follow the arms), the cameras.
@@ -1506,7 +1506,7 @@ SWAY_PERIOD = 3.0
 MOVE_KEEP_END = {"NPC L Calf [LClf]": "NPC L Foot [Lft ]", "NPC R Calf [RClf]": "NPC R Foot [Rft ]",
                  "NPC L Forearm [LLar]": "NPC L Hand [LHnd]", "NPC R Forearm [RLar]": "NPC R Hand [RHnd]"}
 MOVE_SHIFT = {"NPC Head [Head]"}   # moved itself (the neck stretches / shrinks a little): head-size fixes need exact
-                                   # up / down, which bending the neck can't give (Russ, 2026-12-05)
+                                   # up / down, which bending the neck can't give (request, 2026-12-05)
 MOVE_IK = {"NPC L Foot [Lft ]": ("NPC L Thigh [LThg]", "NPC L Calf [LClf]"),
            "NPC R Foot [Rft ]": ("NPC R Thigh [RThg]", "NPC R Calf [RClf]"),
            "NPC L Hand [LHnd]": ("NPC L UpperArm [LUar]", "NPC L Forearm [LLar]"),
@@ -1585,7 +1585,7 @@ def studio_apply(names, parents, out_t, out_q, rest_t, rest_q, offsets, ua_cance
     """The Studio: offsets {bone name: [x, y, z]}, applied to the whole clip, in place.
     NPC COM: moves the whole body, cm along Skyrim's X (right) / Y (forward) / Z (up).
     Whole body (turn) (STUDIO_TURN): turns the whole body about the hips (the NPC COM bone), degrees, same axes as
-    the bones below (the 3D preview's rings, Russ 2026-12-05).
+    the bones below (the 3D preview's rings, request 2026-12-05).
     Any other bone: turns it, degrees about X (bend forward/back), Y (tilt sideways), Z (turn about the vertical),
     measured in the body's axes as they sit in the bone's parent (so a thigh turns about the hips' axes).
     The twist bones are recalculated afterwards, so the skin follows. weight: optional (frames,) 0-1, how much of
@@ -1640,7 +1640,7 @@ def plant_feet(names, parents, out_t, out_q, rest_t, rest_q, sides, weight=None)
     """The Studio's "Plant on the ground": each foot in `sides` ("L" / "R") is put flat on the floor at its rest
     height, held still where it stood on average (over the frames the weight is fully on), turned only about the
     vertical as it was; hip and knee bend to reach it (two-bone IK). For a far leg the video only half shows (an AI
-    werewolf's far leg stuck out; Russ, 2026-12-04). weight: optional (frames,) 0-1 (a Studio range). In place.
+    werewolf's far leg stuck out; request, 2026-12-04). weight: optional (frames,) 0-1 (a Studio range). In place.
     Returns one log line per foot."""
     T = len(out_t)
     w = np.ones(T) if weight is None else np.clip(np.asarray(weight, float)[:T], 0.0, 1.0)

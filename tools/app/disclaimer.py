@@ -1,7 +1,7 @@
-"""The disclaimer / public service announcement behind the window's WARNING button (Russ, 2026-11-30).
+"""The disclaimer / public service announcement behind the window's WARNING button (request, 2026-11-30).
 CONTENT is a list of (style, text) parts; style: h1, h2, p, b (bold paragraph), link (text, url), bullet,
 rich (a bullet made of plain strings and (text, url) links), richp (the same as a paragraph).
-Every mention of Nexus Mods / Dwemer Mods in the text links to their Skyrim SE pages (Russ).
+Every mention of Nexus Mods / Dwemer Mods in the text links to their Skyrim SE pages (request).
 Every source link was checked to exist and to say what its line says (2026-11-30)."""
 
 TITLE = "Disclaimer and warning"

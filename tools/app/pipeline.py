@@ -322,7 +322,7 @@ def camera_video(j, camera):
 def neutral_name(video):
     """The default animation name: anim_<8 hex>, the same for the same video file (so a re-make overwrites it), but
     nothing of the video's name in it. Privacy: a video called "Smith family Christmas 2026.mp4" must not name a
-    mod, a file or an OStim scene that people share (Russ, 2026-12-05)."""
+    mod, a file or an OStim scene that people share (request, 2026-12-05)."""
     import hashlib
     return "anim_" + hashlib.sha256(os.path.abspath(video).lower().encode("utf-8")).hexdigest()[:8]
 
@@ -527,7 +527,7 @@ class Job:
         os.makedirs(out_mod, exist_ok=True)
         os.makedirs(work, exist_ok=True)
         # the mod folder gets only what the game needs: job.json (the video's path, your user name), the log (paths,
-        # this PC) and the preview video (the source video's own frames) stay in the work folder (Russ, 2026-12-05)
+        # this PC) and the preview video (the source video's own frames) stay in the work folder (request, 2026-12-05)
         self._logfile = open(os.path.join(work, "vid2hkx_log.txt"), "a", encoding="utf-8")
         t0 = time.time()
         import sysmon
@@ -802,7 +802,7 @@ class Job:
 
     def _pose_file(self, j, rt, work, anim, items, fps):
         """<work>/<anim>_poses.txt: every bone's exact position and turn at the first and last frame (scene
-        coordinates), for lining the next animation up (Russ, 2026-12-05). items: [(label, names, parents, t, q)]."""
+        coordinates), for lining the next animation up (request, 2026-12-05). items: [(label, names, parents, t, q)]."""
         import adjust
         try:
             path = os.path.join(work, f"{anim}_poses.txt")
@@ -880,7 +880,7 @@ class Job:
 
     def _nobody_found(self, fab, clip, body_pkl, work, label=""):
         """FAB's person detector found nobody in the whole clip: a creature it doesn't take for a person (a black,
-        shaggy AI werewolf scored under 0.01; Russ, 2026-12-04). FAB itself fits such bodies well when it is handed
+        shaggy AI werewolf scored under 0.01; request, 2026-12-04). FAB itself fits such bodies well when it is handed
         a box, so: one pass with the whole frame as the box, then a second with a box per frame around the first
         pass's keypoints (padded, smoothed). Clips where anyone was detected are left alone."""
         import pickle
@@ -889,7 +889,7 @@ class Job:
             r = pickle.load(f)
         frames = r["frames"]
         # also when the detector found the one body only now and then (a dark AI werewolf: 74 of 145 frames, on and
-        # off; Russ, 2026-12-04): the frames it found give the boxes, the gaps are filled in between. Only clips
+        # off; request, 2026-12-04): the frames it found give the boxes, the gaps are filled in between. Only clips
         # that never show two people at once and have frames with nobody: those failed before ("nobody tracked").
         if not frames or max(len(fr["people"]) for fr in frames) > 1 or all(fr["people"] for fr in frames):
             return
@@ -1107,7 +1107,7 @@ class Job:
     @staticmethod
     def _licence_lines(j):
         """The README's note. An edited animation: the original author's work (their permission to share). From a
-        video: nothing (Russ, 2026-12-06: the licence and notice live in AR27, on GitHub and on Nexus, "but not in the
+        video: nothing (request, 2026-12-06: the licence and notice live in AR27, on GitHub and on Nexus, "but not in the
         produced packs"; nothing in a mod names the trackers or says it came from a video)."""
         if j.get("output") == "edit":
             return ["Edited with AR27 from an existing animation. The original animation belongs to its author: you need",

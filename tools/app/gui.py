@@ -34,7 +34,7 @@ BANNER_MAX_H = 150
 # dark theme, taken from the banner: near-black panels, AR27 cyan accent, gold for headings
 C = dict(bg="#0b0f14", panel="#121820", field="#1a222c", border="#2a3644", text="#e3e8ee", dim="#8b97a5",
          accent="#3cc8f0", accent_dark="#1f8fb3", gold="#d9b45a", warn="#e8a33c", bad="#e5534b")
-# "Which way is up?" asked at every Make from a video (job "level"; retarget.LEVEL_MODES). Russ, 2026-12-05.
+# "Which way is up?" asked at every Make from a video (job "level"; retarget.LEVEL_MODES). Request, 2026-12-05.
 LEVEL_CHOICES = {
     "auto": ("auto", "Automatic (recommended)",
              "Feet flat on the floor are used to find the ground. When no feet are flat (sitting, kneeling, lying), "
@@ -104,7 +104,7 @@ TWEAKS = [  # key, label, min, max, resolution, tooltip
 ]
 
 
-# hover help for the controls that have none of their own (Russ, 2026-12-06: "little text describers for each button
+# hover help for the controls that have none of their own (request, 2026-12-06: "little text describers for each button
 # that pops up if you hover over a button and says what it does"): by the control's text, or its variable's name
 MAIN_TIPS = {
     "Browse...": "Pick it on your PC (or drop the file on the box).",
@@ -515,7 +515,7 @@ class App(gui_builder.BuilderTab):
         adj = self.adj_frame = ttk.LabelFrame(bottom, text="4. Manual adjustment (per body; hover for help)",
                                               padding=6)
         adj.pack(side="left", fill="y", padx=(0, 4))
-        # scrolls up and down when the window is too short for it (Russ's 1080 p screen showed 1.5 sliders)
+        # scrolls up and down when the window is too short for it (a 1080 p screen showed 1.5 sliders)
         adj_cv = self.adj_cv = tk.Canvas(adj, bg=C["bg"], highlightthickness=0, height=60)
         adj_sb = ttk.Scrollbar(adj, orient="vertical", command=adj_cv.yview)
         adj_cv.configure(yscrollcommand=adj_sb.set)
@@ -582,7 +582,7 @@ class App(gui_builder.BuilderTab):
                     "hands', so untick 'Keep bodies apart' to go closer than it allows.")
         ttk.Button(fr, text="Reset to 0", command=self._po_reset).grid(row=0, column=1, columnspan=2, sticky="e",
                                                                        pady=2)
-        # each actor's own X / Y / Z (cm), shown for the actor picked in the list (Russ, 2026-12-04)
+        # each actor's own X / Y / Z (cm), shown for the actor picked in the list (request, 2026-12-04)
         self.po_actor_vals = [[0.0, 0.0, 0.0] for _ in range(pipeline.MAX_OSTIM_ACTORS)]
         self.var["po_actor"] = tk.StringVar(value="Actor 1")
         self.po_xyz = [tk.DoubleVar(value=0.0) for _ in range(3)]
@@ -689,7 +689,7 @@ class App(gui_builder.BuilderTab):
         self._preview_dirty()
 
     def _num_box(self, parent, var, lo, hi, res=1.0, width=5, signed=False, enabled=True):
-        """A small box next to a slider that shows its value and takes a typed one (Russ, 2026-12-02): Enter, Tab
+        """A small box next to a slider that shows its value and takes a typed one (request, 2026-12-02): Enter, Tab
         or clicking elsewhere applies it; the value is kept within the slider's range and step; anything that
         isn't a number puts the old value back. Returns (entry, trace id) so a rebuilt grid can drop the trace."""
         dec = 0 if res >= 1 else (2 if res >= 0.01 else 3)
@@ -800,7 +800,7 @@ class App(gui_builder.BuilderTab):
             self._edit_file_changed()
 
     def _length_rows(self, parent, row):
-        """Cut / hold (Russ, 2026-12-05): shorten the made animation without tracking again, and hold the first /
+        """Cut / hold (request, 2026-12-05): shorten the made animation without tracking again, and hold the first /
         last pose. In the Options panel and the Edit tab (the same settings); compact for the narrow panel."""
         g = ttk.Frame(parent)
         g.grid(row=row, column=0, columnspan=4, sticky="w", padx=6, pady=(6, 0))
@@ -832,7 +832,7 @@ class App(gui_builder.BuilderTab):
         cb2 = ttk.Checkbutton(sub, text="back to start", variable=self.var["back_to_start"])
         cb2.pack(side="left", padx=(4, 0))
         Tooltip(cb2, BACK_TIP)
-        # Chain (Russ, 2026-12-05): line this animation up with the one before / after it, exactly
+        # Chain (request, 2026-12-05): line this animation up with the one before / after it, exactly
         chain_tip = ("Chain animations (e.g. a wave, then the pull into a cuddle as the next OStim scene). "
                      "'From...': pick the animation that plays before this one (an OStim scene: one file per actor, "
                      "in actor order); this one then starts exactly where it ends: every bone, position and turn. "
@@ -895,7 +895,7 @@ class App(gui_builder.BuilderTab):
                     "ticked). With this, also <mod name>.zip with everything in it, next to the folder. The OAR and OStim tabs always make a zip.")
 
     def _build_tab_edit(self, mid, pad):
-        """Edit animation tab (Russ, 2026-12-05: "make this an animation studio first"): an animation you already
+        """Edit animation tab (request, 2026-12-05: "make this an animation studio first"): an animation you already
         have -> the Studio and the 3D view (rings) -> saved as plain .hkx files or an OAR mod (pipeline Job._edit)."""
         self.var["source_anim"] = tk.StringVar()
         self.var["edit_as"] = tk.StringVar(value="animation")
@@ -1057,7 +1057,7 @@ class App(gui_builder.BuilderTab):
     NEW_DIR = os.path.join(APP_DIR, "new_animations")
 
     def _new_from_scratch(self):
-        """New from scratch (Russ, 2026-12-05): standing / the game's T-pose / a pose from a file, held for a few
+        """New from scratch (request, 2026-12-05): standing / the game's T-pose / a pose from a file, held for a few
         seconds, written to the new_animations folder and opened in the Studio + 3D view like any file."""
         import animfile
         if str(self.btn_go.cget("state")) == "disabled":
@@ -1166,7 +1166,7 @@ class App(gui_builder.BuilderTab):
         self._open_preview3d()
 
     def _studio_rotate(self, ai, row, k, total, phase):
-        """The 3D view's rings and arrows (Russ, 2026-12-05): a drag turns `row` (a bone or the whole body) about
+        """The 3D view's rings and arrows (request, 2026-12-05): a drag turns `row` (a bone or the whole body) about
         axis k by `total` degrees since the drag began (arrows: moves NPC COM or a "(move)" row by `total` cm). With
         several selected, the 3D view calls once per row. It lands in the Studio adjustment being edited (the whole
         clip or the chosen range), so the sliders, the preview and Make all follow. Returns the value now set."""
@@ -1538,7 +1538,7 @@ class App(gui_builder.BuilderTab):
             cb.pack(side="left", padx=(14, 0))
             Tooltip(cb, tip)
         # the buttons first in the packing order: a narrow window squeezes the tick boxes, never "3D preview..."
-        # (Russ, 2026-12-06: "I almost thought we lost the preview button")
+        # (request, 2026-12-06: "I almost thought we lost the preview button")
         ttk.Button(top, text="Reset all", command=self._studio_reset).pack(side="right", before=self.studio_for)
         pb = ttk.Button(top, text="3D preview...", command=self._open_preview3d, style="Accent.TButton")
         pb.pack(side="right", padx=(0, 8), before=self.studio_for)
@@ -1689,7 +1689,7 @@ class App(gui_builder.BuilderTab):
         self.studio_cv.yview_moveto(0)
 
     def _studio_pick(self, ai, bone):
-        """A bone was clicked in the 3D preview (Russ, 2026-12-04): open the Studio at its row, highlight it and put
+        """A bone was clicked in the 3D preview (request, 2026-12-04): open the Studio at its row, highlight it and put
         the cursor in that actor's X box. Bones without a row of their own go to the nearest listed parent (twist
         bones -> upper arm / forearm); fingers open 'Show fingers'. ai: the preview's actor (an OStim scene's actor
         number - 1; for Animation / OAR files every body is Studio actor 1)."""
@@ -1824,7 +1824,7 @@ class App(gui_builder.BuilderTab):
         try:
             data = preview3d.load_preview(path)
             # the preview shows the last Make of this video: if the skeleton (human / werewolf / vampire lord /
-            # custom) or the kind of output changed since, make it again first (Russ, 2026-12-04: "There is no
+            # custom) or the kind of output changed since, make it again first (request, 2026-12-04: "There is no
             # preview for the werewolf?" - Werewolf was picked, but the last Make was the human version)
             import skeletons
             sk = j.get("skeleton") or {}
@@ -1854,7 +1854,7 @@ class App(gui_builder.BuilderTab):
         except Exception as e:  # noqa: BLE001
             messagebox.showerror("vid2hkx", f"The 3D preview could not open: {e}")
 
-    # Undo / Redo (Russ, 2026-12-05: "I drug the wrong bone by accident... an animator would be pissed"). Every
+    # Undo / Redo (request, 2026-12-05: "I drug the wrong bone by accident... an animator would be pissed"). Every
     # change to the Studio (whole clip, ranges, pose keys, sways, plants) and to Cut / Hold is one step; a drag in
     # the 3D view or a slider pull is one step however many values it passes. Ctrl+Z / Ctrl+Y, here and in the 3D view.
     UNDO_MAX = 200
@@ -2093,7 +2093,7 @@ class App(gui_builder.BuilderTab):
             self.p3d.show_adjust(vals, self.studio_sel,
                                  self.studio_ranges[self.studio_sel] if self.studio_sel >= 0 else None)
 
-    # Chaining (Russ, 2026-12-05: "chain animations ... line up the second clip with those coordinates exact")
+    # Chaining (request, 2026-12-05: "chain animations ... line up the second clip with those coordinates exact")
     def _chain_pick(self, which):
         """From... / Into... / Clear: the animation(s) this one continues or leads into. Returns the message."""
         if which == "clear":
@@ -2149,7 +2149,7 @@ class App(gui_builder.BuilderTab):
                                          "chain_from", "chain_into", "chain_blend")}   # the 3D view's rows; undo
 
     def _p3d_adjust(self, action, val):
-        """The 3D view's "Edits apply to" (Russ, 2026-12-05): the same adjustments as the Studio's Adjustment row."""
+        """The 3D view's "Edits apply to" (request, 2026-12-05): the same adjustments as the Studio's Adjustment row."""
         if action == "select":
             self._studio_select(val)
         elif action == "new":
@@ -2221,7 +2221,7 @@ class App(gui_builder.BuilderTab):
             if getattr(self, "p3d", None) is not None and self.p3d.alive():
                 self.p3d.status.config(text=msg)
 
-    # Pose keys (Russ, 2026-12-05): a Studio range with "key": the move from its start to the key, then held
+    # Pose keys (request, 2026-12-05): a Studio range with "key": the move from its start to the key, then held
     def _ease_default(self, now):
         """The suggested start of a move ending at `now`: the last key before it, else 1 s earlier."""
         prev = [float(r["key"]) for i, r in enumerate(self.studio_ranges)
@@ -2246,7 +2246,7 @@ class App(gui_builder.BuilderTab):
 
     def _ease_in(self, now, start):
         """Ease in from...: the pose being edited is reached at `now`, moving from `start`. On the whole clip, the
-        whole-clip pose becomes a new key (Russ's order: pose first, then say where the move begins)."""
+        whole-clip pose becomes a new key (the requested order: pose first, then say where the move begins)."""
         start = round(max(0.0, min(float(start), now)), 2)
         dur = self.p3d.duration() if getattr(self, "p3d", None) is not None and self.p3d.alive() else now + 1.0
         self._studio_store()
@@ -3208,7 +3208,7 @@ class App(gui_builder.BuilderTab):
                        "one AR27 made (.hkx, SE or LE, or its .xml).")
 
     def _new_project(self, ask=True):
-        """New project (Russ, 2026-12-05: "scrub my data saved ... a reset to default button for between projects"):
+        """New project (request, 2026-12-05: "scrub my data saved ... a reset to default button for between projects"):
         the form back to pipeline.new_job(), last_job.json overwritten with the defaults (no video, folders, names or
         description left in it), the log, results and 3D view cleared. Mods, work folders, saved job files and
         the game folders (config.json) are not touched."""
@@ -3243,7 +3243,7 @@ class App(gui_builder.BuilderTab):
         return True
 
     def _factory_reset(self):
-        """Factory reset (Russ, 2026-12-06: "a factory reset button ... so I don't have to keep asking you to scrub
+        """Factory reset (request, 2026-12-06: "a factory reset button ... so I don't have to keep asking you to scrub
         it"): New project + last_job.json removed + the program's cache (tools/app/cache: edit / chain / skeleton
         caches) and new_animations/ (New from scratch's starting poses) deleted, back on the first tab: the window
         as a fresh install opens it. Kept: config.json (settings, game folders), the downloads (FAB / FAH, models),

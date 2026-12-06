@@ -8,7 +8,7 @@ The pack gets its own name (ids are prefixed with it, so nothing clashes with AR
 its own hub, hanging off OStim's standing idle for each cast the series play for. In the hub, every series shows its
 first scene's icon. In a scene, the next scene's icon goes forward, Back (arrow) goes to the scene before (or to
 the hub from scene 1) and, if wanted, the last scene has 'Back to the start' (to the series' first scene).
-No climax / orgasm trigger (Russ, 2026-12-01): AR27 packs stay non-adult (FAB's licence, the README, the WARNING).
+No climax / orgasm trigger (request, 2026-12-01): AR27 packs stay non-adult (FAB's licence, the README, the WARNING).
 
 Plan (a dict, saved in the job as "builder"):
     {"hub_icon": path or "",                      # "" = the AR27 icon

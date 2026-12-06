@@ -18,7 +18,7 @@ def range_weight(T, fps, start, end, fade):
         return ((t >= start) & (t <= end)).astype(float)
     a = np.clip((t - start) / fade, 0, 1)
     b = np.clip((end - t) / fade, 0, 1)
-    # a range from the clip's first frame, or to its last, holds there instead of fading (Russ, 2026-12-05: a
+    # a range from the clip's first frame, or to its last, holds there instead of fading (request, 2026-12-05: a
     # drift fix from 2/3 of the way to the end must still apply on the last frame)
     if start <= 0.5 / fps:
         a[:] = 1.0
@@ -28,7 +28,7 @@ def range_weight(T, fps, start, end, fade):
     return w * w * (3 - 2 * w)                                   # smoothstep: no sudden start
 
 
-# Length (Russ, 2026-12-05: "chop an animation off early or extend it"; e.g. a couple: cut before she sits back up,
+# Length (request, 2026-12-05: "chop an animation off early or extend it"; e.g. a couple: cut before she sits back up,
 # then hold her nuzzled in while the camera pans out; or let someone finish a punch on their own). Cut the finished
 # animation (no re-tracking), then hold the first / last pose for a while, optionally breathing gently. The Studio's
 # time ranges count on the result, so a range over a hold can pose a follow-through.
@@ -49,14 +49,14 @@ def length_on(job):
 def loop_frames(job, fps):
     """Frames of the loop blend (the end eased back into frame 0), or 0 when the last pose is held: a held ending
     is for a shot that stays put, and the blend would swing the people back toward the opening pose in the hold's
-    last moments (Russ, 2026-12-05: "it's like it restores the cut material"). A cut end too: the user picked the
-    moment it ends on, and the blend swung the people back to the opening pose there (Russ, 2026-12-06: "It puts
+    last moments (request, 2026-12-05: "it's like it restores the cut material"). A cut end too: the user picked the
+    moment it ends on, and the blend swung the people back to the opening pose there (request, 2026-12-06: "It puts
     them in the upright position, not cutting it from the moment I told it to")."""
     cs, ce, _hs, he = length_of(job)
     if chain_on(job):
         return 0
     if job.get("back_to_start"):
-        # Back to start (Russ, 2026-12-06: "cut ... extend it with breathing 2 seconds ... the end button where it
+        # Back to start (request, 2026-12-06: "cut ... extend it with breathing 2 seconds ... the end button where it
         # automatically puts them back in place"): on request, ease back into the opening pose over the held last
         # pose (else over the loop blend's time, at least BACK_MIN s), so the loop joins with no jump
         sec = he if he > 0 else max(BACK_MIN, float(job.get("loop_blend") or 0.0))
@@ -82,7 +82,7 @@ def loop_off_note(job):
     return LOOP_OFF_NOTE if length_of(job)[3] > 0 else LOOP_OFF_CUT
 
 
-# Chaining (Russ, 2026-12-05: "what if you want to chain animations ... I would need to know the exact coordinates
+# Chaining (request, 2026-12-05: "what if you want to chain animations ... I would need to know the exact coordinates
 # where the first clip ended and be able to line up the second clip with those coordinates exact"). Job keys:
 # chain_from [files, one per actor]: this clip starts exactly where they end; chain_into [files]: this clip ends
 # exactly where they start; chain_blend (s): how long the clip eases from / into their pose. Every animation's
@@ -339,7 +339,7 @@ def sway_of(rt, offs, T, fps, t0=0.0, weight=None):
     return sw, (w if weight is None else w * weight)
 
 
-# Pose keys (Russ, 2026-12-05: "go to the end of the time frame, move the bones into the position I want ... enter
+# Pose keys (request, 2026-12-05: "go to the end of the time frame, move the bones into the position I want ... enter
 # the beginning point ... the program fills in the differences in natural body movement"). A range with "key" (s):
 # nothing before its start, the move from start to key, the pose held after the key (to the range's end, easing out
 # over fade when that is before the clip's end). Natural motion, scaled by "natural" (0..1, default 0.5):

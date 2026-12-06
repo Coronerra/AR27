@@ -320,7 +320,7 @@ class _View:
         return View(parent, width=860, height=560)
 
 
-# hover help for every control in the 3D view (Russ, 2026-12-06: "little text describers for each button that pops
+# hover help for every control in the 3D view (request, 2026-12-06: "little text describers for each button that pops
 # up if you hover over a button and says what it does"), by the control's text; entries by their variable (below)
 TIPS = {
     "Play": "Play or pause the animation. Drag the timeline under it to go to any moment (scrubbing).",
@@ -385,41 +385,41 @@ class PreviewWindow:
     def __init__(self, root, data, rest, job, colors=None, title="AR27 3D preview", on_pick=None, on_rotate=None,
                  on_adjust=None, length_vars=None, chain_poses=None):
         self.data, self.rest = data, rest
-        # chaining (Russ, 2026-12-05): chain_poses(job) -> (poses before, poses after) or None, read by the main
+        # chaining (request, 2026-12-05): chain_poses(job) -> (poses before, poses after) or None, read by the main
         # window; the view lines the clip up exactly as the export does
         self.chain_poses = chain_poses
-        # what the rings / arrows change (Russ, 2026-12-05: "choose between the whole scene or individual segments in
+        # what the rings / arrows change (request, 2026-12-05: "choose between the whole scene or individual segments in
         # time"): the Studio's adjustments. on_adjust(action, value): "select" index (-1 = whole clip), "new" time s,
         # "set" (start | end | fade, seconds), "remove" None. The main window answers with show_adjust().
         self.on_adjust = on_adjust
         self._adj_sel = -1
-        # Cut / Hold live in the view (Russ, 2026-12-05): the main window's tk variables (cut_start, cut_end,
+        # Cut / Hold live in the view (request, 2026-12-05): the main window's tk variables (cut_start, cut_end,
         # hold_start, hold_end, hold_breathe), shared, so a change here is the job's setting
         self.length_vars = length_vars
         self.on_pick = on_pick            # on_pick(actor index, bone name): a bone was clicked (the Studio jumps to it)
-        # rings (Russ, 2026-12-05): on_rotate(actor index, Studio row, axis 0-2, degrees since the drag began, phase
+        # rings (request, 2026-12-05): on_rotate(actor index, Studio row, axis 0-2, degrees since the drag began, phase
         # "start" / "move" / "end") -> the value now shown (or None). The Studio row: rt.STUDIO_TURN (whole body) or
         # a bone with a Studio row.
         self.on_rotate = on_rotate
         self.rings = tk.BooleanVar(value=on_rotate is not None)
-        # arrows (Russ, 2026-12-05): move the whole body (NPC COM row) or a knee / foot / elbow / hand / shoulder /
+        # arrows (request, 2026-12-05): move the whole body (NPC COM row) or a knee / foot / elbow / hand / shoulder /
         # head ("<bone> (move)" rows), cm, through the same on_rotate callback. Rings and Arrows: one at a time.
         self.arrows = tk.BooleanVar(value=False)
-        # sway (Russ, 2026-12-05): a second set of rings (dashed) for repeating motion: the drag sets how far the bone
+        # sway (request, 2026-12-05): a second set of rings (dashed) for repeating motion: the drag sets how far the bone
         # swings back and forth ("<row> (sway)" rows); the Sway row below sets every ___ s / offset ___ s.
         self.sway = tk.BooleanVar(value=False)
         self.sway_every = tk.StringVar(value="3")
         self.sway_off = tk.StringVar(value="0")
         self.gz = [0, None]               # [actor, clicked bone name]; None = the whole body (the last one picked)
-        # selection (Russ, 2026-12-05): "Whole person" or "Bones"; Ctrl+click adds / removes. sel = [(actor, bone name
+        # selection (request, 2026-12-05): "Whole person" or "Bones"; Ctrl+click adds / removes. sel = [(actor, bone name
         # or None = the whole person)], the last one is gz. A drag changes every selected row by the same amount.
         self.sel_mode = tk.StringVar(value="bones")
-        # All bones (Russ, 2026-12-05): the bones FAB doesn't drive (skirt, weapons, eye, wings, belly ...), shown and
+        # All bones (request, 2026-12-05): the bones FAB doesn't drive (skirt, weapons, eye, wings, belly ...), shown and
         # posable when ticked; Select "Chain" picks a bone and everything below it (a wing, a skirt panel, fingers)
         self.all_bones = tk.BooleanVar(value=False)
         self._job = None
         self.sel = [(0, None)]
-        # several whole people on the rings (Russ, 2026-12-05): each about its own hips, or the group about the point
+        # several whole people on the rings (request, 2026-12-05): each about its own hips, or the group about the point
         # between them (each turns, and its NPC COM row moves it round that point)
         self.turn_about = tk.StringVar(value="own")
         self._gzd, self._gz_hover = None, None
@@ -434,7 +434,7 @@ class PreviewWindow:
         sw, sh = self.top.winfo_screenwidth(), self.top.winfo_screenheight()
         self.top.geometry(f"{min(1100, sw - 40)}x{min(920, sh - 80)}")     # every row fits (2026-12-06)
         self.top.configure(bg="#0b0f14")
-        # the rows under the view (Russ, 2026-12-06: "maybe a scroll bar at the bottom of the preview section ... an up
+        # the rows under the view (request, 2026-12-06: "maybe a scroll bar at the bottom of the preview section ... an up
         # and down scroll bar as well with a word wrap style setup"): one panel at the bottom; its rows wrap onto the
         # next line when the window is narrow (_flow), and it scrolls up and down when it is taller than the room left
         # under the view (the view keeps at least VIEW_MIN pixels)
@@ -560,7 +560,7 @@ class PreviewWindow:
             b = ttk.Button(bar3, text="Remove", command=lambda: self.on_adjust("remove", None))
             b.pack(side="left", padx=2)
             self.adj_widgets.append(b)
-            # pose keys (Russ, 2026-12-05): pose the bones at a moment, say when the move starts, AR27 fills it in
+            # pose keys (request, 2026-12-05): pose the bones at a moment, say when the move starts, AR27 fills it in
             bar5 = ttk.Frame(self.ctl)
             bar5.pack(fill="x", padx=8, pady=(0, 4))
             ttk.Label(bar5, text="Pose keys:").pack(side="left")
@@ -575,7 +575,7 @@ class PreviewWindow:
             self.key_nat_entry.bind("<FocusOut>", lambda _e: self._natural_done())
             ttk.Label(bar5, text="%  (0 = mechanical; more: the body leads, the hands follow)",
                       foreground="#8b97a5").pack(side="left", padx=(2, 0))
-            # Undo / Redo (Russ, 2026-12-05): also Ctrl+Z / Ctrl+Y anywhere in AR27
+            # Undo / Redo (request, 2026-12-05): also Ctrl+Z / Ctrl+Y anywhere in AR27
             ttk.Button(bar5, text="Redo", command=lambda: self.on_adjust("redo", None)).pack(side="right", padx=2)
             ttk.Button(bar5, text="Undo", command=lambda: self.on_adjust("undo", None)).pack(side="right", padx=2)
         if on_adjust is not None and length_vars is not None:
@@ -619,7 +619,7 @@ class PreviewWindow:
             if not data.get("uncut"):
                 ttk.Label(bar4, text="(this view: Make again to see changes)", foreground="#8b97a5").pack(
                     side="left", padx=8)
-        # chaining + where the bone is (Russ, 2026-12-05: "exact coordinates of all bones with a zero, zero, zero
+        # chaining + where the bone is (request, 2026-12-05: "exact coordinates of all bones with a zero, zero, zero
         # being at the middle of the scene on the ground ... show the coordinate somewhere while they are working")
         bar6 = ttk.Frame(self.ctl)
         bar6.pack(fill="x", padx=8, pady=(0, 4))
@@ -691,7 +691,7 @@ class PreviewWindow:
             v.bind("<ButtonRelease-1>", self._release)
             v.bind("<ButtonPress-3>", self._press)
             v.bind("<B3-Motion>", self._pan)
-            v.bind("<ButtonPress-2>", self._press)      # middle button held: pan, like NifSkope (Russ, 2026-12-05)
+            v.bind("<ButtonPress-2>", self._press)      # middle button held: pan, like NifSkope (request, 2026-12-05)
             v.bind("<B2-Motion>", self._pan)
             v.bind("<MouseWheel>", self._zoom)
             v.bind("<Motion>", self._hover)
@@ -1382,7 +1382,7 @@ class PreviewWindow:
         return True
 
     def _ring_tangent(self, g, k, x, y):
-        """A ring seen at a slant (Russ, 2026-12-05: "at an angle, it's a bit fiddlesome"): the screen direction the
+        """A ring seen at a slant (request, 2026-12-05: "at an angle, it's a bit fiddlesome"): the screen direction the
         grabbed point moves in per radian (positive about the ring's axis), so a drag works like a slider along the
         ring where it was grabbed. None when that point moves (almost) straight at the camera."""
         pts = self.ring_points(g, k)
@@ -1467,7 +1467,7 @@ class PreviewWindow:
         return val
 
     def _wheel_nudge(self, e):
-        """Mouse wheel over a ring / arrow (Russ, 2026-12-05): turn it 1 deg (move 1 cm) per notch, Shift 5. Elsewhere
+        """Mouse wheel over a ring / arrow (request, 2026-12-05): turn it 1 deg (move 1 cm) per notch, Shift 5. Elsewhere
         the wheel zooms."""
         if self._gzd is not None:
             return True

@@ -115,7 +115,7 @@ def preview_data(a, sexes, skel_xml, profile):
                 kind="bodies", skeleton=skel_xml, profile=profile)
 
 
-# New from scratch (Russ, 2026-12-05: "start a new animation without a video input ... the default standing
+# New from scratch (request, 2026-12-05: "start a new animation without a video input ... the default standing
 # position, the natural game's t-pose, or select a file"): one pose held for a few seconds, written as an animation
 # XML that the Edit animation tab opens like any file. Then pose keys in the 3D view make it move.
 NEW_KINDS = ("stand", "tpose", "file")
@@ -149,7 +149,7 @@ def new_anim(kind, skel_xml, seconds, out_xml, src=None, frame="first", hkxc=Non
     return out_xml
 
 
-# Chaining (Russ, 2026-12-05: "chain animations ... line up the second clip with those coordinates exact"): the first
+# Chaining (request, 2026-12-05: "chain animations ... line up the second clip with those coordinates exact"): the first
 # or last pose of another animation, which the next / previous clip is aligned to (adjust.apply_chain).
 _POSES = {}
 

@@ -921,7 +921,7 @@ rhythm:
 - **every ___ s**: how long one swing there and back takes (3 s if you leave it).
 - **offset ___ s**: start the swing later, so two people (or a head and a hand) don't move in step.
 Click a bone to put the sway rings on it, as with the rings (fingers don't sway). Sway goes into the adjustment
-chosen in **Edits apply to**, so it can run over just part of the animation. For Russ's couple: cut before she sits
+chosen in **Edits apply to**, so it can run over just part of the animation. For a couple: cut before she sits
 back up, hold the last pose 5 s, then **+ New range from here** at the start of the hold, Sway on her head, blue
 ring 3 or 4, every 2-3 s. Inside a range the swing starts from zero at the range's start and fades in and out with
 the range, so there's no jump. The values are in the Studio too (tick **Show sways**: the *(sway)* rows, and *Sway

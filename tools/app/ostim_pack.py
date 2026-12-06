@@ -216,7 +216,7 @@ def write_pack(out_mod, pack, title, hkx_files, sexes, length, convert, work, so
 def make_mod_zip(out_mod, log=print):
     """<output folder>/<mod name>.zip with the mod folder's game files, ready for a mod manager (MO2: Install a new
     mod from an archive; Vortex: drag it in). Python's own zipfile. Never the personal files (job.json, the log,
-    preview videos: they hold the video's path and frames), even if an older AR27 left them there (Russ,
+    preview videos: they hold the video's path and frames), even if an older AR27 left them there (request,
     2026-12-05)."""
     import zipfile
     dst = os.path.join(os.path.dirname(out_mod), os.path.basename(out_mod) + ".zip")

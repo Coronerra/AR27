@@ -1,7 +1,7 @@
 """The window's Pack builder tab (mixed into gui.App): finished AR27 scene packs -> one OStim pack with its own hub,
 icons and series of scenes. The engine is pack_builder.py (via pipeline.build_pack); this file is the tab only.
 
-The tree is drawn on a canvas like Russ's sketch: the hub on the left, one row per series, scenes left to right.
+The tree is drawn on a canvas like the design sketch: the hub on the left, one row per series, scenes left to right.
 Click a box to edit it; drop a pack folder / .zip on a box (or on empty space: a new series)."""
 import copy
 import os
