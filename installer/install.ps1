@@ -45,6 +45,11 @@ function Run($exe, [string[]]$a) {
   try { & $exe @a 2>&1 | ForEach-Object { Add-Content -LiteralPath $LOG -Value "$_" } } finally { $ErrorActionPreference = $eap }
   if ($LASTEXITCODE -ne 0) { Fail "$exe $($a -join ' ') failed (exit $LASTEXITCODE). See install_log.txt" }
 }
+function RunShow($exe, [string[]]$a) {   # like Run, but the tool's own words also go on screen (the download helpers explain what to do)
+  $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { & $exe @a 2>&1 | ForEach-Object { Write-Host "$_"; Add-Content -LiteralPath $LOG -Value "$_" } } finally { $ErrorActionPreference = $eap }
+  if ($LASTEXITCODE -ne 0) { Fail "$(Split-Path $a[0] -Leaf) did not finish (exit $LASTEXITCODE). See install_log.txt" }
+}
 function Quiet($exe, [string[]]$a) {   # run a native probe, ignore its stderr, return its stdout
   $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
   try { & $exe @a 2>$null } finally { $ErrorActionPreference = $eap }
@@ -207,6 +212,10 @@ Say "  GPU check: PyTorch can use the GPU (CUDA 12.8)" 'Green'
 Run $UV @('pip', 'install', '--python', "$VFAB\Scripts\python.exe", 'tkinterdnd2==0.7.0')
 # 3D preview window (Studio): an OpenGL view inside the Tk window
 Run $UV @('pip', 'install', '--python', "$VFAB\Scripts\python.exe", 'PyOpenGL==3.1.10', 'pyopengltk==0.0.4')
+# truststore: lets AR27's own Python downloads (step 6) trust the Windows certificate store, like a browser does.
+# Pinned here on purpose; without it Python only sees the roots already in Windows and a download can fail with
+# "CERTIFICATE_VERIFY_FAILED" (found 2026-12-06).
+Run $UV @('pip', 'install', '--python', "$VFAB\Scripts\python.exe", 'truststore==0.10.5')
 
 # ---- 4. model weights (Hugging Face, pinned, SHA256-checked) ----
 Step '4. Model weights (~4.5 GB, SHA256-checked)'
@@ -245,9 +254,10 @@ Say '  OK' 'Green'
 # ---- 6. robot description + body-model helpers (public files, SHA256-checked; no Git needed) ----
 Step '6. Helper files FAB needs (robot description, joint regressor, MHR mappings)'
 if (-not (Test-Path (Join-Path $CACHE 'fab\g1\g1_29dof.urdf'))) {
-  Run "$VFAB\Scripts\python.exe" @((Join-Path $APP 'tools\fetch_g1.py'), '--fab', (Join-Path $ROOT 'FAB'), '--out', (Join-Path $CACHE 'fab\g1'))
+  RunShow "$VFAB\Scripts\python.exe" @((Join-Path $APP 'tools\fetch_g1.py'), '--fab', (Join-Path $ROOT 'FAB'), '--out', (Join-Path $CACHE 'fab\g1'))
 }
-Run "$VFAB\Scripts\python.exe" @((Join-Path $APP 'tools\fetch_body_models.py'), '--home', (Join-Path $CACHE 'fab'), '--helpers')
+# --manual-dir: if the download is blocked, a data.tar.gz saved by hand in USER_DOWNLOADS is used instead
+RunShow "$VFAB\Scripts\python.exe" @((Join-Path $APP 'tools\fetch_body_models.py'), '--home', (Join-Path $CACHE 'fab'), '--helpers', '--manual-dir', $DL)
 Say '  OK' 'Green'
 
 # ---- 7. app config + launcher + shortcuts (before the sign-ups, so AR27 is there even if they're skipped) ----

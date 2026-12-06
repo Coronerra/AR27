@@ -3,7 +3,9 @@ under <FAB_HOME>/body_models. Same sources and SHA256 checks; plain HTTPS downlo
 
   python fetch_body_models.py --home <FAB_HOME> --helpers           the public helper files (no sign-up needed):
                                                                     smpl/J_regressor_h36m.npy (SPIN's data release)
-                                                                    and mhr/* (MHR's conversion assets, Apache-2.0)
+                                                                    and mhr/* (MHR's conversion assets, Apache-2.0);
+                                                                    --manual-dir <folder>: use a data.tar.gz saved there
+                                                                    by hand (its contents are SHA256-checked too)
   python fetch_body_models.py --home <FAB_HOME> --smpl <folder>     your SMPL download (SMPL for Python v1.1.0,
                                                                     unpacked): smpl/SMPL_NEUTRAL/MALE/FEMALE.pkl
 """
@@ -15,7 +17,8 @@ import shutil
 import sys
 import tarfile
 import tempfile
-import urllib.request
+
+import ar27_net                      # downloads that trust the Windows certificate store (tools/ar27_net.py)
 
 SPIN_URL = "http://visiondata.cis.upenn.edu/spin/data.tar.gz"
 SHA_J36M = "c655cd7013d7829eb9acbebf0e43f952a3fa0305a53c35880e39192bfb6444a0"
@@ -31,7 +34,7 @@ MHR_FILES = {
     "subsampled_vertex_indices.npy": "76008acafd4468dda802e3ee5523b29fef4de8408cc5e1c65351d4145efc01aa",
 }
 SHA_NEUTRAL_PAPER = "98e65c74ad9b998783132f00880d1025a8d64b158e040e6ef13a557e5098bc42"
-UA = {"User-Agent": "AR27-installer"}
+SPIN_FILE = "data.tar.gz"      # what the browser saves when you open SPIN_URL by hand
 
 
 def sha(path):
@@ -43,23 +46,42 @@ def sha(path):
 
 
 def download(url, dst):
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r, open(dst, "wb") as f:
-        shutil.copyfileobj(r, f, 1 << 20)
+    ar27_net.fetch_to(url, dst)
 
 
-def helpers(out):
+def manual_spin_file(manual_dir):
+    """A hand-downloaded SPIN data.tar.gz (browsers may save it as 'data (1).tar.gz') in manual_dir, or None."""
+    if not manual_dir or not os.path.isdir(manual_dir):
+        return None
+    names = sorted(n for n in os.listdir(manual_dir) if n.lower().startswith("data") and n.lower().endswith(".tar.gz"))
+    return os.path.join(manual_dir, names[0]) if names else None
+
+
+def helpers(out, manual_dir=None):
     os.makedirs(os.path.join(out, "smpl"), exist_ok=True)
     os.makedirs(os.path.join(out, "mhr"), exist_ok=True)
     j = os.path.join(out, "smpl", "J_regressor_h36m.npy")
     if not (os.path.isfile(j) and sha(j) == SHA_J36M):
         tmp = tempfile.mkdtemp(prefix="ar27_spin_")
         try:
-            arc = os.path.join(tmp, "spin.tar.gz")
-            print("downloading", SPIN_URL, flush=True)
-            download(SPIN_URL, arc)
-            with tarfile.open(arc) as t:
-                m = t.getmember("data/J_regressor_h36m.npy")
-                data = t.extractfile(m).read()
+            arc = manual_spin_file(manual_dir)
+            if arc:
+                print("using the file you downloaded yourself:", arc, flush=True)
+            else:
+                arc = os.path.join(tmp, "spin.tar.gz")
+                print("downloading", SPIN_URL, flush=True)
+                try:
+                    download(SPIN_URL, arc)
+                except ar27_net.DownloadError as e:
+                    e.manual_dir, e.manual_name = manual_dir, SPIN_FILE
+                    raise
+            # the file's own SHA256 is checked below, so a hand-downloaded archive is held to the same standard
+            try:
+                with tarfile.open(arc) as t:
+                    m = t.getmember("data/J_regressor_h36m.npy")
+                    data = t.extractfile(m).read()
+            except (tarfile.TarError, KeyError, EOFError, OSError) as e:
+                sys.exit(f"FAILED: {arc} is not the SPIN data.tar.gz ({e}). Delete it and run install.bat again.")
             if hashlib.sha256(data).hexdigest() != SHA_J36M:
                 sys.exit("FAILED: J_regressor_h36m.npy checksum mismatch")
             with open(j, "wb") as f:
@@ -108,14 +130,15 @@ def main():
     ap.add_argument("--home", required=True, help="FAB_HOME (body_models goes under it)")
     ap.add_argument("--helpers", action="store_true")
     ap.add_argument("--smpl", help="the unpacked SMPL download")
+    ap.add_argument("--manual-dir", help="folder to look in for a hand-downloaded data.tar.gz (if the download is blocked)")
     a = ap.parse_args()
     out = os.path.join(a.home, "body_models")
     if a.helpers:
-        helpers(out)
+        helpers(out, a.manual_dir)
     if a.smpl:
         smpl(a.smpl, out)
     print("body models in", out)
 
 
 if __name__ == "__main__":
-    main()
+    ar27_net.guard(main)

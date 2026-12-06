@@ -14,7 +14,8 @@ import subprocess
 import sys
 import tempfile
 import urllib.parse
-import urllib.request
+
+import ar27_net                      # downloads that trust the Windows certificate store (tools/ar27_net.py)
 
 UNITREE_REPO = "https://github.com/unitreerobotics/unitree_ros.git"
 UNITREE_COMMIT = "157ff950351e5f535e03c5d85a16b7d594b3dbcc"
@@ -60,9 +61,7 @@ def fetch_files(d, repo, commit, paths):
         if os.path.isfile(dst):
             continue
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        req = urllib.request.Request(raw_url(repo, commit, p), headers={"User-Agent": "AR27-installer"})
-        with urllib.request.urlopen(req, timeout=120) as r, open(dst + ".part", "wb") as f:
-            shutil.copyfileobj(r, f, 1 << 20)
+        ar27_net.fetch_to(raw_url(repo, commit, p), dst + ".part")
         os.replace(dst + ".part", dst)
 
 
@@ -135,4 +134,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    ar27_net.guard(main)
