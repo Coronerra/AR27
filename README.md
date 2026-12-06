@@ -27,12 +27,17 @@ ready-to-install Open Animation Replacer mod for male and female characters (XP3
 - **Several people in the video?** Click the one to convert in the preview panel
 - **OStim couple scenes** from two-person videos, and **OStim test packs** from animations you already have
   (experimental; non-adult test packs under an AR27 menu icon). Couples are kept from overlapping and hands
-  that nearly meet are joined; fine-tune body spacing with OStim's Align menu
+  that nearly meet are joined; fine-tune body spacing with OStim's Align menu. People sitting on the ground keep
+  their seat (*Seated stay put*), even when they lean on each other
 - **Pack builder:** turn your finished scenes into a real OStim pack with its own name, hub and icons, scenes in
   series you step through with Next / Back
 - **Camera angles** *(experimental)*: merge two to five videos of the same scene from different camera angles, so
   what one camera can't see (an arm behind a back, the distance between partners) comes from the others
 - **Partner position sliders** to move OStim partners closer, apart, sideways or up after a first run
+- **Fix only part of a clip:** in the 3D view, *Edits apply to* the whole clip or a time range you make right
+  there (+ New range from here): fix a drift late in a scene without touching the start
+- **New project** button: every setting back to the default and the remembered last job wiped, between projects
+  or before you record your screen
 - The **Studio**: bone-by-bone X / Y / Z sliders for up to two actors (a different shoulder angle, knees together
   for a thinner horse), mirrored left / right, for the whole clip or **time ranges** that ease in and out
 - A live **3D preview** of the Studio and partner settings on **your own bodies and textures**, read from your game

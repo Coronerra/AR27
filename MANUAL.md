@@ -18,6 +18,17 @@ You don't need to read this whole manual. For your first animation, read just th
 Everything else is for later: more people, OStim scenes, beasts, fine-tuning. Stuck? See
 [section 10, Troubleshooting](#10-troubleshooting).
 
+**New in 0.0.12** (details in [section 8](#8-making-it-look-better) and the [reference](#9-reference-every-control-in-the-window)):
+- **Edit animation** tab: change an animation you already have, no video needed.
+- In the **3D view**: drag **rings** to turn and **arrows** to move the body or a joint (knees, hands, the head for
+  bigger heads); **Ctrl+click** to select several; turn people about their own hips or their **group centre**;
+  hold the **middle mouse button** to slide the view.
+- **Edits apply to** the whole clip or a time range made right in the 3D view.
+- **Cut and hold**, live in the 3D view: forgot to trim? Cut it there. Hold the last pose for a camera pan.
+- **Which way is up?** is asked at every Make (feet, camera, or sitting up straight).
+- **Seated stay put** (OStim): people sitting on the ground no longer slide when they lean on each other.
+- **New project** button: start clean between projects.
+
 ### Words used in this manual
 
 | Word | What it means |
