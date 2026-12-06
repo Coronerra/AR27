@@ -164,7 +164,12 @@ KEY_DELAY_MAX, KEY_SETTLE, KEY_OVERSHOOT = 0.1, 0.4, 0.08     # s per level, s, 
 
 
 def key_level(name):
-    """How far out a Studio row's bone is (0 = body / hips / spine / clavicle / thigh ... 4 = fingers)."""
+    """How far out a Studio row's bone is (0 = body / hips / spine / clavicle / thigh ... 4 = fingers; a chain of
+    extra bones, e.g. LeftWing1-5 or SkirtFBone01-03: its number - 1)."""
+    import re
+    if not name.startswith("NPC ") or " Item" in name:
+        m = re.search(r"(\d+)$", name.split(" (")[0])
+        return min(4, max(0, int(m.group(1)) - 1)) if m else 0
     if "Finger" in name:
         return 4
     if "Hand" in name or "Toe" in name:
@@ -203,6 +208,22 @@ def key_weights(T, fps, r, rows):
         k = lv - lo
         out[lv] = key_curve(T, fps, start + k * d, key - (n - k) * d, natural) * hold
     return out, out[levels[0]]
+
+
+def uses_full(rt, job):
+    """True when the Studio poses a bone beyond the 99 tracks (an item chain, the wings, the belly): the animation
+    then gets rt.N_TRACKS_FULL tracks."""
+    st = job.get("studio") or {}
+    if not st.get("on"):
+        return False
+    high = set(rt.STUDIO_EXTRA_HIGH)
+    dicts = list(st.get("actors") or []) + [a for r in (st.get("ranges") or []) for a in (r.get("actors") or [])]
+    for d in dicts:
+        for n, v in (d or {}).items():
+            base = n[:-len(rt.SWAY_SUFFIX)] if n.endswith(rt.SWAY_SUFFIX) else n
+            if base in high and isinstance(v, (list, tuple)) and any(float(c or 0) for c in v):
+                return True
+    return False
 
 
 def apply_studio(rt, names, parents, t, q, rest_t, rest_q, job, actor, ua, fps, log=None):

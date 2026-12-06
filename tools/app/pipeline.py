@@ -635,7 +635,8 @@ class Job:
                 pv_t, pv_q = (out_t, out_q) if matched else uncut
                 pre.append((pv_t.copy(), list(pv_q), body,
                             tw.get("ua_cancel") if tw.get("ua_cancel") is not None else 0.5))
-                self._studio(j, rt, names, parents, out_t, out_q, 0, tw, skeleton=skel_xml)
+                n_out, p_out, out_t, out_q = self._studio(j, rt, names, parents, out_t, out_q, 0, tw,
+                                                          skeleton=skel_xml)
                 lb = adjust.loop_frames(j, j.get("fps", 30.0))
                 if not lb and j.get("loop_blend") and bi == 0:
                     self.log(adjust.LOOP_OFF_NOTE)
@@ -645,7 +646,7 @@ class Job:
                     out_q, out_t = rt.blend_to_start(out_q, out_t, lb)
                 xml = os.path.join(work, f"{anim}_{body}.xml")
                 rt.write_anim(xml, out_t, out_q, j.get("fps", 30.0), annotations=notes)
-                chk = rt.check(names, parents, out_t, out_q, j.get("fps", 30.0))
+                chk = rt.check(n_out, p_out, out_t, out_q, j.get("fps", 30.0))
                 self._step(4)
                 fps_o = j.get("fps", 30.0)
                 msg = (f"{body}: {len(out_t)} frames, {(len(out_t) - 1) / fps_o:.2f} s | max step "
@@ -663,7 +664,7 @@ class Job:
                 built[body] = (xml, info, chk)
                 if j.get("preview", True) and bi == 0:
                     pv = os.path.join(work, f"{anim}_preview.mp4")
-                    rt.preview(pv, names, parents, out_t, out_q, j.get("fps", 30.0), clip)
+                    rt.preview(pv, n_out, p_out, out_t, out_q, j.get("fps", 30.0), clip)
                     self.log(f"preview: {pv}")
             self._save_preview(work, names, parents, j.get("fps", 30.0), pre, "bodies", skel_xml,
                                skeletons.profile(j), uncut=not matched)
@@ -774,14 +775,21 @@ class Job:
         animated (a beast's), default the human one: the Studio's axes and planted feet use its rest pose."""
         import adjust
         if not (j.get("studio") or {}).get("on"):
-            return
+            return names, parents, out_t, out_q
         skeleton = skeleton or self.cfg["skeleton_xml"]
         if getattr(self, "_rest_for", None) != skeleton:        # a werewolf used the human rest pose until 2026-12-04
             self._rest, self._rest_for = rt.load_skeleton_rest(skeleton), skeleton
-        _, _, rest_t, rest_q = self._rest
+        if adjust.uses_full(rt, j) and len(names) < rt.N_TRACKS_FULL:     # All bones: wings, belly, items
+            n0 = len(names)
+            names, parents, out_t, out_q = rt.extend_to_full(names, parents, out_t, out_q, skeleton)
+            if len(names) > n0 and actor == 0:
+                self.log(f"all bones: the animation drives {len(names)} bones (wings / belly / items posed)")
+        _, _, rest_t, rest_q = rt.load_skeleton_rest(skeleton, full=len(names) > rt.N_TRACKS) \
+            if len(names) > rt.N_TRACKS else self._rest
         ua = tw.get("ua_cancel") if tw.get("ua_cancel") is not None else 0.5
         adjust.apply_studio(rt, names, parents, out_t, out_q, rest_t, rest_q, j, actor, ua, j.get("fps", 30.0),
                             log=self.log)
+        return names, parents, out_t, out_q
 
     def _track(self, j, video, work, label=""):
         """1 prepare (copy/trim into the work folder) + 2 body (FAB). Reuses the tracking when this work folder
@@ -981,7 +989,7 @@ class Job:
                                                           rest=rt.load_skeleton_rest(skel_xml)[2:],
                                                           annotations=a["annotations"],
                                                           log=self.log if bi == 0 else None)
-            self._studio(j, rt, names, parents, out_t, out_q, 0, {}, skeleton=skel_xml)
+            n_out, p_out, out_t, out_q = self._studio(j, rt, names, parents, out_t, out_q, 0, {}, skeleton=skel_xml)
             lb = adjust.loop_frames(j, fps)
             if not lb and j.get("loop_blend") and bi == 0:
                 self.log(adjust.LOOP_OFF_NOTE)
@@ -989,7 +997,7 @@ class Job:
                 out_q, out_t = rt.blend_to_start(out_q, out_t, lb)
             xml = os.path.join(work, f"{anim}_{body}.xml")
             rt.write_anim(xml, out_t, out_q, fps, annotations=notes)
-            chk = rt.check(names, parents, out_t, out_q, fps)
+            chk = rt.check(n_out, p_out, out_t, out_q, fps)
             self._step(4)
             self.log(f"{body}: {len(out_t)} frames, {(len(out_t) - 1) / fps:.2f} s | max step "
                      f"{chk['max_step_deg']:.1f} deg/frame ({chk['max_step_bone']})")
@@ -1138,7 +1146,8 @@ class Job:
         for ai, pid in enumerate(order):
             out_t, out_q = raw[ai]
             info = infos[ai]
-            self._studio(j, rt, names, parents, out_t, out_q, ai, {"ua_cancel": ua_cancel[ai]})
+            n_out, p_out, out_t, out_q = self._studio(j, rt, names, parents, out_t, out_q, ai,
+                                                      {"ua_cancel": ua_cancel[ai]})
             lb = adjust.loop_frames(j, fps)
             if not lb and j.get("loop_blend") and ai == 0:
                 self.log(adjust.LOOP_OFF_NOTE)
@@ -1146,7 +1155,7 @@ class Job:
                 out_q, out_t = rt.blend_to_start(out_q, out_t, lb)
             xml = os.path.join(work, f"{pack}_A{ai}.xml")
             rt.write_anim(xml, out_t, out_q, fps)
-            chk = rt.check(names, parents, out_t, out_q, fps)
+            chk = rt.check(n_out, p_out, out_t, out_q, fps)
             self._step(4)
             self.log(f"actor {ai + 1} ({sex[pid]}, person id {pid}): {len(out_t)} frames, {(len(out_t) - 1) / fps:.1f} s | "
                      f"max step {chk['max_step_deg']:.1f} deg/frame ({chk['max_step_bone']})")
@@ -1154,7 +1163,7 @@ class Job:
                 raise RuntimeError(f"actor {ai + 1}: a bone jumps {chk['max_step_deg']:.0f} deg in one frame "
                                    f"({chk['max_step_bone']}). That's a flip; not exporting.")
             built.append((xml, info))
-            actors.append((out_t, out_q, f"{ai + 1}{'M' if sex[pid] == 'male' else 'F'}"))
+            actors.append((out_t[:, :len(names)], out_q[:len(names)], f"{ai + 1}{'M' if sex[pid] == 'male' else 'F'}"))
         if j.get("preview", True):
             pv = os.path.join(work, f"{anim}_scene_preview.mp4")
             rt.preview_group(pv, names, parents, actors, fps, clip)

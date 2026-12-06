@@ -75,6 +75,13 @@ def compute(data, job, rest):
     return out
 
 
+def extra_bones(names, parents):
+    """(child, parent) pairs of the bones FAB doesn't drive (rt.STUDIO_EXTRA: skirt, weapons, wings, belly ...), drawn
+    and clickable when "All bones" is ticked."""
+    ex = set(rt.STUDIO_EXTRA)
+    return [(i, int(p)) for i, (n, p) in enumerate(zip(names, parents)) if int(p) >= 0 and n in ex]
+
+
 def drawn_bones(names, parents):
     """(child, parent) index pairs to draw: the body and finger bones (no weapons, cameras, magic nodes)."""
     keep = [n.startswith("NPC ") and not any(k in n for k in ("MagicNode", "Pauldron", "Root")) for n in names]
@@ -157,6 +164,19 @@ class _View:
                     for i, _ in o.pairs:
                         GL.glVertex3f(*P[i])
                     GL.glEnd()
+                    if o.all_bones.get() and o.xpairs:         # All bones: the extra bones in violet
+                        GL.glLineWidth(2.0)
+                        GL.glColor3f(0.78, 0.55, 1.0)
+                        GL.glBegin(GL.GL_LINES)
+                        for i, p in o.xpairs:
+                            GL.glVertex3f(*P[p])
+                            GL.glVertex3f(*P[i])
+                        GL.glEnd()
+                        GL.glPointSize(6.0)
+                        GL.glBegin(GL.GL_POINTS)
+                        for i, _ in o.xpairs:
+                            GL.glVertex3f(*P[i])
+                        GL.glEnd()
                 self._draw_pick(o, f)
                 GL.glEnable(GL.GL_DEPTH_TEST)
 
@@ -323,6 +343,10 @@ class PreviewWindow:
         # selection (Russ, 2026-12-05): "Whole person" or "Bones"; Ctrl+click adds / removes. sel = [(actor, bone name
         # or None = the whole person)], the last one is gz. A drag changes every selected row by the same amount.
         self.sel_mode = tk.StringVar(value="bones")
+        # All bones (Russ, 2026-12-05): the bones FAB doesn't drive (skirt, weapons, eye, wings, belly ...), shown and
+        # posable when ticked; Select "Chain" picks a bone and everything below it (a wing, a skirt panel, fingers)
+        self.all_bones = tk.BooleanVar(value=False)
+        self._job = None
         self.sel = [(0, None)]
         # several whole people on the rings (Russ, 2026-12-05): each about its own hips, or the group about the point
         # between them (each turns, and its NPC COM row moves it round that point)
@@ -340,6 +364,7 @@ class PreviewWindow:
         self.top.configure(bg="#0b0f14")
         self.world, self.frame, self.playing = None, 0, False
         self.pairs = drawn_bones(data["names"], data["parents"])
+        self.xpairs = extra_bones(data["names"], data["parents"])
         self.yaw, self.pitch, self.dist = 0.0, 0.25, 320.0
         self.target, self.center, self.floor = np.zeros(3), np.zeros(3), 0.0
         self.show = tk.StringVar(value="all" if data["kind"] == "scene" else "0")
@@ -409,11 +434,13 @@ class PreviewWindow:
                 if var is self.sway_every:
                     ttk.Label(self.sway_bar, text="offset").pack(side="left", padx=(10, 2))
             ttk.Label(bar2, text="Select:").pack(side="left", padx=(10, 2))
-            for val, text in (("person", "Whole person"), ("bones", "Bones")):
+            for val, text in (("person", "Person"), ("bones", "Bones"), ("chain", "Chain")):
                 ttk.Radiobutton(bar2, text=text, value=val, variable=self.sel_mode,
                                 command=self._sel_mode_changed).pack(side="left", padx=2)
-            ttk.Label(bar2, text="Turn people about:").pack(side="left", padx=(10, 2))
-            for val, text in (("own", "Own hips"), ("group", "Group centre")):
+            ttk.Checkbutton(bar2, text="All bones", variable=self.all_bones, command=self._all_bones_toggled).pack(
+                side="left", padx=(8, 2))
+            ttk.Label(bar2, text="Turn about:").pack(side="left", padx=(10, 2))
+            for val, text in (("own", "Own hips"), ("group", "Group")):
                 ttk.Radiobutton(bar2, text=text, value=val, variable=self.turn_about,
                                 command=self.redraw).pack(side="left", padx=2)
         if on_rotate is not None and on_adjust is not None:
@@ -499,7 +526,8 @@ class PreviewWindow:
         self.status.pack(side="left", padx=12)
         hint = ("Rings: drag red (X), green (Y) or blue (Z) to turn  |  Arrows: drag one to move (red: sideways, green: "
                 "forward / back, blue: up / down)  |  Sway (dashed rings): drag = how far it swings back and forth  |  "
-                "wheel over a ring or arrow: 1 per notch, Shift 5  |  Select Whole person: click a person; Bones: click a bone  |  "
+                "wheel over a ring or arrow: 1 per notch, Shift 5  |  Select Person: click a person; Bones: a bone; Chain: a bone and all below it  |  All bones: the "
+                "bones the video doesn't move (violet)  |  "
                 "Ctrl+click: add or remove more  |  Turn people about: each one's own hips, or the group's centre  |  "
                 "click empty space: the whole person  |  drag elsewhere: look "
                 "around  |  middle- or right-drag: pan (up / down, side to side)  |  wheel elsewhere: zoom"
@@ -522,6 +550,58 @@ class PreviewWindow:
         self.refresh(job, recenter=True)
 
     # meshes
+    def _all_bones_toggled(self):
+        """All bones on: bones 99-115 join the view (rest pose until posed) and every extra bone can be clicked."""
+        if self.all_bones.get():
+            self._extend_full()
+            if self._job is not None:
+                self.refresh(self._job)
+            self.status.config(text="All bones: the violet bones are the ones the video doesn't move (skirt, weapons, "
+                                    "eye, wings, belly ...). Click one to pose it; Select Chain picks a whole chain.")
+        else:
+            self.sel = [it for it in self.sel if it[1] not in set(rt.STUDIO_EXTRA)] or [(self.gz[0], None)]
+            self.gz = list(self.sel[-1])
+        self._gz_hover = None
+        self.redraw()
+
+    def _extend_full(self):
+        """The data on 116 bones (human skeleton only; no change for others or when already there)."""
+        names = list(self.data["names"])
+        if "x_NPC LookNode [Look]" not in names or len(names) >= rt.N_TRACKS_FULL:
+            return
+        import pipeline
+        skel = self.data.get("skeleton") or pipeline.load_config()["skeleton_xml"]
+        acts = []
+        for t, q in self.data["actors"]:
+            n2, p2, t2, q2 = rt.extend_to_full(names, self.data["parents"], t, q, skel)
+            acts.append((t2, q2))
+        if len(n2) <= len(names):
+            return
+        self.data = dict(self.data, names=n2, parents=p2, actors=acts)
+        self.rest = rt.load_skeleton_rest(skel, full=True)
+        rn, rp, _rt, rq = self.rest
+        self._rest_w = [None] * len(rn)
+        for i in range(len(rn)):
+            self._rest_w[i] = rq[i] if rp[i] < 0 else self._rest_w[rp[i]] * rq[i]
+        self._idx = {n: i for i, n in enumerate(n2)}
+        self.pairs = drawn_bones(n2, p2)
+        self.xpairs = extra_bones(n2, p2)
+        self._mats = {}
+
+    def chain_of(self, bone):
+        """A bone and every bone below it that has a Studio row (Select: Chain)."""
+        names, parents = self.data["names"], self.data["parents"]
+        b = self._idx.get(bone)
+        if b is None:
+            return [bone]
+        out, todo = [], [b]
+        while todo:
+            i = todo.pop(0)
+            if self.ring_row(names[i]) == names[i]:
+                out.append(names[i])
+            todo += [c for c in range(len(names)) if int(parents[c]) == i]
+        return out or [bone]
+
     def _toggled(self, which):
         if which == "Textures" and self.show_tex.get():
             self.show_mesh.set(True)                     # textures need the meshes
@@ -722,6 +802,12 @@ class PreviewWindow:
                                  outline="#000000")
 
     def refresh(self, job, recenter=False):
+        self._job = job
+        if not self.all_bones.get():
+            import adjust
+            if adjust.uses_full(rt, job):                  # the job poses wings / belly / items: show them
+                self.all_bones.set(True)
+                self._extend_full()
         st = job.get("studio") or {}
         self._ranges = list(st.get("ranges") or []) if st.get("on") else []
         self._draw_marks()
@@ -863,7 +949,8 @@ class PreviewWindow:
     def ring_row(self, bone):
         """The Studio row a clicked bone is edited with: the bone itself or its nearest parent with a row (twist
         bones -> the arm); the hips (NPC COM) or anything above them -> the whole body (None)."""
-        listed = set(rt.STUDIO_BONES) | set(rt.STUDIO_FINGERS)
+        listed = set(rt.STUDIO_BONES) | set(rt.STUDIO_FINGERS) | (set(rt.STUDIO_EXTRA) if self.all_bones.get() else
+                                                                    set())
         names, parents = self.data["names"], self.data["parents"]
         i = self._idx.get(bone, -1)
         while i >= 0 and names[i] not in listed:
@@ -897,7 +984,7 @@ class PreviewWindow:
             return None
         g = dict(geoms[-1])
         g["targets"] = [(x["ai"], x["row"]) for x in geoms]
-        if len(geoms) > 1:
+        if len(geoms) > 1 and self.sel_mode.get() != "chain":     # a chain: the rings stay on its first bone
             pts = np.array([x["pivot"] for x in geoms])
             g["pivot"] = pts.mean(0)
             spread = float(np.linalg.norm(pts - g["pivot"], axis=1).max())
@@ -1173,6 +1260,10 @@ class PreviewWindow:
             if not person:
                 sel = [it for it in sel if it[1]] or [item]    # the whole-person fallback isn't a pick
             self._select(sel)
+        elif self.sel_mode.get() == "chain" and item[1]:   # Chain: the bone and everything below it
+            root = self.ring_row(item[1]) or item[1]
+            chain = [(hit[0], n) for n in self.chain_of(root) if n != root]
+            self._select(chain + [(hit[0], root)])
         else:
             self._select([item])
         self.picked = None if person else (self.gz[0], self._idx.get(self.gz[1])) if self.gz[1] else None
@@ -1212,7 +1303,8 @@ class PreviewWindow:
             return None
         f = self.frame
         best = None
-        joints = sorted({i for i, _ in self.pairs} | {p for _, p in self.pairs})
+        pairs = self.pairs + (self.xpairs if self.all_bones.get() else [])
+        joints = sorted({i for i, _ in pairs} | {p for _, p in pairs})
         for ai in self.visible():
             wp = self.world[ai]
             P = wp[min(f, len(wp) - 1)][joints]

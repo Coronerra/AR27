@@ -81,8 +81,9 @@ def read(path, skel_xml, hkxc, work):
     frames, duration, t2b, notes = read_tracks(to_xml(path, hkxc, work))
     if not frames or not frames[0]:
         raise ValueError(f"{os.path.basename(path)} has no frames.")
-    names, parents, rest_t, rest_q = rt.load_skeleton_rest(skel_xml)
-    B, T, n = len(names), len(frames), len(frames[0])
+    n = len(frames[0])
+    names, parents, rest_t, rest_q = rt.load_skeleton_rest(skel_xml, full=n > rt.N_TRACKS)   # 116 tracks: All bones
+    B, T = len(names), len(frames)
     t = np.repeat(np.asarray(rest_t, float)[None], T, 0)
     q = np.repeat(np.stack([rest_q[b].as_quat() for b in range(B)])[None], T, 0)
     bone_of = t2b or list(range(n))

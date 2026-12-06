@@ -29,6 +29,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hkanim  # noqa: E402
 
 N_TRACKS = 99
+# All bones (Russ, 2026-12-05: "pick a bone, any bone that don't get animated using fab ... move those bones
+# themselves manually and use the key frame generation alongside the fab generation"): bones 0-115 are the same in
+# stock XPMSSE (126 bones), Anatomica (116) and GT (116), so an animation may drive all 116 (item chains, wings,
+# belly) when the user poses one of bones 99-115; otherwise AR27 keeps writing 99 tracks as before.
+N_TRACKS_FULL = 116
 FAB_REPO = os.environ.get("FAB_REPO", r"D:\vid2hkx\FAB")
 
 # Skyrim axes: X right, Y forward (character faces +Y), Z up.
@@ -116,23 +121,38 @@ def canonical_names(names):
     return out
 
 
-def load_skeleton_rest(path):
+def load_skeleton_rest(path, full=False):
     """names, parents, rest translations, rest rotations. The human XPMSSE skeleton: its first 99 bones (what
-    animations drive). Any other skeleton (werewolf, vampire lord, a custom race): every bone, names made canonical
-    (canonical_names)."""
+    animations drive; full: the first N_TRACKS_FULL = 116, see there). Any other skeleton (werewolf, vampire lord, a
+    custom race): every bone, names made canonical (canonical_names)."""
     import xml.etree.ElementTree as ET
     names, parents = hkanim.load_skeleton(path)
     root = ET.parse(path).getroot()
     sk = next(o for o in root.iter("hkobject") if o.get("class") == "hkaSkeleton")
     txt = next(p for p in sk.findall("hkparam") if p.get("name") == "referencePose").text
     rows = [ln.strip() for ln in txt.strip().splitlines() if ln.strip()]
-    n = N_TRACKS if "x_NPC LookNode [Look]" in names else len(names)
+    n = min(len(names), N_TRACKS_FULL if full else N_TRACKS) if "x_NPC LookNode [Look]" in names else len(names)
     t, q = [], []
     for ln in rows[:n]:
         parts = [list(map(float, g.split())) for g in ln.strip("()").split(")(")]
         t.append(parts[0])
         q.append(parts[1])
     return canonical_names(names[:n]), parents[:n], np.array(t), R.from_quat(np.array(q))
+
+
+def extend_to_full(names, parents, out_t, out_q, skel_xml):
+    """A human animation on 99 bones -> on N_TRACKS_FULL (116): bones 99-115 added in their rest pose (All bones,
+    2026-12-05). Returns (names, parents, t, q); unchanged when it isn't the human skeleton or already has them."""
+    names = list(names)
+    if "x_NPC LookNode [Look]" not in names or len(names) >= N_TRACKS_FULL:
+        return names, list(parents), out_t, out_q
+    fn, fp, ft, fq = load_skeleton_rest(skel_xml, full=True)
+    if len(fn) <= len(names) or list(fn[:len(names)]) != names:
+        return names, list(parents), out_t, out_q
+    T, B = out_t.shape[0], len(names)
+    t = np.concatenate([out_t, np.repeat(np.asarray(ft[B:], float)[None], T, 0)], axis=1)
+    q = list(out_q) + [R.from_quat(np.repeat(fq[b].as_quat()[None], T, 0)) for b in range(B, len(fn))]
+    return list(fn), [int(p) for p in fp], t, q
 
 
 def load_smpl_rest_joints():
@@ -1465,7 +1485,21 @@ STUDIO_MOVES = [b + MOVE_SUFFIX for b in STUDIO_MOVE_BONES]
 # "Sway timing" = [seconds for one back-and-forth (0 = SWAY_PERIOD), offset seconds, unused] for that actor and
 # adjustment. Applied by adjust.apply_studio (studio_apply with a sine weight); studio_apply itself skips them.
 SWAY_SUFFIX = " (sway)"
-STUDIO_SWAY_BONES = [b for b in STUDIO_BONES if b != STUDIO_POSITION]
+# the bones FAB doesn't drive, for the 3D view's "All bones" (Russ, 2026-12-05): skirt chains, weapons and props, the
+# eye, pauldrons, magic nodes (all in the 99 tracks), then bones 99-115 (item chains, wings, belly: the animation
+# gets 116 tracks when one is posed). Not here: the root and look / translate / rotate helpers, the twist bones (they
+# follow the arms), the cameras.
+STUDIO_EXTRA_LOW = ["SkirtFBone01", "SkirtFBone02", "SkirtFBone03", "SkirtBBone01", "SkirtBBone02", "SkirtBBone03",
+                    "SkirtLBone01", "SkirtLBone02", "SkirtLBone03", "SkirtRBone01", "SkirtRBone02", "SkirtRBone03",
+                    "NPCEyeBone", "NPC L Pauldron", "NPC R Pauldron", "Weapon", "Shield", "Quiver", "WeaponBack",
+                    "WeaponAxe", "WeaponBow", "WeaponDagger", "WeaponMace", "WeaponSword", "AnimObjectA",
+                    "AnimObjectB", "AnimObjectL", "AnimObjectR", "MagicEffectsNode", "NPC L MagicNode [LMag]",
+                    "NPC R MagicNode [RMag]", "NPC Head MagicNode [Hmag]"]
+STUDIO_EXTRA_HIGH = ["NPC L Item01", "NPC L Item02", "NPC L Item03", "NPC R Item01", "NPC R Item02", "NPC R Item03",
+                     "LeftWing1", "LeftWing2", "LeftWing3", "LeftWing4", "LeftWing5",
+                     "RightWing1", "RightWing2", "RightWing3", "RightWing4", "RightWing5", "Belly"]
+STUDIO_EXTRA = STUDIO_EXTRA_LOW + STUDIO_EXTRA_HIGH
+STUDIO_SWAY_BONES = [b for b in STUDIO_BONES if b != STUDIO_POSITION] + STUDIO_EXTRA
 STUDIO_SWAYS = [b + SWAY_SUFFIX for b in STUDIO_SWAY_BONES]
 SWAY_TIMING = "Sway timing"
 SWAY_PERIOD = 3.0
@@ -1535,6 +1569,11 @@ def studio_move(names, parents, out_t, out_q, moves, weight=None):
 
 def studio_mirror(name):
     """The other side's bone name (L <-> R), or None for a centre bone."""
+    for a, b in (("LeftWing", "RightWing"), ("SkirtLBone", "SkirtRBone"), ("AnimObjectL", "AnimObjectR")):
+        if name.startswith(a):
+            return b + name[len(a):]
+        if name.startswith(b):
+            return a + name[len(b):]
     if " L " in name:
         return name.replace(" L ", " R ").replace("[L", "[R")
     if " R " in name:
@@ -1667,7 +1706,7 @@ def write_anim(out_xml, out_t, out_q, fps, annotations=None):
     F = out_t.shape[0]
     a.duration = (F - 1) / fps
     nt = len(out_q)
-    human = nt == N_TRACKS                       # XPMSSE: 4 float tracks (slots 4-7); beast skeletons have none
+    human = nt in (N_TRACKS, N_TRACKS_FULL)      # XPMSSE: 4 float tracks (slots 4-7); beast skeletons have none
     a.num_tracks, a.num_float_tracks = nt, (4 if human else 0)
     a.float_slots = [4, 5, 6, 7] if human else []
     a.skeleton_name = "NPC Root [Root]"

@@ -1067,6 +1067,10 @@ class App(gui_builder.BuilderTab):
             if row in rt.STUDIO_SWAYS and not self.var["studio_sways"].get():
                 self.var["studio_sways"].set(True)
                 self._studio_rows()
+            base = row[:-len(rt.SWAY_SUFFIX)] if row.endswith(rt.SWAY_SUFFIX) else row
+            if base in rt.STUDIO_EXTRA and not self.var["studio_extra"].get():
+                self.var["studio_extra"].set(True)
+                self._studio_rows()
             if not isinstance(getattr(self, "_gz_base", None), dict) or not getattr(self, "_gz_live", False):
                 self._gz_base, self._gz_live = {}, True        # a new drag (one call per selected row)
             self._gz_base[key] = float(self.studio_vars[key].get())
@@ -1392,10 +1396,15 @@ class App(gui_builder.BuilderTab):
                              ("studio_sways", "Show sways", "Also list the sway rows: a bone swings back and forth "
                               "by that many degrees (a head turning a little while nuzzling, a nod, a foot tap). "
                               "'Sway timing': X = seconds for one back-and-forth (0 = 3 s), Y = offset in seconds. "
-                              "The 3D preview's Sway rings set them too.")):
+                              "The 3D preview's Sway rings set them too."),
+                             ("studio_extra", "Show all bones", "Also list the bones the video doesn't move: skirt "
+                              "chains, weapons and props, the eye, pauldrons, magic nodes, item chains, wings, belly. "
+                              "In the 3D preview tick 'All bones' to see and click them (Select Chain: a whole "
+                              "chain). Posing a wing, the belly or an item makes the animation drive 116 bones.")):
             self.var[k] = tk.BooleanVar(value=(k == "studio_mirror"))
             cb = ttk.Checkbutton(top, text=text, variable=self.var[k],
-                                 command=self._studio_rows if k in ("studio_fingers", "studio_moves", "studio_sways")
+                                 command=self._studio_rows if k in ("studio_fingers", "studio_moves", "studio_sways",
+                                                                     "studio_extra")
                                  else None)
             cb.pack(side="left", padx=(14, 0))
             Tooltip(cb, tip)
@@ -1483,7 +1492,8 @@ class App(gui_builder.BuilderTab):
             "<MouseWheel>", lambda e: self.studio_cv.yview_scroll(int(-e.delta / 120), "units")))
         self.studio_cv.bind("<Leave>", lambda _e: self.studio_cv.unbind_all("<MouseWheel>"))
         for a in (0, 1):
-            for b in rt.STUDIO_BONES + rt.STUDIO_FINGERS + rt.STUDIO_MOVES + rt.STUDIO_SWAYS + [rt.SWAY_TIMING]:
+            for b in (rt.STUDIO_BONES + rt.STUDIO_FINGERS + rt.STUDIO_MOVES + rt.STUDIO_EXTRA + rt.STUDIO_SWAYS
+                      + [rt.SWAY_TIMING]):
                 for k in range(3):
                     v = tk.DoubleVar(value=0.0)
                     v.trace_add("write", lambda *_x, a=a, b=b, k=k: self._studio_changed(a, b, k))
@@ -1507,7 +1517,10 @@ class App(gui_builder.BuilderTab):
                 ttk.Label(g, text=ax, style="Dim.TLabel").grid(row=1, column=col + 2 * k, columnspan=2)
         bones = (rt.STUDIO_BONES + (rt.STUDIO_FINGERS if self.var["studio_fingers"].get() else [])
                  + (rt.STUDIO_MOVES if self.var["studio_moves"].get() else [])
-                 + ([rt.SWAY_TIMING] + rt.STUDIO_SWAYS if self.var["studio_sways"].get() else []))
+                 + (rt.STUDIO_EXTRA if self.var["studio_extra"].get() else [])
+                 + ([rt.SWAY_TIMING] + [b for b in rt.STUDIO_SWAYS if self.var["studio_extra"].get()
+                                        or b[:-len(rt.SWAY_SUFFIX)] not in rt.STUDIO_EXTRA]
+                    if self.var["studio_sways"].get() else []))
         for var, tid in getattr(self, "_studio_traces", []):      # value labels of the old grid
             var.trace_remove("write", tid)
         self._studio_traces = []
@@ -1548,6 +1561,8 @@ class App(gui_builder.BuilderTab):
         actor = ai if data.get("kind") == "scene" else 0
         names, parents = data.get("names") or [], data.get("parents") or []
         listed = set(rt.STUDIO_BONES) | set(rt.STUDIO_FINGERS)
+        if self.p3d is not None and getattr(self.p3d, "all_bones", None) is not None and self.p3d.all_bones.get():
+            listed |= set(rt.STUDIO_EXTRA)
         b = bone
         i = names.index(bone) if bone in names else -1
         while b not in listed and i >= 0:
@@ -1575,6 +1590,10 @@ class App(gui_builder.BuilderTab):
             return
         if b in rt.STUDIO_FINGERS and not self.var["studio_fingers"].get():
             self.var["studio_fingers"].set(True)
+            self._studio_rows()
+        base = b[:-len(rt.SWAY_SUFFIX)] if b.endswith(rt.SWAY_SUFFIX) else b
+        if base in rt.STUDIO_EXTRA and not self.var["studio_extra"].get():
+            self.var["studio_extra"].set(True)
             self._studio_rows()
         keys = [m[0] for m in MODES]
         if self._mode() != "studio":
@@ -1645,7 +1664,9 @@ class App(gui_builder.BuilderTab):
                 sexes = ["beast"] if skeletons.is_beast(j) else (j.get("bodies") or ["male"])
                 data = animfile.preview_data(a, sexes, skel, skeletons.profile(j))
                 data["uncut"] = True                     # the file as it is: the view applies Cut / Hold live
-                self.p3d = preview3d.PreviewWindow(self.root, data, rt.load_skeleton_rest(skel), j,
+                self.p3d = preview3d.PreviewWindow(self.root, data,
+                                                   rt.load_skeleton_rest(skel, full=len(data["names"]) > rt.N_TRACKS),
+                                                   j,
                                                    title=f"{APP_NAME}: edit {os.path.basename(j['source_anim'])}",
                                                    on_pick=self._studio_pick, on_rotate=self._studio_rotate,
                                                    on_adjust=self._p3d_adjust, length_vars=self._length_vars())
@@ -1684,7 +1705,8 @@ class App(gui_builder.BuilderTab):
                     self._p3d_after_make = True
                     self._start(ask_level=False)
                     return
-            rest = rt.load_skeleton_rest(data.get("skeleton") or pipeline.load_config()["skeleton_xml"])
+            rest = rt.load_skeleton_rest(data.get("skeleton") or pipeline.load_config()["skeleton_xml"],
+                                         full=len(data["names"]) > rt.N_TRACKS)
             self.p3d = preview3d.PreviewWindow(self.root, data, rest, j,
                                                title=f"{APP_NAME}: 3D preview",
                                                on_pick=self._studio_pick, on_rotate=self._studio_rotate,
@@ -1758,6 +1780,12 @@ class App(gui_builder.BuilderTab):
         if ("studio_sways" in self.var and not self.var["studio_sways"].get() and hasattr(self, "studio_grid")
                 and any(self.studio_vars[(a, b, k)].get() for a in (0, 1) for b in rt.STUDIO_SWAYS for k in range(3))):
             self.var["studio_sways"].set(True)           # values in sway rows: show them
+            self._studio_rows()
+        ex = set(rt.STUDIO_EXTRA)
+        if ("studio_extra" in self.var and not self.var["studio_extra"].get() and hasattr(self, "studio_grid")
+                and any(v.get() for (a, b, k), v in self.studio_vars.items()
+                        if (b[:-len(rt.SWAY_SUFFIX)] if b.endswith(rt.SWAY_SUFFIX) else b) in ex)):
+            self.var["studio_extra"].set(True)           # values in extra bones' rows: show them
             self._studio_rows()
 
     def _studio_store(self):
