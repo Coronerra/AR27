@@ -2196,7 +2196,7 @@ class App(gui_builder.BuilderTab):
             if not self.var["studio_sways"].get():
                 self.var["studio_sways"].set(True)
                 self._studio_rows()
-        elif action in ("cut", "uncut"):                  # 3D view: Cut start / end here, Uncut
+        elif action in ("cut", "uncut"):                  # 3D view: Cut before / after here, Uncut
             import adjust
             live = getattr(self, "p3d", None) is not None and self.p3d.alive() and self.p3d.data.get("uncut")
             if action == "uncut":

@@ -998,6 +998,9 @@ README).
 
 ## 9. Reference: every control in the window
 
+**Hover help:** point the mouse at any button, tick box or list (main window and 3D view) and a small box says
+what it does.
+
 **Sliders:** every slider has a number box beside it. Drag the bar, or click the box, type a value and press
 **Enter** (or Tab, or click elsewhere). A typed value is kept within the slider's range and rounded to its step; if it
 isn't a number, the old value comes back.
@@ -1081,7 +1084,7 @@ isn't a number, the old value comes back.
 | | Cut (s): from / to | Keep only that part of the animation (no re-tracking); empty = all |
 | | Hold (s): first + last, breathe | Hold the first / last pose for that long (breathing gently): a longer animation |
 | | Chain: From... / Into... / Clear, ___ s | The same as the 3D view's Chain row (see *Chain animations* in section 3) |
-| 4. Manual adjustment | Partners (OStim) tab | *Adjust actor positions*: pair closer / further and sideways (actors 1-2), then for the actor picked in the list (1-4) X left / right, Y away / toward the camera, Z down / up (cm); *Reset to 0* |
+| 4. Manual adjustment | Partners (OStim) tab | *Adjust actor positions*: pair closer / further and sideways (actors 1-2), then for the actor picked in the list (1-4) X left / right, Y away / toward the camera, Z down / up (cm); *Reset to 0*. The section scrolls (scroll bar or mouse wheel) when your screen is too short for it |
 | | Male / Female tabs | Shoulder height at rest, Shoulder lift when arms go up, Upper-arm twist smoothing, Max finger bend, *Reset to ... preset* (hover any slider for help) |
 | Who to convert | Preview and slider | The video, with a numbered box for every person after tracking |
 | | Click a box / Clear choice | Picks who is converted (gold box) |
