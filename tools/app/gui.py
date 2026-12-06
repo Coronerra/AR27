@@ -1467,7 +1467,9 @@ class App(gui_builder.BuilderTab):
                 data = animfile.preview_data(a, sexes, skel, skeletons.profile(j))
                 self.p3d = preview3d.PreviewWindow(self.root, data, rt.load_skeleton_rest(skel), j,
                                                    title=f"{APP_NAME}: edit {os.path.basename(j['source_anim'])}",
-                                                   on_pick=self._studio_pick, on_rotate=self._studio_rotate)
+                                                   on_pick=self._studio_pick, on_rotate=self._studio_rotate,
+                                                   on_adjust=self._p3d_adjust)
+                self._studio_refresh_combo()
             except Exception as e:  # noqa: BLE001
                 messagebox.showerror("AR27", f"The 3D view could not open: {e}")
             return
@@ -1505,7 +1507,9 @@ class App(gui_builder.BuilderTab):
             rest = rt.load_skeleton_rest(data.get("skeleton") or pipeline.load_config()["skeleton_xml"])
             self.p3d = preview3d.PreviewWindow(self.root, data, rest, j,
                                                title=f"{APP_NAME}: 3D preview",
-                                               on_pick=self._studio_pick, on_rotate=self._studio_rotate)
+                                               on_pick=self._studio_pick, on_rotate=self._studio_rotate,
+                                               on_adjust=self._p3d_adjust)
+            self._studio_refresh_combo()
         except Exception as e:  # noqa: BLE001
             messagebox.showerror("vid2hkx", f"The 3D preview could not open: {e}")
 
@@ -1623,6 +1627,26 @@ class App(gui_builder.BuilderTab):
                                  for i, r in enumerate(self.studio_ranges)]
         self.studio_combo.configure(values=vals)
         self.studio_combo.current(self.studio_sel + 1)
+        if getattr(self, "p3d", None) is not None and self.p3d.alive():       # the 3D view's "Edits apply to"
+            self.p3d.show_adjust(vals, self.studio_sel,
+                                 self.studio_ranges[self.studio_sel] if self.studio_sel >= 0 else None)
+
+    def _p3d_adjust(self, action, val):
+        """The 3D view's "Edits apply to" (Russ, 2026-12-05): the same adjustments as the Studio's Adjustment row."""
+        if action == "select":
+            self._studio_select(val)
+        elif action == "new":
+            dur = self.p3d.duration() if getattr(self, "p3d", None) is not None and self.p3d.alive() else val + 2.0
+            start = val if dur - val >= 0.5 else max(0.0, dur - 2.0)
+            self._studio_store()                          # the grid's values stay with the current adjustment
+            self.studio_ranges.append({"start": round(start, 2), "end": round(dur, 2), "fade": 0.3,
+                                       "actors": [{}, {}], "partner": [0.0, 0.0, 0.0]})
+            self._studio_select(len(self.studio_ranges) - 1)
+        elif action == "set" and self.studio_sel >= 0:
+            k, t = val
+            self.rng_vars[k].set(f"{t:.2f}")
+        elif action == "remove":
+            self._studio_remove_range()
 
     def _studio_preview_time(self):
         if getattr(self, "p3d", None) is not None and self.p3d.alive():

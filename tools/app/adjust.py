@@ -8,7 +8,7 @@ import numpy as np
 
 
 def range_weight(T, fps, start, end, fade):
-    """(T,) 0..1: how much of a range applies on each frame."""
+    """(T,) 0..1: how much of a range applies on each frame (smoothstep fades; none at the clip's own ends)."""
     t = np.arange(T) / float(fps)
     start, end, fade = float(start), float(end), max(0.0, float(fade))
     if end <= start:
@@ -18,6 +18,12 @@ def range_weight(T, fps, start, end, fade):
         return ((t >= start) & (t <= end)).astype(float)
     a = np.clip((t - start) / fade, 0, 1)
     b = np.clip((end - t) / fade, 0, 1)
+    # a range from the clip's first frame, or to its last, holds there instead of fading (Russ, 2026-12-05: a
+    # drift fix from 2/3 of the way to the end must still apply on the last frame)
+    if start <= 0.5 / fps:
+        a[:] = 1.0
+    if end >= (T - 1 - 0.5) / fps:
+        b[:] = 1.0
     w = np.minimum(a, b)
     return w * w * (3 - 2 * w)                                   # smoothstep: no sudden start
 

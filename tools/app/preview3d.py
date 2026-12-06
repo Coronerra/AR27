@@ -281,8 +281,14 @@ class _View:
 class PreviewWindow:
     """Toplevel: 3D view, timeline, play; refresh(job) re-applies the adjustments (called by the main window)."""
 
-    def __init__(self, root, data, rest, job, colors=None, title="AR27 3D preview", on_pick=None, on_rotate=None):
+    def __init__(self, root, data, rest, job, colors=None, title="AR27 3D preview", on_pick=None, on_rotate=None,
+                 on_adjust=None):
         self.data, self.rest = data, rest
+        # what the rings / arrows change (Russ, 2026-12-05: "choose between the whole scene or individual segments in
+        # time"): the Studio's adjustments. on_adjust(action, value): "select" index (-1 = whole clip), "new" time s,
+        # "set" (start | end | fade, seconds), "remove" None. The main window answers with show_adjust().
+        self.on_adjust = on_adjust
+        self._adj_sel = -1
         self.on_pick = on_pick            # on_pick(actor index, bone name): a bone was clicked (the Studio jumps to it)
         # rings (Russ, 2026-12-05): on_rotate(actor index, Studio row, axis 0-2, degrees since the drag began, phase
         # "start" / "move" / "end") -> the value now shown (or None). The Studio row: rt.STUDIO_TURN (whole body) or
@@ -338,7 +344,7 @@ class PreviewWindow:
         self.scale = ttk.Scale(tl, from_=0, to=max(1, T - 1), orient="horizontal",
                                command=lambda v: self.goto(int(float(v))))
         self.scale.pack(fill="x")
-        self.marks = tk.Canvas(tl, height=8, bg="#0b0f14", highlightthickness=0)   # the Studio's time ranges
+        self.marks = tk.Canvas(tl, height=9, bg="#0b0f14", highlightthickness=0)   # the Studio's time ranges
         self.marks.pack(fill="x")
         self.marks.bind("<Configure>", lambda _e: self._draw_marks())
         self._ranges = []
@@ -376,6 +382,35 @@ class PreviewWindow:
                                 command=self.redraw).pack(side="left", padx=2)
         self.status = ttk.Label(bar2, text="", foreground="#8b97a5")
         self.status.pack(side="left", padx=12)
+        if on_rotate is not None and on_adjust is not None:
+            bar3 = ttk.Frame(self.top)
+            bar3.pack(fill="x", padx=8, pady=(0, 4))
+            ttk.Label(bar3, text="Edits apply to:").pack(side="left")
+            self.adj_combo = ttk.Combobox(bar3, state="readonly", width=24, values=["Whole clip"])
+            self.adj_combo.current(0)
+            self.adj_combo.pack(side="left", padx=4)
+            self.adj_combo.bind("<<ComboboxSelected>>",
+                                lambda _e: self.on_adjust("select", self.adj_combo.current() - 1))
+            ttk.Button(bar3, text="+ New range from here",
+                       command=lambda: self.on_adjust("new", self.now())).pack(side="left", padx=2)
+            self.adj_widgets = []
+            for key, text in (("start", "Start here"), ("end", "End here")):
+                b = ttk.Button(bar3, text=text, command=lambda k=key: self.on_adjust("set", (k, self.now())))
+                b.pack(side="left", padx=2)
+                self.adj_widgets.append(b)
+            ttk.Label(bar3, text="Fade").pack(side="left", padx=(8, 2))
+            self.adj_fade = tk.StringVar(value="")
+            e = ttk.Entry(bar3, textvariable=self.adj_fade, width=5)
+            e.pack(side="left")
+            ttk.Label(bar3, text="s").pack(side="left", padx=(2, 6))
+            e.bind("<Return>", lambda _e: self._adj_fade_done())
+            e.bind("<FocusOut>", lambda _e: self._adj_fade_done())
+            self.adj_widgets.append(e)
+            b = ttk.Button(bar3, text="Remove", command=lambda: self.on_adjust("remove", None))
+            b.pack(side="left", padx=2)
+            self.adj_widgets.append(b)
+            self.adj_info = ttk.Label(bar3, text="", foreground="#8b97a5")
+            self.adj_info.pack(side="left", padx=10)
         hint = ("Rings: drag red (X), green (Y) or blue (Z) to turn  |  Arrows: drag one to move (red: sideways, green: "
                 "forward / back, blue: up / down)  |  Select Whole person: click a person; Bones: click a bone  |  "
                 "Ctrl+click: add or remove more  |  Turn people about: each one's own hips, or the group's centre  |  "
@@ -502,6 +537,50 @@ class PreviewWindow:
         return self._mats[key]
 
     # data
+    def now(self):
+        """The timeline's time, seconds."""
+        return self.frame / self.data["fps"]
+
+    def duration(self):
+        return (len(self.data["actors"][0][0]) - 1) / self.data["fps"]
+
+    def _adj_fade_done(self):
+        try:
+            v = float(self.adj_fade.get())
+        except ValueError:
+            return
+        self.on_adjust("set", ("fade", max(0.0, v)))
+
+    def show_adjust(self, labels, sel, rng=None):
+        """The main window's adjustments: labels (["Whole clip", "Range 1: ..."]), the one being edited (-1 = whole
+        clip) and its range dict."""
+        self._adj_sel = sel
+        if getattr(self, "adj_combo", None) is None:
+            return
+        self.adj_combo.configure(values=labels)
+        self.adj_combo.current(sel + 1)
+        for w in self.adj_widgets:
+            w.configure(state="normal" if rng else "disabled")
+        if rng:
+            a, b, f = (float(rng.get(k, 0) or 0) for k in ("start", "end", "fade"))
+            if self.focus_get_safe() is not self.adj_widgets[2]:
+                self.adj_fade.set(f"{f:.2f}")
+            end = "the end" if b >= self.duration() - 0.5 / self.data["fps"] else f"{b:.1f} s"
+            txt = (f"Range {sel + 1}: rings and arrows change {a:.1f} s to {end} only"
+                   + (f", easing {'in' if end == 'the end' else 'in and out'} over {f:.1f} s" if f > 0 else "") if b > a else
+                   f"Range {sel + 1}: the end must be after the start ({a:.1f} s - {b:.1f} s)")
+        else:
+            self.adj_fade.set("")
+            txt = "Whole clip: rings and arrows change the whole animation"
+        self.adj_info.configure(text=txt)
+        self._draw_marks()
+
+    def focus_get_safe(self):
+        try:
+            return self.top.focus_get()
+        except (KeyError, tk.TclError):
+            return None
+
     def visible(self):
         s = self.show.get()
         return range(len(self.world or [])) if s == "all" else [int(s)]
@@ -512,9 +591,11 @@ class PreviewWindow:
         T = len(self.data["actors"][0][0])
         dur = max(1e-6, (T - 1) / self.data["fps"])
         w = max(1, c.winfo_width())
-        for r in self._ranges:
+        for i, r in enumerate(self._ranges):
             x0, x1 = (min(1.0, max(0.0, float(r.get(k, 0)) / dur)) * w for k in ("start", "end"))
-            c.create_rectangle(x0, 1, x1, 7, fill="#d9b45a", outline="")
+            on = i == self._adj_sel                    # the range being edited: bright, the others dim
+            c.create_rectangle(x0, 0 if on else 2, x1, 8 if on else 6, fill="#ffd25e" if on else "#7d6a3c",
+                               outline="")
 
     def refresh(self, job, recenter=False):
         st = job.get("studio") or {}

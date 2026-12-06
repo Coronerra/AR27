@@ -173,8 +173,8 @@ and the 3D view. No video, no tracking: it opens in a second.
      **whole body**; click a knee, foot, elbow, hand, shoulder or head to move just that joint, in cm (red
      sideways, green forward / back, blue up / down). See *The arrows* in section 8.
    - Or use the Studio's sliders and number boxes; the rings, the arrows and the sliders are the same settings.
-   - For only part of the animation, add a **time range** in the Studio first: the rings and arrows then change that
-     range.
+   - For only part of the animation: in the 3D view's **Edits apply to** row, scrub to the moment and press
+     **+ New range from here**; the rings and arrows then change only that range (see *Edits apply to* in section 8).
 5. **Save as:** *.hkx files* (`<name>_male.hkx`, `<name>_female.hkx`, or `<name>_beast.hkx`, in the mod folder), or
    *an OAR mod, replacing:* a game animation (a ready-to-install zip, like the OAR mod tab makes).
 6. Press **Save edited animation** (or *Make again* in the Studio). Install it and run Pandora as usual
@@ -659,7 +659,10 @@ one knee a few cm. With *Mirror L / R* on, a sideways (X) move is mirrored and u
 - A range has its own **bone sliders** and its own **Partners in this range** sliders (sideways, closer / further,
   actor 2 up), on top of the whole-clip values.
 - Pick a range or *Whole clip* in the box to edit it; *Remove* deletes the selected range; *Reset all* zeroes the
-  adjustment being edited. The 3D preview marks every range in gold under its timeline and plays it live.
+  adjustment being edited. The 3D preview marks every range in gold under its timeline (the one being edited
+  brighter) and plays it live.
+- A range that starts at the clip's first moment, or runs to its very end, doesn't fade there: it holds.
+- The same choice is in the 3D view, next to the rings (*Edits apply to*, below).
 
 Example: the ballroom close hold is too far apart only from 3 to 5 seconds. Add a range From 3.0 To 5.0, Fade 0.4,
 Partners closer / further -18: the couple dances apart normally, closes in for the hold, and separates again.
@@ -724,6 +727,23 @@ into the Studio.
 - A press on a ring or arrow only grabs it once you move the mouse: a click without moving always picks the joint
   under it, even under a ring.
 
+**Edits apply to: the whole clip, or only part of it in time.** The row under *Select* says what your ring and
+arrow drags change:
+- **Whole clip** (the start): the change applies all the time.
+- **+ New range from here:** scrub the timeline to where the problem starts and press it. It makes a time range from
+  that moment to the end of the clip and switches to it; from now on your drags change only that range. The range
+  shows bright gold under the timeline.
+- **Start here / End here:** scrub to a moment and press one to move the range's start or end there.
+- **Fade** (seconds; Enter to apply): how gently the range eases in and out. A range that runs to the clip's end
+  holds right to the end.
+- Pick **Whole clip** or another range in the box to edit that one instead; **Remove** deletes the range.
+- It is the same list as the Studio's **Adjustment** box: a change in one shows in the other.
+
+Example: a couple sits together waving, then cuddles. About 2/3 of the way through, he slides back a little and she
+slides away. Scrub to where she starts to slide, press **+ New range from here**, pick **Whole person**, click her
+and drag her arrows back to where she sat (then him, a little). The start of the scene stays exactly as it was.
+If the slide builds up slowly, set a longer **Fade** (for example 1.5 s) so the fix grows with it.
+
 **Click a bone** (one of the white dots; a click without dragging) and the Studio jumps to it: the bone turns gold
 in the preview, its row in the Studio is highlighted, and the cursor waits in that actor's **X** box, ready to type
 or drag. Bones without a row of their own go to the nearest one (a twist bone to its forearm or upper arm), a
@@ -765,6 +785,7 @@ isn't a number, the old value comes back.
 | | Rings | Show the rotation rings |
 | | Turn people about: Own hips / Group centre | Several people on the rings: each turns in place, or the group turns round its centre |
 | | Select: Whole person / Bones | What a click picks: a whole character, or one bone. **Ctrl+click** adds or removes more; one drag changes them all |
+| | Edits apply to / + New range from here / Start here / End here / Fade / Remove | What the rings and arrows change: the whole clip or a time range (the Studio's Adjustment list) |
 | | Arrows | Show the move arrows instead: drag to move the whole body or a clicked knee, foot, elbow, hand, shoulder or head (cm) |
 | Studio | Show moves (cm) | Also list the move rows (*(move)*): a knee, foot, elbow, hand, shoulder or head moved in cm (X right, Y forward, Z up) |
 | 1. Video and output | Video / Browse / drop zone | The source video (hidden for OStim packs made from .hkx files) |
