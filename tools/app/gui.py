@@ -447,6 +447,10 @@ class App(gui_builder.BuilderTab):
         bnp.pack(side="left", padx=(4, 0))
         Tooltip(bnp, "Start clean: every setting back to the default, and the remembered last job (video, folders, "
                      "names, description, Studio) wiped. Files you already made are not touched.")
+        bfr = ttk.Button(act, text="Factory reset...", command=self._factory_reset)
+        bfr.pack(side="left", padx=(4, 0))
+        Tooltip(bfr, "AR27 as freshly installed: New project, plus the program's own cache and the New from scratch "
+                     "starting poses deleted. Your settings, game folders, downloads and the mods you made are kept.")
         self.btn_open = ttk.Button(act, text="Open output folder", command=self._open_out, state="disabled")
         self.btn_open.pack(side="right", before=self.btn_go)        # kept whole in a narrow window
         self.btn_prev = ttk.Button(act, text="Open preview", command=self._open_preview, state="disabled")
@@ -3122,6 +3126,50 @@ class App(gui_builder.BuilderTab):
         self.step_lbl.config(text="Ready.")
         with open(LAST_JOB, "w", encoding="utf-8") as f:
             json.dump(pipeline.new_job(), f, indent=2)
+        return True
+
+    def _factory_reset(self):
+        """Factory reset (Russ, 2026-12-06: "a factory reset button ... so I don't have to keep asking you to scrub
+        it"): New project + last_job.json removed + the program's cache (tools/app/cache: edit / chain / skeleton
+        caches) and new_animations/ (New from scratch's starting poses) deleted, back on the first tab: the window
+        as a fresh install opens it. Kept: config.json (settings, game folders), the downloads (FAB / FAH, models),
+        the venvs, and every mod, work folder and saved job the user made."""
+        if str(self.btn_go.cget("state")) == "disabled":
+            messagebox.showinfo(APP_NAME, "Something is still running. Wait for it to finish (or Cancel it) first.")
+            return False
+        if not messagebox.askyesno(APP_NAME, (
+                "Factory reset?\n\nAR27 goes back to how it was when freshly installed:\n"
+                "  - every job setting back to its default, and the last job forgotten (as New project)\n"
+                "  - the program's own cache deleted (it is rebuilt when needed)\n"
+                "  - the starting poses made by New from scratch deleted (new_animations)\n\n"
+                "Kept: your program settings and game folders, the downloaded models, and every mod, work folder and saved "
+                "job you made.\n\nThis can't be undone."), icon="warning"):
+            return False
+        self._new_project(ask=False)
+        import shutil
+        failed = []
+        # only the program's own rebuildable caches (never the toolchain's cache with the downloaded models)
+        cache = os.path.join(APP_DIR, "cache")
+        for path in [os.path.join(cache, d) for d in ("edit", "chain", "skeletons")] + [self.NEW_DIR]:
+            if os.path.isdir(path):
+                shutil.rmtree(path, ignore_errors=True)
+                if os.path.isdir(path):
+                    failed.append(path)
+        try:
+            if os.path.exists(LAST_JOB):
+                os.remove(LAST_JOB)
+        except OSError:
+            failed.append(LAST_JOB)
+        import animfile
+        animfile._POSES.clear()
+        self._edit_cache, self._catalog = None, None
+        self._undo_reset()
+        self.tabs.select(0)
+        self._on_tab()
+        msg = "Factory reset done: AR27 is as freshly installed (your settings, game folders and mods are kept)."
+        if failed:
+            msg += " Couldn't delete (in use?): " + ", ".join(failed)
+        self.step_lbl.config(text=msg)
         return True
 
     def _load_job(self):

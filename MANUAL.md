@@ -34,7 +34,8 @@ Everything else is for later: more people, OStim scenes, beasts, fine-tuning. St
   in a straight line.
 - **Which way is up?** is asked at every Make (feet, camera, or sitting up straight).
 - **Seated stay put** (OStim): people sitting on the ground no longer slide when they lean on each other.
-- **New project** button: start clean between projects.
+- **New project** button: start clean between projects. **Factory reset...** goes further: AR27 as freshly
+  installed (keeps your settings, game folders, downloads and mods).
 - **Chain animations**: *Continue from...* / *Lead into...* make an animation start exactly where another ends
   (or end where one starts), for OStim scenes that follow each other. The 3D view shows where the clicked bone is
   (cm from the scene centre on the floor), and every Make writes a pose report with the exact numbers.
@@ -705,6 +706,12 @@ the settings back. Every job also saves the `job.json` that made it in its work 
 **New project** starts clean: every setting back to the default, the remembered last job wiped (it asks first;
 to keep the current job, *Save job...* before). Files you already made are not touched.
 
+**Factory reset...** (next to *New project*) puts AR27 back to how it was when freshly installed: everything
+*New project* does, plus the remembered last job deleted, the program's own cache deleted (the edit, chain and
+beast-skeleton copies; they are rebuilt when needed) and the starting poses made by *New from scratch* deleted.
+It asks first and can't be undone. Kept: your program settings and game folders, the downloaded models, and every
+mod, work folder and saved job you made. It waits if something is still running.
+
 <a id="the-studio"></a>
 ### The Studio: bone by bone
 
@@ -1030,6 +1037,7 @@ isn't a number, the old value comes back.
 | | Which way is up? (asked at every Make from a video) | How the floor is found: *Automatic*, *Camera (as filmed)* or *Sit up straight* (section 3, step 5) |
 | | Save job... / Load job... | Saves or restores every setting (including which tab) |
 | | New project | Every setting back to the default, the remembered last job wiped (between projects, before recording your screen) |
+| | Factory reset... | AR27 as freshly installed: New project + the last job, the program's cache and the New from scratch poses deleted (settings, game folders, downloads and mods kept) |
 | | Open output folder / Open preview | After a run |
 
 ## 10. Troubleshooting
