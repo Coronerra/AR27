@@ -360,7 +360,6 @@ class PreviewWindow:
         for var, text in ((self.show_skel, "Skeleton"), (self.show_mesh, "Meshes"), (self.show_tex, "Textures")):
             ttk.Checkbutton(bar2, text=text, variable=var, command=lambda t=text: self._toggled(t)).pack(
                 side="left", padx=6)
-        ttk.Button(bar2, text="Game folders...", command=self._settings).pack(side="right")
         alts = {"werewolf": ("werewolf", "werebear"), "vampirelord": ("male", "female")}.get(data.get("profile"))
         if alts:
             ttk.Label(bar2, text="Body:").pack(side="left", padx=(12, 2))
@@ -380,8 +379,6 @@ class PreviewWindow:
             for val, text in (("own", "Own hips"), ("group", "Group centre")):
                 ttk.Radiobutton(bar2, text=text, value=val, variable=self.turn_about,
                                 command=self.redraw).pack(side="left", padx=2)
-        self.status = ttk.Label(bar2, text="", foreground="#8b97a5")
-        self.status.pack(side="left", padx=12)
         if on_rotate is not None and on_adjust is not None:
             bar3 = ttk.Frame(self.top)
             bar3.pack(fill="x", padx=8, pady=(0, 4))
@@ -409,8 +406,14 @@ class PreviewWindow:
             b = ttk.Button(bar3, text="Remove", command=lambda: self.on_adjust("remove", None))
             b.pack(side="left", padx=2)
             self.adj_widgets.append(b)
-            self.adj_info = ttk.Label(bar3, text="", foreground="#8b97a5")
-            self.adj_info.pack(side="left", padx=10)
+        # messages on their own line (the rows above are full at the window's usual width)
+        msg = ttk.Frame(self.top)
+        msg.pack(fill="x", padx=8, pady=(0, 2))
+        ttk.Button(msg, text="Game folders...", command=self._settings).pack(side="right")
+        self.adj_info = ttk.Label(msg, text="", foreground="#d9b45a")
+        self.adj_info.pack(side="left")
+        self.status = ttk.Label(msg, text="", foreground="#8b97a5")
+        self.status.pack(side="left", padx=12)
         hint = ("Rings: drag red (X), green (Y) or blue (Z) to turn  |  Arrows: drag one to move (red: sideways, green: "
                 "forward / back, blue: up / down)  |  Select Whole person: click a person; Bones: click a bone  |  "
                 "Ctrl+click: add or remove more  |  Turn people about: each one's own hips, or the group's centre  |  "
