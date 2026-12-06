@@ -46,6 +46,18 @@ def length_on(job):
     return any(length_of(job))
 
 
+def loop_frames(job, fps):
+    """Frames of the loop blend (the end eased back into frame 0), or 0 when the last pose is held: a held ending
+    is for a shot that stays put, and the blend would swing the people back toward the opening pose in the hold's
+    last moments (Russ, 2026-12-05: "it's like it restores the cut material")."""
+    if length_of(job)[3] > 0:
+        return 0
+    return int(round(max(0.0, float(job.get("loop_blend") or 0.0)) * float(fps)))
+
+
+LOOP_OFF_NOTE = "loop blend: off (the last pose is held)"
+
+
 def src_time(job, t):
     """A time on the made animation's timeline (after the cut and the first hold) -> the same moment in the
     uncut animation, seconds (for "Cut ... here" in the 3D view)."""

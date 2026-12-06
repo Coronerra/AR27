@@ -67,7 +67,7 @@ def compute(data, job, rest):
         a = i if data["kind"] == "scene" else 0
         adjust.apply_studio(rt, names, parents, t, q, rest_t, rest_q, job, a, data["ua"][i], fps)
     out = []
-    lb = int(round(float(job.get("loop_blend", 0.0)) * fps))
+    lb = adjust.loop_frames(job, fps)
     for t, q in acts:
         if lb > 0:
             q, t = rt.blend_to_start(q, t, lb)
@@ -457,6 +457,20 @@ class PreviewWindow:
             ttk.Entry(bar4, textvariable=length_vars["hold_end"], width=5).pack(side="left")
             ttk.Label(bar4, text="s").pack(side="left", padx=(2, 6))
             ttk.Checkbutton(bar4, text="breathe", variable=length_vars["hold_breathe"]).pack(side="left")
+            # a held last pose turns the loop blend off (adjust.loop_frames): say so where the hold is set
+            lb_note = ttk.Label(bar4, text="", foreground="#8b97a5")
+            lb_note.pack(side="left", padx=8)
+
+            def _lb_note(*_a):
+                try:
+                    held = float(length_vars["hold_end"].get() or 0) > 0
+                except (ValueError, tk.TclError):
+                    held = False
+                if lb_note.winfo_exists():
+                    lb_note.config(text="(loop blend off: the end stays put)" if held else "")
+            lb_trace = length_vars["hold_end"].trace_add("write", _lb_note)
+            lb_note.bind("<Destroy>", lambda _e: length_vars["hold_end"].trace_remove("write", lb_trace))
+            _lb_note()
             if not data.get("uncut"):
                 ttk.Label(bar4, text="(this view: Make again to see changes)", foreground="#8b97a5").pack(
                     side="left", padx=8)

@@ -636,7 +636,9 @@ class Job:
                 pre.append((pv_t.copy(), list(pv_q), body,
                             tw.get("ua_cancel") if tw.get("ua_cancel") is not None else 0.5))
                 self._studio(j, rt, names, parents, out_t, out_q, 0, tw, skeleton=skel_xml)
-                lb = int(round(j.get("loop_blend", 0.0) * j.get("fps", 30.0)))
+                lb = adjust.loop_frames(j, j.get("fps", 30.0))
+                if not lb and j.get("loop_blend") and bi == 0:
+                    self.log(adjust.LOOP_OFF_NOTE)
                 if lb_max is not None:
                     lb = min(lb, lb_max)
                 if lb > 0:                                   # as in OStim scenes: adjustments first, then the loop
@@ -980,7 +982,9 @@ class Job:
                                                           annotations=a["annotations"],
                                                           log=self.log if bi == 0 else None)
             self._studio(j, rt, names, parents, out_t, out_q, 0, {}, skeleton=skel_xml)
-            lb = int(round(float(j.get("loop_blend") or 0.0) * fps))
+            lb = adjust.loop_frames(j, fps)
+            if not lb and j.get("loop_blend") and bi == 0:
+                self.log(adjust.LOOP_OFF_NOTE)
             if lb > 0:
                 out_q, out_t = rt.blend_to_start(out_q, out_t, lb)
             xml = os.path.join(work, f"{anim}_{body}.xml")
@@ -1135,8 +1139,11 @@ class Job:
             out_t, out_q = raw[ai]
             info = infos[ai]
             self._studio(j, rt, names, parents, out_t, out_q, ai, {"ua_cancel": ua_cancel[ai]})
-            if j.get("loop_blend", 0.0) > 0:
-                out_q, out_t = rt.blend_to_start(out_q, out_t, int(round(j["loop_blend"] * fps)))
+            lb = adjust.loop_frames(j, fps)
+            if not lb and j.get("loop_blend") and ai == 0:
+                self.log(adjust.LOOP_OFF_NOTE)
+            if lb > 0:
+                out_q, out_t = rt.blend_to_start(out_q, out_t, lb)
             xml = os.path.join(work, f"{pack}_A{ai}.xml")
             rt.write_anim(xml, out_t, out_q, fps)
             chk = rt.check(names, parents, out_t, out_q, fps)

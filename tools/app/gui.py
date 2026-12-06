@@ -715,7 +715,8 @@ class App(gui_builder.BuilderTab):
         hold_tip = ("Make it longer: hold the first pose (left box) before the motion starts, and / or the last pose "
                     "(right box) after it ends, in seconds (e.g. stay cuddled while the camera pans out). 'breathe': "
                     "the chest rises and falls gently instead of a statue. A Studio time range over the hold can "
-                    "pose a follow-through (finish a punch).")
+                    "pose a follow-through (finish a punch). Holding the last pose turns the Loop blend off, so the "
+                    "end stays put instead of easing back to the opening pose.")
         for r, (lab, k1, mid, k2, tip) in enumerate((("Cut (s):", "cut_start", "to", "cut_end", cut_tip),
                                                      ("Hold (s):", "hold_start", "+", "hold_end", hold_tip))):
             l0 = ttk.Label(g, text=lab)
