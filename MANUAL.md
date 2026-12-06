@@ -761,7 +761,8 @@ isn't a number, the old value comes back.
 | | Loop blend | 0 = the animation exactly as it is |
 | | Edit it in the Studio + 3D view | Opens the Studio and the 3D view on this animation (rings) |
 | Studio | Whole body (turn) | Turns the whole body about the hips, degrees (X + forward, Y + to the actor's left, Z + to the left) |
-| 3D preview | Rings | Show the rotation rings |
+| 3D preview | Mouse | Drag: turn the view. **Middle-drag** (or right-drag): slide the scene up, down or sideways. Wheel: zoom. Click: pick a bone or person |
+| | Rings | Show the rotation rings |
 | | Turn people about: Own hips / Group centre | Several people on the rings: each turns in place, or the group turns round its centre |
 | | Select: Whole person / Bones | What a click picks: a whole character, or one bone. **Ctrl+click** adds or removes more; one drag changes them all |
 | | Arrows | Show the move arrows instead: drag to move the whole body or a clicked knee, foot, elbow, hand, shoulder or head (cm) |

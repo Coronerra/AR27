@@ -10,7 +10,10 @@ ready-to-install Open Animation Replacer mod for male and female characters (XP3
 - **Edit animations you already have** (no video needed): open any Skyrim animation (from your game, a mod, the
   web, or AR27), turn the whole body or any bone by dragging **red / green / blue rings** in the 3D view, move the
   body or a knee, foot, elbow, hand, shoulder or head with the **arrows** (to fit your own, thicker or thinner
-  bodies), and save it as .hkx files or an OAR mod
+  bodies, or bigger heads), and save it as .hkx files or an OAR mod
+- **Select several** people or bones with **Ctrl+click** and change them with one drag; turn several people each
+  about their own hips or together round their **group centre**; hold the **middle mouse button** to slide the
+  view up, down or sideways, like NifSkope
 - **Which way is up?** asked at every Make: from the feet, as the camera filmed it (lying down, getting up), or
   sitting up straight
 - **Body tracking** from ordinary video (FAB) and **finger tracking** (FAH)
@@ -43,7 +46,7 @@ ready-to-install Open Animation Replacer mod for male and female characters (XP3
   installs inside it (no Python, Git or CUDA needed), it walks you through the three sign-ups, and you get an AR27
   shortcut
 
-> Status: **early (v0.0.11).** Tested on an RTX 5090 with Skyrim SE 1.5.97 (Nolvus). Rough animations that you can
+> Status: **early (v0.0.12).** Tested on an RTX 5090 with Skyrim SE 1.5.97 (Nolvus). Rough animations that you can
 > refine in the Studio, or edit animations you already have.
 
 > **Needs an NVIDIA GPU with CUDA and at least 12 GB of GPU memory (VRAM).** See [System requirements](#system-requirements).
