@@ -27,6 +27,8 @@ Everything else is for later: more people, OStim scenes, beasts, fine-tuning. St
   hold the **middle mouse button** to slide the view.
 - **Edits apply to** the whole clip or a time range made right in the 3D view.
 - **Cut and hold**, live in the 3D view: forgot to trim? Cut it there. Hold the last pose for a camera pan.
+- **All bones**: pose the bones the video doesn't move (skirt, weapons, eye, wings, belly ...) on top of the
+  video's motion; **Select Chain** picks a whole chain.
 - **Sway** rings: make a bone swing gently back and forth (a head turning a little while nuzzling, a nod, a foot
   tap) with one drag. The **mouse wheel** over a ring or arrow nudges it 1 at a time, and rings seen at a slant drag
   in a straight line.
@@ -816,16 +818,34 @@ ring 3 or 4, every 2-3 s. Inside a range the swing starts from zero at the range
 the range, so there's no jump. The values are in the Studio too (tick **Show sways**: the *(sway)* rows, and *Sway
 timing*: X = every, Y = offset).
 
+**All bones: the bones the video doesn't move.** The video gives AR27 the body, arms, legs, head and fingers.
+The skeleton has more: skirt chains, the weapon, shield and quiver bones, held props (*AnimObject*), the eye,
+pauldrons, magic nodes, and (XPMSSE) item chains, **wings** and the **belly**. Tick **All bones** under the view:
+they appear in violet and can be clicked, posed with the rings, keyed (*Pose keys*) and swayed like any bone, on top
+of the motion from the video. **Select Chain** picks a whole chain at once (all five wing bones; a skirt panel).
+In the Studio, *Show all bones* lists their rows.
+- Example: a winged character waving: the waving comes from the video; tick *All bones*, Select *Chain*, click
+  the left wing's first bone, *+ Pose key here* and fold the wing; *Sway* on the wing tips for a slow flap.
+- Posing a wing, the belly or an item bone makes the animation drive **116 bones** instead of 99 (the bones every
+  XPMSSE-based skeleton shares; the log says so). Skirt, weapon and the other bones are already in the 99.
+- Some of these bones are also moved by physics in your game (skirts, belly with HDT-SMP): physics may soften or
+  override what you set. Wings and weapon / prop bones follow the animation.
+- Khajiit and Argonian tails are not in the animation skeleton at all (physics moves them), so no animation can
+  pose them; a werewolf's tail can (use the Werewolf skeleton).
+
 **Selecting: whole people or bones, one or several.** The **Select** switch under the view says what a click picks:
 - **Bones** (the start): a click picks the bone under the mouse; the rings or arrows sit on it.
-- **Whole person:** a click anywhere on a character picks that whole person; the rings turn them about their hips,
+- **Person:** a click anywhere on a character picks that whole person; the rings turn them about their hips,
   the arrows move them.
+- **Chain:** a click picks that bone **and every bone below it** (a whole arm from the shoulder, the fingers of a
+  hand, a wing, a skirt panel); one drag turns them all by the same amount, so the chain curls. The rings sit on
+  the bone you clicked.
 - **Ctrl+click** adds another bone or person to the selection (they get gold dots); Ctrl+click one that is already
   selected to take it out again. A plain click starts a new selection; a click on empty space goes back to one
   whole person.
 - With several selected, one drag changes **all of them by the same amount**: both knees of a couple down 3 cm, or
   both people turned 10 degrees. The rings or arrows sit between them.
-- **Turn people about:** *Own hips* turns each selected person where they are; *Group centre* turns them together
+- **Turn about:** *Own hips* turns each selected person where they are; *Group* turns them together
   like one piece, round the point between them (each one also moves: their *NPC COM* row). Switch any time; it
   only matters for the rings with several whole people selected.
 - With *Mirror L / R* on, a selected left knee still brings the right one along; if you selected both, each simply
@@ -846,7 +866,7 @@ arrow drags change:
 - It is the same list as the Studio's **Adjustment** box: a change in one shows in the other.
 
 Example: a couple sits together waving, then cuddles. About 2/3 of the way through, he slides back a little and she
-slides away. Scrub to where she starts to slide, press **+ New range from here**, pick **Whole person**, click her
+slides away. Scrub to where she starts to slide, press **+ New range from here**, pick **Person**, click her
 and drag her arrows back to where she sat (then him, a little). The start of the scene stays exactly as it was.
 If the slide builds up slowly, set a longer **Fade** (for example 1.5 s) so the fix grows with it.
 
@@ -890,14 +910,16 @@ isn't a number, the old value comes back.
 | Studio | Whole body (turn) | Turns the whole body about the hips, degrees (X + forward, Y + to the actor's left, Z + to the left) |
 | 3D preview | Mouse | Drag: turn the view. **Middle-drag** (or right-drag): slide the scene up, down or sideways. Wheel: zoom. Click: pick a bone or person |
 | | Rings | Show the rotation rings |
-| | Turn people about: Own hips / Group centre | Several people on the rings: each turns in place, or the group turns round its centre |
-| | Select: Whole person / Bones | What a click picks: a whole character, or one bone. **Ctrl+click** adds or removes more; one drag changes them all |
+| | Turn about: Own hips / Group | Several people on the rings: each turns in place, or the group turns round its centre |
+| | Select: Person / Bones / Chain | What a click picks: a whole character, one bone, or a bone and everything below it. **Ctrl+click** adds or removes more; one drag changes them all |
+| | All bones | Show (violet) and pose the bones the video doesn't move: skirt chains, weapons and props, the eye, pauldrons, magic nodes, item chains, wings, belly |
 | | Edits apply to / + New range from here / Start here / End here / Fade / Remove | What the rings and arrows change: the whole clip or a time range (the Studio's Adjustment list) |
 | | Length: Cut start here / Cut end here / Uncut, Hold first / last, breathe | Cut and hold, shown live in the view (the same settings as *Cut* / *Hold* under Loop blend) |
 | | Arrows | Show the move arrows instead: drag to move the whole body or a clicked knee, foot, elbow, hand, shoulder or head (cm) |
 | | Pose keys: + Pose key here / Ease in from... / Natural % | A key here: pose the bones, then say when the move starts; AR27 fills in the motion and holds the pose. Natural: 0 mechanical, more = the body leads, the hands follow, a small settle |
 | | Sway / every ___ s / offset ___ s | Dashed rings: drag = how far the bone swings back and forth (degrees each way); every = one swing there and back (3 s if empty); offset = start it later |
 | | Mouse wheel over a ring or arrow | Nudge it: 1 degree (or 1 cm) per notch, Shift + wheel 5. Elsewhere the wheel zooms |
+| Studio | Show all bones | Also list the bones the video doesn't move (the 3D view's *All bones*) |
 | Studio | Show sways | Also list the sway rows (*(sway)*, degrees each way) and *Sway timing* (X every s, Y offset s) |
 | Studio | Show moves (cm) | Also list the move rows (*(move)*): a knee, foot, elbow, hand, shoulder or head moved in cm (X right, Y forward, Z up) |
 | 1. Video and output | Video / Browse / drop zone | The source video (hidden for OStim packs made from .hkx files) |
