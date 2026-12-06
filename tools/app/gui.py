@@ -168,6 +168,9 @@ class App(gui_builder.BuilderTab):
             pass
         self._build()
         self._load_job_into_form(self._initial_job())
+        for seq, redo in (("<Control-z>", False), ("<Control-Z>", False), ("<Control-y>", True),
+                          ("<Control-Y>", True), ("<Control-Shift-Z>", True)):
+            root.bind_all(seq, lambda e, r=redo: self._undo_key(e, r))
         if initial_video:
             self.var["video"].set(initial_video)
             self._video_changed()
@@ -1029,6 +1032,7 @@ class App(gui_builder.BuilderTab):
         self._edit_file_changed()
         if open_view:
             self._edit_open_studio()
+        self._undo_reset()                                # a new animation: its history starts here
         return out
 
     def _edit_open_studio(self):
@@ -1409,6 +1413,12 @@ class App(gui_builder.BuilderTab):
             cb.pack(side="left", padx=(14, 0))
             Tooltip(cb, tip)
         ttk.Button(top, text="Reset all", command=self._studio_reset).pack(side="right")
+        for text, redo, tip in (("Redo", True, "Redo what Undo took back (Ctrl+Y)."),
+                                ("Undo", False, "Take back the last change: a drag, a slider, a range, a pose key, "
+                                                "a cut (Ctrl+Z, here and in the 3D view).")):
+            ub = ttk.Button(top, text=text, width=6, command=lambda r=redo: self._undo_step(r))
+            ub.pack(side="right", padx=(0, 4))
+            Tooltip(ub, tip)
         pb = ttk.Button(top, text="3D preview...", command=self._open_preview3d, style="Accent.TButton")
         pb.pack(side="right", padx=(0, 8))
         Tooltip(pb, "See the animation with these settings, live, before exporting: every Studio and Partners slider "
@@ -1715,8 +1725,107 @@ class App(gui_builder.BuilderTab):
         except Exception as e:  # noqa: BLE001
             messagebox.showerror("vid2hkx", f"The 3D preview could not open: {e}")
 
+    # Undo / Redo (Russ, 2026-12-05: "I drug the wrong bone by accident... an animator would be pissed"). Every
+    # change to the Studio (whole clip, ranges, pose keys, sways, plants) and to Cut / Hold is one step; a drag in
+    # the 3D view or a slider pull is one step however many values it passes. Ctrl+Z / Ctrl+Y, here and in the 3D view.
+    UNDO_MAX = 200
+
+    def _undo_state(self):
+        import copy
+        self._studio_store()
+        return {"whole": copy.deepcopy(self.studio_whole), "ranges": copy.deepcopy(self.studio_ranges),
+                "len": {k: v.get() for k, v in self._length_vars().items()}, "sel": self.studio_sel}
+
+    @staticmethod
+    def _undo_data(st):
+        return None if st is None else {k: v for k, v in st.items() if k != "sel"}
+
+    def _undo_reset(self):
+        """A job was loaded / a new project: the history starts here."""
+        if getattr(self, "_undo_after", None):
+            self.root.after_cancel(self._undo_after)
+        self._undo_after = None
+        self._undo, self._redo = [], []
+        self._undo_snap = self._undo_state() if hasattr(self, "studio_combo") else None
+
+    def _undo_touch(self):
+        """Something changed: record it once things are quiet (a drag or a slider pull becomes one step)."""
+        if getattr(self, "_undoing", False) or self._studio_loading or not hasattr(self, "studio_combo"):
+            return
+        if getattr(self, "_undo_after", None):
+            self.root.after_cancel(self._undo_after)
+        self._undo_after = self.root.after(400, self._undo_capture)
+
+    def _undo_capture(self):
+        self._undo_after = None
+        if getattr(self, "_gz_live", False):              # a 3D drag still going: wait for the mouse release
+            self._undo_after = self.root.after(200, self._undo_capture)
+            return
+        st = self._undo_state()
+        snap = getattr(self, "_undo_snap", None)
+        if snap is None:
+            self._undo_snap = st
+            return
+        if self._undo_data(st) != self._undo_data(snap):
+            self._undo.append(snap)
+            del self._undo[:-self.UNDO_MAX]
+            self._redo = []
+        self._undo_snap = st
+
+    def _undo_apply(self, st):
+        import copy
+        self._undoing = True
+        try:
+            self.studio_whole = copy.deepcopy(st["whole"])
+            self.studio_ranges = copy.deepcopy(st["ranges"])
+            for k, v in st["len"].items():
+                if k in self.var and self.var[k].get() != v:
+                    self.var[k].set(v)
+            self._studio_loading = True                   # _studio_select must not store the grid over it
+            self._studio_select(st["sel"] if st["sel"] < len(self.studio_ranges) else -1)
+        finally:
+            self._studio_loading = False
+            self._undoing = False
+        self._undo_snap = self._undo_state()
+        self._preview_dirty()
+
+    def _undo_step(self, redo=False):
+        """Ctrl+Z (redo=False) / Ctrl+Y (redo=True). Returns the message shown."""
+        if not hasattr(self, "studio_combo"):
+            return None
+        if getattr(self, "_gz_live", False):
+            return None                                   # not in the middle of a drag
+        if getattr(self, "_undo_after", None):            # a change not recorded yet: record it first
+            self.root.after_cancel(self._undo_after)
+            self._undo_capture()
+        if getattr(self, "_undo_snap", None) is None:
+            self._undo_snap = self._undo_state()
+        src, dst = (self._redo, self._undo) if redo else (self._undo, self._redo)
+        if not src:
+            msg = "Nothing to redo." if redo else "Nothing to undo."
+        else:
+            dst.append(self._undo_snap)
+            self._undo_apply(src.pop())
+            msg = (f"{'Redo' if redo else 'Undo'}: {len(self._undo)} step(s) left to undo, "
+                   f"{len(self._redo)} to redo (Ctrl+Z / Ctrl+Y).")
+        self.step_lbl.config(text=msg)
+        if getattr(self, "p3d", None) is not None and self.p3d.alive():
+            self.p3d.status.config(text=msg)
+        return msg
+
+    def _undo_key(self, event, redo):
+        w = event.widget
+        try:
+            if isinstance(w, tk.Text) or str(w.winfo_class()) == "Text":
+                return None                               # a text box keeps its own Ctrl+Z
+        except Exception:  # noqa: BLE001
+            pass
+        self._undo_step(redo)
+        return "break"
+
     def _preview_dirty(self):
         """A setting changed: refresh the 3D preview shortly (several slider steps become one refresh)."""
+        self._undo_touch()                                # every edit passes here: it is also an undo step
         if getattr(self, "p3d", None) is None or not self.p3d.alive():
             return
         if self._p3d_after:
@@ -1884,6 +1993,8 @@ class App(gui_builder.BuilderTab):
             self._preview_dirty()
         elif action == "remove":
             self._studio_remove_range()
+        elif action in ("undo", "redo"):                  # 3D view: Undo / Redo buttons
+            return self._undo_step(action == "redo")
         elif action == "get_sway":                        # 3D view: the sway timing of a (preview) actor
             import retarget as rt
             a = val if (self.p3d is not None and self.p3d.data.get("kind") == "scene") else 0
@@ -2758,6 +2869,7 @@ class App(gui_builder.BuilderTab):
         if j.get("video"):
             self._video_changed()
         self._on_tab()
+        self._undo_reset()
 
     def _reset_tweaks(self, body):
         import retarget as rt

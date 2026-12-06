@@ -485,6 +485,11 @@ class PreviewWindow:
             self.key_nat_entry.bind("<FocusOut>", lambda _e: self._natural_done())
             ttk.Label(bar5, text="%  (0 = mechanical; more: the body leads and the hands follow, a small settle)",
                       foreground="#8b97a5").pack(side="left", padx=(2, 0))
+            # Undo / Redo (Russ, 2026-12-05): also Ctrl+Z / Ctrl+Y anywhere in AR27
+            ttk.Button(bar5, text="Redo", width=6, command=lambda: self.on_adjust("redo", None)).pack(
+                side="right", padx=2)
+            ttk.Button(bar5, text="Undo", width=6, command=lambda: self.on_adjust("undo", None)).pack(
+                side="right", padx=2)
         if on_adjust is not None and length_vars is not None:
             bar4 = ttk.Frame(self.top)
             bar4.pack(fill="x", padx=8, pady=(0, 4))
