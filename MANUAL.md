@@ -833,9 +833,11 @@ tab):
   hold doesn't look like a statue.
 - Example: a couple sits, she nuzzles into him, then sits back up. Cut the end where she is still nuzzled
   (*Cut after here*), Hold last 20 s: she stays cuddled while you pan the game camera out.
-- **Cut and hold work together:** cut first, then hold; the hold repeats the pose where you cut. Holding the last
-  pose turns *Loop blend* off by itself (the 3D view says *loop blend off: the end stays put*), so the end doesn't
-  ease back toward the opening pose. Without a hold, *Loop blend* works as before.
+- **Cut and hold work together:** cut first, then hold; the hold repeats the pose where you cut. Cutting the end
+  (*Cut after here*) or holding the last pose turns *Loop blend* off by itself (the 3D view says *loop blend off:
+  the end stays put*), so the animation really ends on the moment you picked and doesn't ease back toward the
+  opening pose. In game it then starts over from the beginning when it loops. Without a cut end or a hold, *Loop
+  blend* works as before.
 - A hold is real animation time: add a Studio time range over it (*+ New range from here* in the 3D view) and
   pose something new there with the rings and arrows, such as a punch finished on its own.
 - Studio time ranges count on the result (after the cut and the first hold): cut first, then set your ranges.
