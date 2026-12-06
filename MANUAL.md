@@ -35,6 +35,9 @@ Everything else is for later: more people, OStim scenes, beasts, fine-tuning. St
 - **Which way is up?** is asked at every Make (feet, camera, or sitting up straight).
 - **Seated stay put** (OStim): people sitting on the ground no longer slide when they lean on each other.
 - **New project** button: start clean between projects.
+- **Chain animations**: *Continue from...* / *Lead into...* make an animation start exactly where another ends
+  (or end where one starts), for OStim scenes that follow each other. The 3D view shows where the clicked bone is
+  (cm from the scene centre on the floor), and every Make writes a pose report with the exact numbers.
 - **Undo / Redo** (**Ctrl+Z** / **Ctrl+Y**, or the buttons in the Studio and the 3D view): dragged the wrong bone?
   Take it back. Every drag, slider, range, pose key and cut is one step.
 
@@ -242,6 +245,31 @@ Good to know:
   longer; *Cut* shortens it.
 - New animations are written to the program's `new_animations` folder (only the starting pose; your keys are kept
   in the job, like every Studio change).
+
+### Chain animations: start exactly where another one ends
+
+Two animations that play one after the other (an OStim scene and the next one, or a wave and then the pull into a
+cuddle) must meet exactly, or the people pop or slide when the game switches. AR27 lines them up for you:
+
+- **Continue from...** (the 3D view's *Chain* row, or *From...* under Cut / Hold): pick the animation that plays
+  **before** this one. For an OStim scene pick one file per actor (all of them at once; they are taken in name order:
+  `..._1M.hkx`, `..._2F.hkx`). This animation then **starts exactly where that one ends**: every bone, where it is and
+  how it is turned.
+- **Lead into...** (*Into...*): pick the animation that plays **after** this one: this one **ends exactly where that
+  one starts**. You can use both.
+- How: the people are moved and turned on the floor (never up or down) so they stand where the other animation has
+  them, then the first half second (*ease*, in seconds) blends from its pose into this animation's own motion. The
+  3D view shows it at once; *Make* / *Save* writes it. Chaining turns the Loop blend off.
+- If the two animations put someone in quite different places, the log warns that the person travels at the seam:
+  give it a longer *ease*, or move them closer with the Partners sliders or the arrows.
+- *Clear* unchains it. Ctrl+Z undoes a chain choice like any other change.
+
+**Exact coordinates.** Every animation's numbers are the scene's: **0, 0, 0 is the scene centre on the floor**, X
+to the right, Y forward (the way the game's characters face), Z up, in cm. In the 3D view the **gold numbers** in
+the Chain row show where the bone you clicked is at the frame you are on (with nothing clicked: the person's hips
+and which way they face, 0 = forward, + = turned to the left). Each Make / Save also writes a **pose report**
+(`<name>_poses.txt`, in the `_vid2hkx_work` folder next to the job, never in the mod): every bone's position and turn
+at the first and last frame, so you can check a chain or line things up by hand.
 
 ### New runs, walks and fighting animations: Match the game's animation
 
@@ -923,6 +951,8 @@ isn't a number, the old value comes back.
 | | All bones | Show (violet) and pose the bones the video doesn't move: skirt chains, weapons and props, the eye, pauldrons, magic nodes, item chains, wings, belly |
 | | Edits apply to / + New range from here / Start here / End here / Fade / Remove | What the rings and arrows change: the whole clip or a time range (the Studio's Adjustment list) |
 | | Length: Cut start here / Cut end here / Uncut, Hold first / last, breathe | Cut and hold, shown live in the view (the same settings as *Cut* / *Hold* under Loop blend) |
+| | Chain: Continue from... / Lead into... / Clear, ease ___ s | Start exactly where another animation ends / end where one starts (one file per actor); ease = how long it blends |
+| | Gold numbers (Chain row) | Where the clicked bone is at this frame, cm from the scene centre on the floor (X right, Y forward, Z up); nothing clicked: the hips and which way the person faces |
 | | Arrows | Show the move arrows instead: drag to move the whole body or a clicked knee, foot, elbow, hand, shoulder or head (cm) |
 | | Pose keys: + Pose key here / Ease in from... / Natural % | A key here: pose the bones, then say when the move starts; AR27 fills in the motion and holds the pose. Natural: 0 mechanical, more = the body leads, the hands follow, a small settle |
 | | Sway / every ___ s / offset ___ s | Dashed rings: drag = how far the bone swings back and forth (degrees each way); every = one swing there and back (3 s if empty); offset = start it later |
@@ -982,6 +1012,7 @@ isn't a number, the old value comes back.
 | | Loop blend | Seconds at the end blended back into the start (off while the last pose is held) |
 | | Cut (s): from / to | Keep only that part of the animation (no re-tracking); empty = all |
 | | Hold (s): first + last, breathe | Hold the first / last pose for that long (breathing gently): a longer animation |
+| | Chain: From... / Into... / Clear, ___ s | The same as the 3D view's Chain row (see *Chain animations* in section 3) |
 | 4. Manual adjustment | Partners (OStim) tab | *Adjust actor positions*: pair closer / further and sideways (actors 1-2), then for the actor picked in the list (1-4) X left / right, Y away / toward the camera, Z down / up (cm); *Reset to 0* |
 | | Male / Female tabs | Shoulder height at rest, Shoulder lift when arms go up, Upper-arm twist smoothing, Max finger bend, *Reset to ... preset* (hover any slider for help) |
 | Who to convert | Preview and slider | The video, with a numbered box for every person after tracking |
@@ -1043,6 +1074,8 @@ python tools\app\vid2hkx_cli.py --video clip.mp4 --out D:\mods [--output animati
 python tools\app\vid2hkx_cli.py --job "D:\mods\_vid2hkx_work\<anim>\job.json"  (re-run a saved job)
 python tools\app\vid2hkx_cli.py --job job.json --set loop_blend=0             (change any setting)
 python tools\app\vid2hkx_cli.py --job job.json --set level=camera            (which way is up: auto, camera, upright)
+python tools\app\vid2hkx_cli.py --job job.json --set chain_from='["D:/mods/a/Wave_1M.hkx", "D:/mods/a/Wave_2F.hkx"]'
+                                                   (start where those end; chain_into, chain_blend likewise)
 python tools\app\vid2hkx_cli.py --edit run.hkx --out D:\mods [--edit-as animation|oar] [--target mt_runforward.hkx]
     [--job studio_job.json]                      (edit an animation you have: the job's Studio settings)
 python tools\app\vid2hkx_cli.py --video two.mp4 --out D:\mods --output ostim --sex 0=male,1=female[,2=skip]
