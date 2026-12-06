@@ -671,8 +671,13 @@ tab):
 - **Cut (s): from ... to ...** keeps only that part of the animation, in seconds of the whole clip (empty = from
   the start / to the end). Unlike *Trim*, it doesn't track the video again: a new Make takes seconds. Forgot to
   trim a 10-second clip? Cut it here.
-- In the **3D view**, scrub to the moment and press **Cut start here** or **Cut end here** (bottom right); then
-  press Make again (or *Save edited animation*).
+- **In the 3D view (the easy way):** the **Length** row under *Edits apply to* does it live, no Make needed to
+  see it. Scrub to the moment and press **Cut start here** or **Cut end here**; the timeline shrinks to what's
+  kept. **Uncut** brings the whole clip back. **Hold first / last** and **breathe** are there too: type the seconds
+  and the timeline grows. Then press Make again (or *Save edited animation*) to write the files. These are the
+  same settings as the boxes under Loop blend.
+- A 3D view of a Make from before this version, or one with *Match the game's animation* on, can't show them
+  live: it says so; press Make again to see them.
 - **Hold (s): first + last** makes it longer: the first pose is held before the motion starts (left box), the
   last pose after it ends (right box). **breathe** (on by default) lets the chest rise and fall gently, so a long
   hold doesn't look like a statue.
@@ -817,7 +822,7 @@ isn't a number, the old value comes back.
 | | Turn people about: Own hips / Group centre | Several people on the rings: each turns in place, or the group turns round its centre |
 | | Select: Whole person / Bones | What a click picks: a whole character, or one bone. **Ctrl+click** adds or removes more; one drag changes them all |
 | | Edits apply to / + New range from here / Start here / End here / Fade / Remove | What the rings and arrows change: the whole clip or a time range (the Studio's Adjustment list) |
-| | Cut start here / Cut end here | Set *Cut (s)* from the timeline's moment (then Make again) |
+| | Length: Cut start here / Cut end here / Uncut, Hold first / last, breathe | Cut and hold, shown live in the view (the same settings as *Cut* / *Hold* under Loop blend) |
 | | Arrows | Show the move arrows instead: drag to move the whole body or a clicked knee, foot, elbow, hand, shoulder or head (cm) |
 | Studio | Show moves (cm) | Also list the move rows (*(move)*): a knee, foot, elbow, hand, shoulder or head moved in cm (X right, Y forward, Z up) |
 | 1. Video and output | Video / Browse / drop zone | The source video (hidden for OStim packs made from .hkx files) |

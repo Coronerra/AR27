@@ -409,6 +409,8 @@ class App(gui_builder.BuilderTab):
         for k in ("cut_start", "cut_end", "hold_start", "hold_end"):
             self.var[k] = tk.StringVar(value="")
         self.var["hold_breathe"] = tk.BooleanVar(value=True)
+        for k in ("cut_start", "cut_end", "hold_start", "hold_end", "hold_breathe"):   # the 3D view shows them live
+            self.var[k].trace_add("write", lambda *_a: self._preview_dirty())
         self._length_rows(op, nr + 3)
         op.columnconfigure((0, 1), weight=1)
         self._build_tab_edit(self.page_mid["edit"], pad)
@@ -1501,27 +1503,18 @@ class App(gui_builder.BuilderTab):
             self.p3d = None
         self._p3d_src = (j.get("output"), j.get("source_anim") if j.get("output") == "edit" else j.get("video"),
                          tuple(j.get("bodies") or []))
-        # the cut / holds this view is made with (its timeline): "Cut ... here" maps back through them
-        self._p3d_len = {k: j.get(k) for k in ("cut_start", "cut_end", "hold_start", "hold_end")}
         if j.get("output") == "edit":
             try:
                 import animfile
                 import skeletons
                 a, skel = self._edit_anim()
-                import adjust
-                if adjust.length_on(j):                  # the cut / hold, as Save will make it
-                    a = dict(a)
-                    a["t"], a["q"], _n = adjust.apply_length(rt, a["names"], a["parents"], a["t"].copy(),
-                                                             list(a["q"]), a["fps"], j,
-                                                             rest=rt.load_skeleton_rest(skel)[2:])
-                    a["frames"] = len(a["t"])
-                    a["duration"] = (len(a["t"]) - 1) / a["fps"]
                 sexes = ["beast"] if skeletons.is_beast(j) else (j.get("bodies") or ["male"])
                 data = animfile.preview_data(a, sexes, skel, skeletons.profile(j))
+                data["uncut"] = True                     # the file as it is: the view applies Cut / Hold live
                 self.p3d = preview3d.PreviewWindow(self.root, data, rt.load_skeleton_rest(skel), j,
                                                    title=f"{APP_NAME}: edit {os.path.basename(j['source_anim'])}",
                                                    on_pick=self._studio_pick, on_rotate=self._studio_rotate,
-                                                   on_adjust=self._p3d_adjust)
+                                                   on_adjust=self._p3d_adjust, length_vars=self._length_vars())
                 self._studio_refresh_combo()
             except Exception as e:  # noqa: BLE001
                 messagebox.showerror("AR27", f"The 3D view could not open: {e}")
@@ -1561,7 +1554,7 @@ class App(gui_builder.BuilderTab):
             self.p3d = preview3d.PreviewWindow(self.root, data, rest, j,
                                                title=f"{APP_NAME}: 3D preview",
                                                on_pick=self._studio_pick, on_rotate=self._studio_rotate,
-                                               on_adjust=self._p3d_adjust)
+                                               on_adjust=self._p3d_adjust, length_vars=self._length_vars())
             self._studio_refresh_combo()
         except Exception as e:  # noqa: BLE001
             messagebox.showerror("vid2hkx", f"The 3D preview could not open: {e}")
@@ -1684,6 +1677,9 @@ class App(gui_builder.BuilderTab):
             self.p3d.show_adjust(vals, self.studio_sel,
                                  self.studio_ranges[self.studio_sel] if self.studio_sel >= 0 else None)
 
+    def _length_vars(self):
+        return {k: self.var[k] for k in ("cut_start", "cut_end", "hold_start", "hold_end", "hold_breathe")}
+
     def _p3d_adjust(self, action, val):
         """The 3D view's "Edits apply to" (Russ, 2026-12-05): the same adjustments as the Studio's Adjustment row."""
         if action == "select":
@@ -1700,17 +1696,26 @@ class App(gui_builder.BuilderTab):
             self.rng_vars[k].set(f"{t:.2f}")
         elif action == "remove":
             self._studio_remove_range()
-        elif action == "cut":                             # 3D view: Cut start / end here (preview time -> uncut)
+        elif action in ("cut", "uncut"):                  # 3D view: Cut start / end here, Uncut
             import adjust
-            k, t = val
-            s = round(adjust.src_time(getattr(self, "_p3d_len", None) or self._form_to_job(), t), 2)
-            self.var["cut_start" if k == "start" else "cut_end"].set(f"{s:g}")
-            if k == "start" and 0 < float(self.var["cut_end"].get() or 0) <= s:
+            live = getattr(self, "p3d", None) is not None and self.p3d.alive() and self.p3d.data.get("uncut")
+            if action == "uncut":
+                self.var["cut_start"].set("")
                 self.var["cut_end"].set("")
-            again = "Save edited animation" if self._job_mode() == "edit" else "Make again"
+                msg = "Uncut: the whole clip again."
+            else:
+                k, t = val
+                # the view shows the current Cut / Hold live (an older view: the last Make's, = the form's then)
+                s = round(adjust.src_time(self._form_to_job(), t), 2)
+                self.var["cut_start" if k == "start" else "cut_end"].set(f"{s:g}")
+                if k == "start" and 0 < float(self.var["cut_end"].get() or 0) <= s:
+                    self.var["cut_end"].set("")
+                msg = f"Cut {k} set to {s:g} s of the whole clip."
+            if not live:
+                msg += " Press " + ("Save edited animation" if self._job_mode() == "edit" else "Make again") + \
+                       " to see it (seconds; the tracking is reused)."
             if getattr(self, "p3d", None) is not None and self.p3d.alive():
-                self.p3d.status.config(text=f"Cut {k} set to {s:g} s (of the whole clip). Press {again} to see it "
-                                            "(seconds; the tracking is reused).")
+                self.p3d.status.config(text=msg)
 
     def _studio_preview_time(self):
         if getattr(self, "p3d", None) is not None and self.p3d.alive():

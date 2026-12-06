@@ -622,15 +622,18 @@ class Job:
                     posture="creature" if beast and (j.get("skeleton") or {}).get("creature_video") else "performer",
                     level=j.get("level", "auto"))
                 import adjust
+                m = j.get("match") or {}
+                matched = bool(m.get("on") and j.get("target_file"))
+                uncut = (out_t.copy(), list(out_q))           # the 3D view applies Cut / Hold live (not after Match)
                 if adjust.length_on(j):
                     out_t, out_q, _a = adjust.apply_length(rt, names, parents, out_t, out_q, j.get("fps", 30.0), j,
                                                            rest=rt.load_skeleton_rest(skel_xml)[2:],
                                                            log=self.log if bi == 0 else None)
                 notes, lb_max = [], None
-                m = j.get("match") or {}
                 if m.get("on") and j.get("target_file"):
                     out_t, out_q, notes, lb_max = self._match(j, rt, names, parents, out_t, out_q, body, work)
-                pre.append((out_t.copy(), list(out_q), body,
+                pv_t, pv_q = (out_t, out_q) if matched else uncut
+                pre.append((pv_t.copy(), list(pv_q), body,
                             tw.get("ua_cancel") if tw.get("ua_cancel") is not None else 0.5))
                 self._studio(j, rt, names, parents, out_t, out_q, 0, tw, skeleton=skel_xml)
                 lb = int(round(j.get("loop_blend", 0.0) * j.get("fps", 30.0)))
@@ -661,7 +664,7 @@ class Job:
                     rt.preview(pv, names, parents, out_t, out_q, j.get("fps", 30.0), clip)
                     self.log(f"preview: {pv}")
             self._save_preview(work, names, parents, j.get("fps", 30.0), pre, "bodies", skel_xml,
-                               skeletons.profile(j))
+                               skeletons.profile(j), uncut=not matched)
             # 6 convert + 7 package
             self._step(5)
             if j.get("output") == "animation":
@@ -753,14 +756,14 @@ class Job:
         lb_max = int(round(0.25 * info["duration"] * fps)) if info["loop"] else 0
         return out_t, out_q, info["annotations"], lb_max
 
-    def _save_preview(self, work, names, parents, fps, pre, kind, skeleton=None, profile="human"):
+    def _save_preview(self, work, names, parents, fps, pre, kind, skeleton=None, profile="human", uncut=False):
         """<work>/preview.npz: the animation before the user's adjustments, for the Studio's 3D preview."""
         try:
             import preview3d
             preview3d.save_preview(os.path.join(work, "preview.npz"), names, parents, fps,
                                    [(t, q) for t, q, _, _ in pre], [s for _, _, s, _ in pre],
                                    [u for _, _, _, u in pre], kind, skeleton=skeleton or self.cfg["skeleton_xml"],
-                                   profile=profile)
+                                   profile=profile, uncut=uncut)
         except Exception as e:  # noqa: BLE001  (the preview is a convenience; never fail the job for it)
             self.log(f"3D preview data not saved: {e}")
 
@@ -969,13 +972,13 @@ class Job:
             self._step(3, bi / max(1, len(bodies)))
             out_t, out_q = a["t"].copy(), list(a["q"])
             notes = a["annotations"]
+            pre.append((out_t.copy(), list(out_q), body, 0.5))      # uncut: the 3D view applies Cut / Hold live
             import adjust
             if adjust.length_on(j):
                 out_t, out_q, notes = adjust.apply_length(rt, names, parents, out_t, out_q, fps, j,
                                                           rest=rt.load_skeleton_rest(skel_xml)[2:],
                                                           annotations=a["annotations"],
                                                           log=self.log if bi == 0 else None)
-            pre.append((out_t.copy(), list(out_q), body, 0.5))
             self._studio(j, rt, names, parents, out_t, out_q, 0, {}, skeleton=skel_xml)
             lb = int(round(float(j.get("loop_blend") or 0.0) * fps))
             if lb > 0:
@@ -990,7 +993,7 @@ class Job:
                 self.log(f"   WARNING: fast motion ({chk['max_step_deg']:.0f} deg/frame on {chk['max_step_bone']}). "
                          "Fine for spins and the original's own fast moves; check it in the 3D preview.")
             built[body] = (xml, {}, chk)
-        self._save_preview(work, names, parents, fps, pre, "bodies", skel_xml, skeletons.profile(j))
+        self._save_preview(work, names, parents, fps, pre, "bodies", skel_xml, skeletons.profile(j), uncut=True)
         self._step(5)
         if j.get("edit_as") == "oar":
             if not j.get("target_file"):
@@ -1109,17 +1112,16 @@ class Job:
                 seat_lock=j.get("seat_lock", True))
             if info.get("seat_hold") not in (None, "off", "not seated"):
                 self.log(f"actor {ai + 1}: {info['seat_hold']}")
-            import adjust
-            if adjust.length_on(j):
-                out_t, out_q, _a = adjust.apply_length(rt, names, parents, out_t, out_q, fps, j,
-                                                       rest=rt.load_skeleton_rest(self.cfg["skeleton_xml"])[2:],
-                                                       log=self.log if ai == 0 else None)
             raw.append((out_t, out_q))
             infos.append(info)
             ua_cancel.append(tw.get("ua_cancel") if tw.get("ua_cancel") is not None else 0.5)
         self._save_preview(work, names, parents, fps, [(t.copy(), list(q), sex[order[i]], ua_cancel[i])
-                                                        for i, (t, q) in enumerate(raw)], "scene")
+                                                        for i, (t, q) in enumerate(raw)], "scene", uncut=True)
         import adjust
+        if adjust.length_on(j):                       # Cut / Hold after the (uncut) 3D preview data
+            rest2 = rt.load_skeleton_rest(self.cfg["skeleton_xml"])[2:]
+            raw = [adjust.apply_length(rt, names, parents, t, q, fps, j, rest=rest2,
+                                       log=self.log if i == 0 else None)[:2] for i, (t, q) in enumerate(raw)]
         adjust.apply_partner(rt, names, parents, raw, fps, j, log=self.log)   # whole clip + Studio time ranges
         if len(raw) > 1 and j.get("partner_spacing", True):
             for line in rt.partner_spacing(names, parents, raw, fps):

@@ -23,12 +23,14 @@ SKIN = [(0.80, 0.72, 0.66), (0.88, 0.76, 0.70), (0.78, 0.70, 0.62), (0.86, 0.74,
 
 
 # ---------------- data: saved by the pipeline, re-applied here ----------------
-def save_preview(path, names, parents, fps, actors, sexes, ua_cancel, kind, skeleton="", profile="human"):
+def save_preview(path, names, parents, fps, actors, sexes, ua_cancel, kind, skeleton="", profile="human",
+                 uncut=False):
     """actors: [(out_t (T, B, 3), out_q [B Rotation stacks])] before the user's adjustments. kind: 'scene' (OStim:
-    the actors play together) or 'bodies' (Animation / OAR: the same person as male and female)."""
+    the actors play together) or 'bodies' (Animation / OAR: the same person as male and female). uncut: the
+    animation before Cut / Hold, which the view then applies live (2026-12-05)."""
     d = dict(names=np.array(names), parents=np.array(parents), fps=float(fps), n=len(actors),
              sexes=np.array(sexes), ua=np.array(ua_cancel, float), kind=kind, skeleton=str(skeleton or ""),
-             profile=str(profile or "human"))
+             profile=str(profile or "human"), uncut=bool(uncut))
     for i, (t, q) in enumerate(actors):
         d[f"t{i}"] = np.asarray(t, np.float32)
         d[f"q{i}"] = np.stack([r.as_quat() for r in q]).astype(np.float32)
@@ -42,15 +44,18 @@ def load_preview(path):
     return dict(names=[str(x) for x in z["names"]], parents=[int(x) for x in z["parents"]], fps=float(z["fps"]),
                 actors=actors, sexes=[str(x) for x in z["sexes"]], ua=list(z["ua"]), kind=str(z["kind"]),
                 skeleton=str(z["skeleton"]) if "skeleton" in z else "", profile=str(z["profile"]) if "profile" in z
-                else "human")
+                else "human", uncut=bool(z["uncut"]) if "uncut" in z else False)
 
 
 def compute(data, job, rest):
-    """World bone positions per actor (T, B, 3), with the job's partner + Studio settings applied."""
+    """World bone positions per actor (T, B, 3), with the job's Cut / Hold (when the data is uncut), partner and
+    Studio settings applied."""
     names, parents, fps = data["names"], data["parents"], data["fps"]
     acts = [(t.copy(), list(q)) for t, q in data["actors"]]
     _, _, rest_t, rest_q = rest
     import adjust
+    if data.get("uncut") and adjust.length_on(job):
+        acts = [adjust.apply_length(rt, names, parents, t, q, fps, job, rest=(rest_t, rest_q))[:2] for t, q in acts]
     if data["kind"] == "scene" and len(acts) > 1:
         adjust.apply_partner(rt, names, parents, acts, fps, job)
         if job.get("partner_spacing", True):
@@ -282,13 +287,16 @@ class PreviewWindow:
     """Toplevel: 3D view, timeline, play; refresh(job) re-applies the adjustments (called by the main window)."""
 
     def __init__(self, root, data, rest, job, colors=None, title="AR27 3D preview", on_pick=None, on_rotate=None,
-                 on_adjust=None):
+                 on_adjust=None, length_vars=None):
         self.data, self.rest = data, rest
         # what the rings / arrows change (Russ, 2026-12-05: "choose between the whole scene or individual segments in
         # time"): the Studio's adjustments. on_adjust(action, value): "select" index (-1 = whole clip), "new" time s,
         # "set" (start | end | fade, seconds), "remove" None. The main window answers with show_adjust().
         self.on_adjust = on_adjust
         self._adj_sel = -1
+        # Cut / Hold live in the view (Russ, 2026-12-05): the main window's tk variables (cut_start, cut_end,
+        # hold_start, hold_end, hold_breathe), shared, so a change here is the job's setting
+        self.length_vars = length_vars
         self.on_pick = on_pick            # on_pick(actor index, bone name): a bone was clicked (the Studio jumps to it)
         # rings (Russ, 2026-12-05): on_rotate(actor index, Studio row, axis 0-2, degrees since the drag began, phase
         # "start" / "move" / "end") -> the value now shown (or None). The Studio row: rt.STUDIO_TURN (whole body) or
@@ -315,7 +323,7 @@ class PreviewWindow:
         self.picked = None                # (actor index, bone index) shown in gold
         self.top = tk.Toplevel(root)
         self.top.title(title)
-        self.top.geometry("900x720")
+        self.top.geometry("1000x820")      # the rows under the view need it (2026-12-05)
         self.top.configure(bg="#0b0f14")
         self.world, self.frame, self.playing = None, 0, False
         self.pairs = drawn_bones(data["names"], data["parents"])
@@ -406,14 +414,27 @@ class PreviewWindow:
             b = ttk.Button(bar3, text="Remove", command=lambda: self.on_adjust("remove", None))
             b.pack(side="left", padx=2)
             self.adj_widgets.append(b)
+        if on_adjust is not None and length_vars is not None:
+            bar4 = ttk.Frame(self.top)
+            bar4.pack(fill="x", padx=8, pady=(0, 4))
+            ttk.Label(bar4, text="Length:").pack(side="left")
+            for key, text in (("start", "Cut start here"), ("end", "Cut end here")):
+                ttk.Button(bar4, text=text, command=lambda k=key: self.on_adjust("cut", (k, self.now()))).pack(
+                    side="left", padx=2)
+            ttk.Button(bar4, text="Uncut", command=lambda: self.on_adjust("uncut", None)).pack(side="left", padx=2)
+            ttk.Label(bar4, text="Hold first").pack(side="left", padx=(12, 2))
+            ttk.Entry(bar4, textvariable=length_vars["hold_start"], width=5).pack(side="left")
+            ttk.Label(bar4, text="last").pack(side="left", padx=(6, 2))
+            ttk.Entry(bar4, textvariable=length_vars["hold_end"], width=5).pack(side="left")
+            ttk.Label(bar4, text="s").pack(side="left", padx=(2, 6))
+            ttk.Checkbutton(bar4, text="breathe", variable=length_vars["hold_breathe"]).pack(side="left")
+            if not data.get("uncut"):
+                ttk.Label(bar4, text="(this view: Make again to see changes)", foreground="#8b97a5").pack(
+                    side="left", padx=8)
         # messages on their own line (the rows above are full at the window's usual width)
         msg = ttk.Frame(self.top)
         msg.pack(fill="x", padx=8, pady=(0, 2))
         ttk.Button(msg, text="Game folders...", command=self._settings).pack(side="right")
-        if on_adjust is not None:
-            for key, text in (("end", "Cut end here"), ("start", "Cut start here")):
-                ttk.Button(msg, text=text, command=lambda k=key: self.on_adjust("cut", (k, self.now()))).pack(
-                    side="right", padx=(0, 4))
         self.adj_info = ttk.Label(msg, text="", foreground="#d9b45a")
         self.adj_info.pack(side="left")
         self.status = ttk.Label(msg, text="", foreground="#8b97a5")
@@ -549,7 +570,11 @@ class PreviewWindow:
         return self.frame / self.data["fps"]
 
     def duration(self):
-        return (len(self.data["actors"][0][0]) - 1) / self.data["fps"]
+        return (self.length() - 1) / self.data["fps"]
+
+    def length(self):
+        """Frames shown (after a live Cut / Hold)."""
+        return len(self.world[0]) if self.world else len(self.data["actors"][0][0])
 
     def _adj_fade_done(self):
         try:
@@ -595,7 +620,7 @@ class PreviewWindow:
     def _draw_marks(self):
         c = self.marks
         c.delete("all")
-        T = len(self.data["actors"][0][0])
+        T = self.length()
         dur = max(1e-6, (T - 1) / self.data["fps"])
         w = max(1, c.winfo_width())
         for i, r in enumerate(self._ranges):
@@ -610,6 +635,11 @@ class PreviewWindow:
         self._draw_marks()
         res = compute(self.data, job, self.rest)
         self.world, self.rots = [r[0] for r in res], [r[1] for r in res]
+        T = self.length()                              # a live Cut / Hold changes the length
+        self.scale.configure(to=max(1, T - 1))
+        if self.frame > T - 1:
+            self.frame = T - 1
+            self.scale.set(self.frame)
         self._mats = {}
         if recenter:
             idx = {n: i for i, n in enumerate(self.data["names"])}
