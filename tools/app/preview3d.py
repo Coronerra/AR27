@@ -380,9 +380,9 @@ class PreviewWindow:
                 "forward / back, blue: up / down)  |  Select Whole person: click a person; Bones: click a bone  |  "
                 "Ctrl+click: add or remove more  |  Turn people about: each one's own hips, or the group's centre  |  "
                 "click empty space: the whole person  |  drag elsewhere: look "
-                "around  |  right-drag: pan  |  wheel: zoom"
+                "around  |  middle- or right-drag: pan (up / down, side to side)  |  wheel: zoom"
                 if on_rotate is not None else
-                "Click a bone: the Studio jumps to it  |  drag: turn  |  right-drag: move  |  wheel: zoom  |  Studio "
+                "Click a bone: the Studio jumps to it  |  drag: turn  |  middle- or right-drag: move  |  wheel: zoom  |  Studio "
                 "and Partners sliders update this view")
         ttk.Label(self.top, text=hint, foreground="#8b97a5", background="#0b0f14", wraplength=880,
                   justify="left").pack(anchor="w", padx=8, pady=(0, 6))
@@ -393,6 +393,8 @@ class PreviewWindow:
             v.bind("<ButtonRelease-1>", self._release)
             v.bind("<ButtonPress-3>", self._press)
             v.bind("<B3-Motion>", self._pan)
+            v.bind("<ButtonPress-2>", self._press)      # middle button held: pan, like NifSkope (Russ, 2026-12-05)
+            v.bind("<B2-Motion>", self._pan)
             v.bind("<MouseWheel>", self._zoom)
             v.bind("<Motion>", self._hover)
         self.refresh(job, recenter=True)
@@ -938,10 +940,18 @@ class PreviewWindow:
         self.redraw()
 
     def _pan(self, e):
+        """Middle- or right-drag: slide the scene in the screen's plane (up / down, side to side) so the point
+        under the mouse stays under it, at any zoom or tilt (like NifSkope)."""
         dx, dy = e.x - self._last[0], e.y - self._last[1]
         self._last = (e.x, e.y)
-        right = np.array([np.cos(self.yaw), np.sin(self.yaw), 0.0])
-        self.target = self.target - right * dx * self.dist * 0.002 + np.array([0, 0, 1.0]) * dy * self.dist * 0.002
+        eye = self._eye()
+        fwd = (self.target - eye) / np.linalg.norm(self.target - eye)
+        side = np.cross(fwd, [0.0, 0.0, 1.0])
+        side /= np.linalg.norm(side)
+        up = np.cross(side, fwd)
+        H = max(1, self.view.winfo_height())
+        per_px = 2 * self.dist * np.tan(np.radians(20.0)) / H        # world units per pixel at the target's depth
+        self.target = self.target - side * dx * per_px + up * dy * per_px
         self.redraw()
 
     def _zoom(self, e):

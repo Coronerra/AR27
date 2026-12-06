@@ -666,7 +666,8 @@ Partners closer / further -18: the couple dances apart normally, closes in for t
 
 **3D preview.** Press **3D preview...** (top of the Studio tab) after making the animation once. A window shows the
 skeletons playing the animation, with every Studio and Partners slider applied **live**: move a slider and watch it
-change before you export. Drag to turn the view, right-drag to move it, use the wheel to zoom; *Play* and the
+change before you export. Drag to turn the view; hold the **middle button** (the wheel) and drag to
+slide the scene up, down or side to side, like NifSkope (a right-drag does the same); use the wheel to zoom; *Play* and the
 timeline step through the clip. For an OStim scene both actors are shown together (actor 1 blue, actor 2 gold); for
 Animation and OAR mods you pick the male or female version.
 
