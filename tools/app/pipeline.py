@@ -47,6 +47,11 @@ DEFAULT_JOB = {
     "write_loose_files": False,    # also put the file at the vanilla path (only seen if no OAR replacer wins)
     "vanilla_replace": False,      # Animation tab: also place the files at the vanilla path (loose)
     "make_zip": False,
+    "cut_start": 0.0,             # seconds: cut the made animation (no re-tracking); 0 = from the start
+    "cut_end": 0.0,               # seconds of the uncut animation; 0 = to the end
+    "hold_start": 0.0,            # seconds the first pose is held before the motion starts
+    "hold_end": 0.0,              # seconds the last pose is held after the motion ends
+    "hold_breathe": True,         # breathe gently during the holds (spine), instead of a statue
     "seat_lock": True,             # OStim, 2+ people: someone sitting on the ground keeps the seat (no tracker slide)
     "partner_spacing": True,       # OStim, 2+ people: keep the actors' spines from passing through each other
     "partner_hands": True,         # OStim, 2+ people: hands that nearly meet are pulled into a hold
@@ -616,6 +621,11 @@ class Job:
                     person=j.get("person"),
                     posture="creature" if beast and (j.get("skeleton") or {}).get("creature_video") else "performer",
                     level=j.get("level", "auto"))
+                import adjust
+                if adjust.length_on(j):
+                    out_t, out_q, _a = adjust.apply_length(rt, names, parents, out_t, out_q, j.get("fps", 30.0), j,
+                                                           rest=rt.load_skeleton_rest(skel_xml)[2:],
+                                                           log=self.log if bi == 0 else None)
                 notes, lb_max = [], None
                 m = j.get("match") or {}
                 if m.get("on") and j.get("target_file"):
@@ -958,13 +968,20 @@ class Job:
         for bi, body in enumerate(bodies):
             self._step(3, bi / max(1, len(bodies)))
             out_t, out_q = a["t"].copy(), list(a["q"])
+            notes = a["annotations"]
+            import adjust
+            if adjust.length_on(j):
+                out_t, out_q, notes = adjust.apply_length(rt, names, parents, out_t, out_q, fps, j,
+                                                          rest=rt.load_skeleton_rest(skel_xml)[2:],
+                                                          annotations=a["annotations"],
+                                                          log=self.log if bi == 0 else None)
             pre.append((out_t.copy(), list(out_q), body, 0.5))
             self._studio(j, rt, names, parents, out_t, out_q, 0, {}, skeleton=skel_xml)
             lb = int(round(float(j.get("loop_blend") or 0.0) * fps))
             if lb > 0:
                 out_q, out_t = rt.blend_to_start(out_q, out_t, lb)
             xml = os.path.join(work, f"{anim}_{body}.xml")
-            rt.write_anim(xml, out_t, out_q, fps, annotations=a["annotations"])
+            rt.write_anim(xml, out_t, out_q, fps, annotations=notes)
             chk = rt.check(names, parents, out_t, out_q, fps)
             self._step(4)
             self.log(f"{body}: {len(out_t)} frames, {(len(out_t) - 1) / fps:.2f} s | max step "
@@ -1092,6 +1109,11 @@ class Job:
                 seat_lock=j.get("seat_lock", True))
             if info.get("seat_hold") not in (None, "off", "not seated"):
                 self.log(f"actor {ai + 1}: {info['seat_hold']}")
+            import adjust
+            if adjust.length_on(j):
+                out_t, out_q, _a = adjust.apply_length(rt, names, parents, out_t, out_q, fps, j,
+                                                       rest=rt.load_skeleton_rest(self.cfg["skeleton_xml"])[2:],
+                                                       log=self.log if ai == 0 else None)
             raw.append((out_t, out_q))
             infos.append(info)
             ua_cancel.append(tw.get("ua_cancel") if tw.get("ua_cancel") is not None else 0.5)
@@ -1117,7 +1139,7 @@ class Job:
             rt.write_anim(xml, out_t, out_q, fps)
             chk = rt.check(names, parents, out_t, out_q, fps)
             self._step(4)
-            self.log(f"actor {ai + 1} ({sex[pid]}, person id {pid}): {info['frames_out']} frames, {info['duration']:.1f} s | "
+            self.log(f"actor {ai + 1} ({sex[pid]}, person id {pid}): {len(out_t)} frames, {(len(out_t) - 1) / fps:.1f} s | "
                      f"max step {chk['max_step_deg']:.1f} deg/frame ({chk['max_step_bone']})")
             if chk["max_step_deg"] > j.get("max_step_block", 45.0):
                 raise RuntimeError(f"actor {ai + 1}: a bone jumps {chk['max_step_deg']:.0f} deg in one frame "

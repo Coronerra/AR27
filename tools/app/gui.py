@@ -406,6 +406,10 @@ class App(gui_builder.BuilderTab):
         self.loop_box, _t = self._num_box(lrow, self.var["loop_blend"], 0.0, 1.5, 0.01, width=5)
         self.loop_box.pack(side="left")
         ttk.Label(lrow, text=" s (0 = not looping)").pack(side="left")
+        for k in ("cut_start", "cut_end", "hold_start", "hold_end"):
+            self.var[k] = tk.StringVar(value="")
+        self.var["hold_breathe"] = tk.BooleanVar(value=True)
+        self._length_rows(op, nr + 3)
         op.columnconfigure((0, 1), weight=1)
         self._build_tab_edit(self.page_mid["edit"], pad)
 
@@ -694,6 +698,36 @@ class App(gui_builder.BuilderTab):
         if self._mode() == "edit":
             self._edit_file_changed()
 
+    def _length_rows(self, parent, row):
+        """Cut / hold (Russ, 2026-12-05): shorten the made animation without tracking again, and hold the first /
+        last pose. In the Options panel and the Edit tab (the same settings); compact for the narrow panel."""
+        g = ttk.Frame(parent)
+        g.grid(row=row, column=0, columnspan=4, sticky="w", padx=6, pady=(6, 0))
+        cut_tip = ("Keep only this part of the animation: from / to, in seconds of the full clip (empty = from the "
+                   "start / to the end). Only takes seconds: the tracking is reused. The 3D view's 'Cut start here' "
+                   "/ 'Cut end here' fill it in from its timeline.")
+        hold_tip = ("Make it longer: hold the first pose (left box) before the motion starts, and / or the last pose "
+                    "(right box) after it ends, in seconds (e.g. stay cuddled while the camera pans out). 'breathe': "
+                    "the chest rises and falls gently instead of a statue. A Studio time range over the hold can "
+                    "pose a follow-through (finish a punch).")
+        for r, (lab, k1, mid, k2, tip) in enumerate((("Cut (s):", "cut_start", "to", "cut_end", cut_tip),
+                                                     ("Hold (s):", "hold_start", "+", "hold_end", hold_tip))):
+            l0 = ttk.Label(g, text=lab)
+            l0.grid(row=r, column=0, sticky="w")
+            e1 = ttk.Entry(g, textvariable=self.var[k1], width=4)
+            e1.grid(row=r, column=1, padx=(2, 1), pady=1)
+            ttk.Label(g, text=mid).grid(row=r, column=2)
+            e2 = ttk.Entry(g, textvariable=self.var[k2], width=4)
+            e2.grid(row=r, column=3, padx=(1, 0), pady=1)
+            for w in (l0, e1, e2):
+                Tooltip(w, tip)
+        sub = ttk.Frame(g)
+        sub.grid(row=2, column=0, columnspan=4, sticky="w")
+        ttk.Label(sub, text="first + last pose", style="Dim.TLabel").pack(side="left")
+        cb = ttk.Checkbutton(sub, text="breathe", variable=self.var["hold_breathe"])
+        cb.pack(side="left", padx=(2, 0))
+        Tooltip(cb, hold_tip)
+
     def _trim_row(self, parent, row, pad):
         ttk.Label(parent, text="Trim (s): start").grid(row=row, column=0, sticky="w", **pad)
         tr = ttk.Frame(parent)
@@ -783,7 +817,8 @@ class App(gui_builder.BuilderTab):
         self.var["edit_loop_blend"].trace_add("write", lambda *_a: self._preview_dirty())
         b = ttk.Button(an, text="Edit it in the Studio + 3D view", style="Accent.TButton",
                        command=self._edit_open_studio)
-        b.grid(row=8, column=0, columnspan=4, sticky="w", padx=6, pady=(8, 2))
+        self._length_rows(an, 8)
+        b.grid(row=10, column=0, columnspan=4, sticky="w", padx=6, pady=(8, 2))
         Tooltip(b, "Opens the Studio and the 3D view with this animation. Drag the coloured rings to turn the whole "
                    "body or the bone you click, tick Arrows to move it instead (cm), or use the Studio's sliders. "
                    "Then press 'Save edited animation'.")
@@ -791,7 +826,7 @@ class App(gui_builder.BuilderTab):
             "How: 1. Pick the file and the skeleton it is for.  2. 'Edit it in the Studio + 3D view': drag the red, "
             "green and blue rings around the body (or a bone you click) to turn it, or tick Arrows to move it, for "
             "the whole animation or a time range.  3. Press 'Save edited animation'. Nothing else in the animation changes.")).grid(
-            row=9, column=0, columnspan=4, sticky="w", padx=6, pady=(2, 0))
+            row=11, column=0, columnspan=4, sticky="w", padx=6, pady=(2, 0))
 
     def _edit_browse(self):
         import animfile
@@ -1466,11 +1501,21 @@ class App(gui_builder.BuilderTab):
             self.p3d = None
         self._p3d_src = (j.get("output"), j.get("source_anim") if j.get("output") == "edit" else j.get("video"),
                          tuple(j.get("bodies") or []))
+        # the cut / holds this view is made with (its timeline): "Cut ... here" maps back through them
+        self._p3d_len = {k: j.get(k) for k in ("cut_start", "cut_end", "hold_start", "hold_end")}
         if j.get("output") == "edit":
             try:
                 import animfile
                 import skeletons
                 a, skel = self._edit_anim()
+                import adjust
+                if adjust.length_on(j):                  # the cut / hold, as Save will make it
+                    a = dict(a)
+                    a["t"], a["q"], _n = adjust.apply_length(rt, a["names"], a["parents"], a["t"].copy(),
+                                                             list(a["q"]), a["fps"], j,
+                                                             rest=rt.load_skeleton_rest(skel)[2:])
+                    a["frames"] = len(a["t"])
+                    a["duration"] = (len(a["t"]) - 1) / a["fps"]
                 sexes = ["beast"] if skeletons.is_beast(j) else (j.get("bodies") or ["male"])
                 data = animfile.preview_data(a, sexes, skel, skeletons.profile(j))
                 self.p3d = preview3d.PreviewWindow(self.root, data, rt.load_skeleton_rest(skel), j,
@@ -1655,6 +1700,17 @@ class App(gui_builder.BuilderTab):
             self.rng_vars[k].set(f"{t:.2f}")
         elif action == "remove":
             self._studio_remove_range()
+        elif action == "cut":                             # 3D view: Cut start / end here (preview time -> uncut)
+            import adjust
+            k, t = val
+            s = round(adjust.src_time(getattr(self, "_p3d_len", None) or self._form_to_job(), t), 2)
+            self.var["cut_start" if k == "start" else "cut_end"].set(f"{s:g}")
+            if k == "start" and 0 < float(self.var["cut_end"].get() or 0) <= s:
+                self.var["cut_end"].set("")
+            again = "Save edited animation" if self._job_mode() == "edit" else "Make again"
+            if getattr(self, "p3d", None) is not None and self.p3d.alive():
+                self.p3d.status.config(text=f"Cut {k} set to {s:g} s (of the whole clip). Press {again} to see it "
+                                            "(seconds; the tracking is reused).")
 
     def _studio_preview_time(self):
         if getattr(self, "p3d", None) is not None and self.p3d.alive():
@@ -2334,6 +2390,10 @@ class App(gui_builder.BuilderTab):
                   "write_loose_files", "vanilla_replace", "make_zip", "partner_spacing", "partner_hands"):
             self.var[k].set(bool(j.get(k)))
         self.var["seat_lock"].set(bool(j.get("seat_lock", True)))
+        for k in ("cut_start", "cut_end", "hold_start", "hold_end"):
+            v = float(j.get(k) or 0)
+            self.var[k].set(f"{v:g}" if v else "")
+        self.var["hold_breathe"].set(bool(j.get("hold_breathe", True)))
         self.var["loop_blend"].set(float(j.get("loop_blend", 0.5)))
         import skeletons
         sk = j.get("skeleton") or {}
@@ -2446,6 +2506,12 @@ class App(gui_builder.BuilderTab):
                   "write_loose_files", "vanilla_replace", "make_zip", "partner_spacing", "partner_hands", "seat_lock"):
             j[k] = bool(self.var[k].get())
         j["loop_blend"] = round(float(self.var["loop_blend"].get()), 2)
+        for k in ("cut_start", "cut_end", "hold_start", "hold_end"):
+            try:
+                j[k] = max(0.0, round(float(self.var[k].get() or 0), 2))
+            except ValueError:
+                j[k] = 0.0
+        j["hold_breathe"] = bool(self.var["hold_breathe"].get())
         j["level"] = self.level_choice
         j["studio"] = self._studio_job()
         j["skeleton"] = self._skeleton_job()

@@ -184,6 +184,8 @@ Good to know:
 - **Nothing else changes.** Saved without any changes, the file comes out the same as it went in (same frames,
   length and events). *Loop blend* is 0 here; raise it only to ease the end into the start.
 - Fast moves the original already has (a spin, a toe flicking up in a run) are kept; the log may mention them.
+- **Shorter or longer:** *Cut* and *Hold* (under Loop blend) work here too; events (footsteps, hits) move with the
+  cut. See *Cut and hold* in section 8.
 - **Someone else's animation stays theirs.** Editing a mod's or a downloaded animation is fine for your own game;
   to share or upload the edited version you need its author's permission. The README AR27 writes says so.
 
@@ -664,6 +666,23 @@ one knee a few cm. With *Mirror L / R* on, a sideways (X) move is mirrored and u
 
 **Plant on the ground** (under the help line): tick *left foot* or *right foot* for actor 1 or 2 to put that foot flat on the floor and keep it still where it stood (on average). The hip and knee bend to reach it. It applies to the adjustment chosen in the box above: the whole clip, or a range (with its fade). Use it for a leg the video only half shows, such as the far leg of a creature filmed from the side. Mirror doesn't copy it. Your bone sliders apply first, so you can swing a thigh inward and then plant the foot where it lands.
 
+**Cut and hold: shorter or longer than the video.** Under *Loop blend* (the Options panel, and the Edit animation
+tab):
+- **Cut (s): from ... to ...** keeps only that part of the animation, in seconds of the whole clip (empty = from
+  the start / to the end). Unlike *Trim*, it doesn't track the video again: a new Make takes seconds. Forgot to
+  trim a 10-second clip? Cut it here.
+- In the **3D view**, scrub to the moment and press **Cut start here** or **Cut end here** (bottom right); then
+  press Make again (or *Save edited animation*).
+- **Hold (s): first + last** makes it longer: the first pose is held before the motion starts (left box), the
+  last pose after it ends (right box). **breathe** (on by default) lets the chest rise and fall gently, so a long
+  hold doesn't look like a statue.
+- Example: a couple sits, she nuzzles into him, then sits back up. Cut the end where she is still nuzzled
+  (*Cut end here*), Hold last 20 s: she stays cuddled while you pan the game camera out. For a shot like that,
+  set *Loop blend* to 0, or the last half second eases back to the start.
+- A hold is real animation time: add a Studio time range over it (*+ New range from here* in the 3D view) and
+  pose something new there with the rings and arrows, such as a punch finished on its own.
+- Studio time ranges count on the result (after the cut and the first hold): cut first, then set your ranges.
+
 **Time ranges: when something is off only mid-scene.** Use the **Adjustment** box at the top of the Studio:
 - **Whole clip** (the default) applies all the time, as described above.
 - **+ Add range** adds a range with its own sliders. Set **From** and **To** (seconds), or scrub the 3D preview to
@@ -798,6 +817,7 @@ isn't a number, the old value comes back.
 | | Turn people about: Own hips / Group centre | Several people on the rings: each turns in place, or the group turns round its centre |
 | | Select: Whole person / Bones | What a click picks: a whole character, or one bone. **Ctrl+click** adds or removes more; one drag changes them all |
 | | Edits apply to / + New range from here / Start here / End here / Fade / Remove | What the rings and arrows change: the whole clip or a time range (the Studio's Adjustment list) |
+| | Cut start here / Cut end here | Set *Cut (s)* from the timeline's moment (then Make again) |
 | | Arrows | Show the move arrows instead: drag to move the whole body or a clicked knee, foot, elbow, hand, shoulder or head (cm) |
 | Studio | Show moves (cm) | Also list the move rows (*(move)*): a knee, foot, elbow, hand, shoulder or head moved in cm (X right, Y forward, Z up) |
 | 1. Video and output | Video / Browse / drop zone | The source video (hidden for OStim packs made from .hkx files) |
@@ -848,6 +868,8 @@ isn't a number, the old value comes back.
 | | Make a preview video | The video next to the skeleton, front and side |
 | | Also export for Blender (LE) | 32-bit copies for the blender-hkx add-on |
 | | Loop blend | Seconds at the end blended back into the start |
+| | Cut (s): from / to | Keep only that part of the animation (no re-tracking); empty = all |
+| | Hold (s): first + last, breathe | Hold the first / last pose for that long (breathing gently): a longer animation |
 | 4. Manual adjustment | Partners (OStim) tab | *Adjust actor positions*: pair closer / further and sideways (actors 1-2), then for the actor picked in the list (1-4) X left / right, Y away / toward the camera, Z down / up (cm); *Reset to 0* |
 | | Male / Female tabs | Shoulder height at rest, Shoulder lift when arms go up, Upper-arm twist smoothing, Max finger bend, *Reset to ... preset* (hover any slider for help) |
 | Who to convert | Preview and slider | The video, with a numbered box for every person after tracking |

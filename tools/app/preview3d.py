@@ -410,6 +410,10 @@ class PreviewWindow:
         msg = ttk.Frame(self.top)
         msg.pack(fill="x", padx=8, pady=(0, 2))
         ttk.Button(msg, text="Game folders...", command=self._settings).pack(side="right")
+        if on_adjust is not None:
+            for key, text in (("end", "Cut end here"), ("start", "Cut start here")):
+                ttk.Button(msg, text=text, command=lambda k=key: self.on_adjust("cut", (k, self.now()))).pack(
+                    side="right", padx=(0, 4))
         self.adj_info = ttk.Label(msg, text="", foreground="#d9b45a")
         self.adj_info.pack(side="left")
         self.status = ttk.Label(msg, text="", foreground="#8b97a5")

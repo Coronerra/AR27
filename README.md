@@ -14,6 +14,8 @@ ready-to-install Open Animation Replacer mod for male and female characters (XP3
 - **Select several** people or bones with **Ctrl+click** and change them with one drag; turn several people each
   about their own hips or together round their **group centre**; hold the **middle mouse button** to slide the
   view up, down or sideways, like NifSkope
+- **Cut and hold:** shorten the result without tracking again (or from the 3D view's timeline), and hold the first
+  or last pose for as long as you like, breathing gently (a cuddle held while the camera pans out)
 - **Which way is up?** asked at every Make: from the feet, as the camera filmed it (lying down, getting up), or
   sitting up straight
 - **Body tracking** from ordinary video (FAB) and **finger tracking** (FAH)

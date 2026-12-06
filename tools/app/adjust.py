@@ -28,6 +28,75 @@ def range_weight(T, fps, start, end, fade):
     return w * w * (3 - 2 * w)                                   # smoothstep: no sudden start
 
 
+# Length (Russ, 2026-12-05: "chop an animation off early or extend it"; e.g. a couple: cut before she sits back up,
+# then hold her nuzzled in while the camera pans out; or let someone finish a punch on their own). Cut the finished
+# animation (no re-tracking), then hold the first / last pose for a while, optionally breathing gently. The Studio's
+# time ranges count on the result, so a range over a hold can pose a follow-through.
+BREATH = {"NPC Spine1 [Spn1]": [-1.2, 0.0, 0.0], "NPC Spine2 [Spn2]": [-0.8, 0.0, 0.0]}   # degrees at full breath
+BREATH_PERIOD, BREATH_FADE = 4.0, 0.8                                                   # seconds
+
+
+def length_of(job):
+    """(cut_start, cut_end, hold_start, hold_end) seconds from the job; cut_end 0 = to the end."""
+    f = lambda k: max(0.0, float(job.get(k) or 0.0))
+    return f("cut_start"), f("cut_end"), f("hold_start"), f("hold_end")
+
+
+def length_on(job):
+    return any(length_of(job))
+
+
+def src_time(job, t):
+    """A time on the made animation's timeline (after the cut and the first hold) -> the same moment in the
+    uncut animation, seconds (for "Cut ... here" in the 3D view)."""
+    cs, ce, hs, _he = length_of(job)
+    t = max(0.0, t - hs)
+    if ce > cs:
+        t = min(t, ce - cs)
+    return cs + t
+
+
+def apply_length(rt, names, parents, t, q, fps, job, rest=None, annotations=None, log=None):
+    """Cut, then hold. t (T, B, 3), q list of B Rotation stacks. Returns (t, q, annotations); annotations
+    [(time s, text)] are moved with the cut and the first hold (those cut away are dropped). rest = (rest_t, rest_q)
+    for the breathing (None: a still hold)."""
+    from scipy.spatial.transform import Rotation as R
+    cs, ce, hs, he = length_of(job)
+    T = len(t)
+    if not (cs or ce or hs or he) or T < 2:
+        return t, q, annotations
+    a = min(int(round(cs * fps)), T - 2)
+    b = T if ce <= 0 else int(round(ce * fps)) + 1
+    b = max(a + 2, min(b, T))
+    t, q = t[a:b].copy(), [qq[a:b] for qq in q]
+    if a or b < T:
+        log and log(f"length: cut to {a / fps:.2f}-{(b - 1) / fps:.2f} s of the made animation "
+                    f"({(b - a - 1) / fps:.2f} s)")
+    n0, n1 = int(round(hs * fps)), int(round(he * fps))
+    if n0 or n1:
+        t = np.concatenate([np.repeat(t[:1], n0, 0), t, np.repeat(t[-1:], n1, 0)])
+        q = [R.from_quat(np.concatenate([np.repeat(qq[:1].as_quat(), n0, 0), qq.as_quat(),
+                                         np.repeat(qq[-1:].as_quat(), n1, 0)])) for qq in q]
+        breathe = job.get("hold_breathe", True) and rest is not None
+        if breathe:
+            w = np.zeros(len(t))
+            for start, n, rev in ((0, n0, True), (len(t) - n1, n1, False)):
+                if n <= 0:
+                    continue
+                tau = np.arange(1, n + 1) / fps                 # seconds from where the motion meets the hold
+                ww = np.sin(2 * np.pi * tau / BREATH_PERIOD) * np.minimum(1.0, tau / BREATH_FADE)
+                w[start:start + n] = ww[::-1] if rev else ww
+            rt.studio_apply(names, parents, t, q, rest[0], rest[1], BREATH, weight=w)
+        parts = ([f"first pose held {n0 / fps:.1f} s"] if n0 else []) + ([f"last pose held {n1 / fps:.1f} s"] if n1
+                                                                          else [])
+        log and log(f"length: {', '.join(parts)}" + (", breathing" if breathe else ", still") +
+                    f"; now {(len(t) - 1) / fps:.2f} s")
+    if annotations:
+        lo, hi = a / fps, (b - 1) / fps
+        annotations = [(round(tm - lo + n0 / fps, 4), txt) for tm, txt in annotations if lo - 1e-6 <= tm <= hi + 1e-6]
+    return t, q, annotations
+
+
 def ranges(job):
     """The Studio's time ranges (only when the Studio is ticked)."""
     st = job.get("studio") or {}
