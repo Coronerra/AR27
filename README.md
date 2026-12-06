@@ -21,6 +21,7 @@ ready-to-install Open Animation Replacer mod for male and female characters (XP3
   follow, a small settle)
 - **All bones**: pose the bones the video can't (skirt chains, weapons and props, the eye, wings, belly) on top of
   the tracked motion, a whole chain at once
+- **Undo / Redo** (Ctrl+Z / Ctrl+Y) for every Studio and 3D-view edit: a wrong drag is one keypress away
 - **Sway** rings: one drag makes a bone swing gently back and forth (a head turning while nuzzling, a nod, a
   foot tap); the mouse wheel nudges any ring or arrow 1 step at a time
 - **Which way is up?** asked at every Make: from the feet, as the camera filmed it (lying down, getting up), or

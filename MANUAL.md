@@ -35,6 +35,8 @@ Everything else is for later: more people, OStim scenes, beasts, fine-tuning. St
 - **Which way is up?** is asked at every Make (feet, camera, or sitting up straight).
 - **Seated stay put** (OStim): people sitting on the ground no longer slide when they lean on each other.
 - **New project** button: start clean between projects.
+- **Undo / Redo** (**Ctrl+Z** / **Ctrl+Y**, or the buttons in the Studio and the 3D view): dragged the wrong bone?
+  Take it back. Every drag, slider, range, pose key and cut is one step.
 
 ### Words used in this manual
 
@@ -885,6 +887,12 @@ male or female head. Nothing is copied: the preview only reads your files.
 - The textures look darker than in game: the game adds lighting and skin tint on top.
 - Physics and collision helper shapes (3BA, HIMBO) are left out; physics bones follow their body part.
 
+**Undo / Redo.** Dragged the wrong bone, or not sure what you just changed? Press **Ctrl+Z** (in the 3D view or
+the main window), or *Undo* (next to *Reset all*, and in the 3D view's *Pose keys* row). **Ctrl+Y** (or
+Ctrl+Shift+Z, or *Redo*) puts it back again. One drag is one step, however far it went; so is a slider pull, a
+new range or pose key, a cut or a hold. AR27 remembers the last 200 steps of the animation you are working on;
+opening another job, *New project* or *New from scratch* starts a fresh history.
+
 *Reset all* puts every slider back to 0. The Studio's values are saved in the job (`job.json`, *Save job*). Untick
 *Use the Studio* to make the animation exactly as tracked again. The arm twist bones are recalculated after the
 Studio, so the skin follows. For changes in only part of a clip, or anything more detailed, use Blender (below).
@@ -919,6 +927,7 @@ isn't a number, the old value comes back.
 | | Pose keys: + Pose key here / Ease in from... / Natural % | A key here: pose the bones, then say when the move starts; AR27 fills in the motion and holds the pose. Natural: 0 mechanical, more = the body leads, the hands follow, a small settle |
 | | Sway / every ___ s / offset ___ s | Dashed rings: drag = how far the bone swings back and forth (degrees each way); every = one swing there and back (3 s if empty); offset = start it later |
 | | Mouse wheel over a ring or arrow | Nudge it: 1 degree (or 1 cm) per notch, Shift + wheel 5. Elsewhere the wheel zooms |
+| | Undo / Redo (Ctrl+Z / Ctrl+Y) | Take back the last drag or change, or put it back (the same history as the Studio's buttons) |
 | Studio | Show all bones | Also list the bones the video doesn't move (the 3D view's *All bones*) |
 | Studio | Show sways | Also list the sway rows (*(sway)*, degrees each way) and *Sway timing* (X every s, Y offset s) |
 | Studio | Show moves (cm) | Also list the move rows (*(move)*): a knee, foot, elbow, hand, shoulder or head moved in cm (X right, Y forward, Z up) |
@@ -947,6 +956,7 @@ isn't a number, the old value comes back.
 | | Join hands that nearly meet | Bends both arms so hands that come within ~30 cm meet |
 | | Seated stay put | People sitting on the ground keep their seat (hips, legs, feet), so they don't slide when they lean on each other |
 | Studio (tab) | For: / Mirror L / R / Show fingers / Reset all | Which tab *Make again* re-runs; mirrored left/right changes; finger rows; all sliders to 0 |
+| | Undo / Redo (Ctrl+Z / Ctrl+Y) | Take back the last change (a drag, a slider, a range, a pose key, a cut) or put it back; also in the 3D view |
 | | Adjustment / + Add range / Remove | Edit the whole clip or a time range; add or delete a range |
 | | From / To / Fade, Set From / Set To | The range's times in seconds (or the 3D preview's current time); fade = ease in and out |
 | | Partners in this range | Sideways, closer / further, actor 2 up (cm), only inside the range |
