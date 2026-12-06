@@ -17,6 +17,7 @@ COLORS = [(0.24, 0.78, 0.94), (0.85, 0.71, 0.35), (0.55, 0.85, 0.45), (0.9, 0.45
 RING_COLORS = [(0.93, 0.33, 0.31), (0.40, 0.85, 0.40), (0.35, 0.55, 1.00)]   # X red, Y green, Z blue
 RING_HOT = (1.0, 0.85, 0.3)
 RING_STEPS = 72
+FLAT_RING = 0.5          # a ring this slanted (|cos| of axis vs view) drags in a straight line
 WHOLE_BODY_RING = 42.0              # units (~60 cm) around the hips
 WHOLE_BODY_ARROW, BONE_ARROW = 34.0, 14.0   # arrow lengths (units)
 SKIN = [(0.80, 0.72, 0.66), (0.88, 0.76, 0.70), (0.78, 0.70, 0.62), (0.86, 0.74, 0.68)]   # untextured bodies
@@ -193,10 +194,17 @@ class _View:
                     pts = o.ring_points(g, k)
                     GL.glLineWidth(4.0 if k == hot else 2.5)
                     GL.glColor3f(*(RING_HOT if k == hot else RING_COLORS[k]))
-                    GL.glBegin(GL.GL_LINE_LOOP)
-                    for p in pts:
-                        GL.glVertex3f(*p)
-                    GL.glEnd()
+                    if g.get("sway"):                      # sway rings: dashed
+                        GL.glBegin(GL.GL_LINES)
+                        for i in range(0, len(pts) - 1, 4):
+                            GL.glVertex3f(*pts[i])
+                            GL.glVertex3f(*pts[i + 2])
+                        GL.glEnd()
+                    else:
+                        GL.glBegin(GL.GL_LINE_LOOP)
+                        for p in pts:
+                            GL.glVertex3f(*p)
+                        GL.glEnd()
                 GL.glPointSize(8.0)
                 GL.glColor3f(1, 1, 1)
                 GL.glBegin(GL.GL_POINTS)
@@ -306,6 +314,11 @@ class PreviewWindow:
         # arrows (Russ, 2026-12-05): move the whole body (NPC COM row) or a knee / foot / elbow / hand / shoulder /
         # head ("<bone> (move)" rows), cm, through the same on_rotate callback. Rings and Arrows: one at a time.
         self.arrows = tk.BooleanVar(value=False)
+        # sway (Russ, 2026-12-05): a second set of rings (dashed) for repeating motion: the drag sets how far the bone
+        # swings back and forth ("<row> (sway)" rows); the Sway row below sets every ___ s / offset ___ s.
+        self.sway = tk.BooleanVar(value=False)
+        self.sway_every = tk.StringVar(value="3")
+        self.sway_off = tk.StringVar(value="0")
         self.gz = [0, None]               # [actor, clicked bone name]; None = the whole body (the last one picked)
         # selection (Russ, 2026-12-05): "Whole person" or "Bones"; Ctrl+click adds / removes. sel = [(actor, bone name
         # or None = the whole person)], the last one is gz. A drag changes every selected row by the same amount.
@@ -379,6 +392,22 @@ class PreviewWindow:
                 side="left", padx=(12, 2))
             ttk.Checkbutton(bar2, text="Arrows", variable=self.arrows, command=lambda: self._gizmo("arrows")).pack(
                 side="left", padx=2)
+            ttk.Checkbutton(bar2, text="Sway", variable=self.sway, command=lambda: self._gizmo("sway")).pack(
+                side="left", padx=2)
+            self._bar2 = bar2
+            self.sway_bar = ttk.Frame(self.top)        # shown under bar2 while Sway is on
+            ttk.Label(self.sway_bar, text="Sway (dashed rings: drag = how far it swings back and forth):").pack(
+                side="left")
+            ttk.Label(self.sway_bar, text="every").pack(side="left", padx=(8, 2))
+            for var, w in ((self.sway_every, None), (self.sway_off, None)):
+                en = ttk.Entry(self.sway_bar, textvariable=var, width=5)
+                en.pack(side="left")
+                en.bind("<Return>", lambda _e: self._sway_timing_done())
+                en.bind("<FocusOut>", lambda _e: self._sway_timing_done())
+                ttk.Label(self.sway_bar, text="s" if var is self.sway_every else "s (start the swing later)").pack(
+                    side="left", padx=(2, 0))
+                if var is self.sway_every:
+                    ttk.Label(self.sway_bar, text="offset").pack(side="left", padx=(10, 2))
             ttk.Label(bar2, text="Select:").pack(side="left", padx=(10, 2))
             for val, text in (("person", "Whole person"), ("bones", "Bones")):
                 ttk.Radiobutton(bar2, text=text, value=val, variable=self.sel_mode,
@@ -440,10 +469,11 @@ class PreviewWindow:
         self.status = ttk.Label(msg, text="", foreground="#8b97a5")
         self.status.pack(side="left", padx=12)
         hint = ("Rings: drag red (X), green (Y) or blue (Z) to turn  |  Arrows: drag one to move (red: sideways, green: "
-                "forward / back, blue: up / down)  |  Select Whole person: click a person; Bones: click a bone  |  "
+                "forward / back, blue: up / down)  |  Sway (dashed rings): drag = how far it swings back and forth  |  "
+                "wheel over a ring or arrow: 1 per notch, Shift 5  |  Select Whole person: click a person; Bones: click a bone  |  "
                 "Ctrl+click: add or remove more  |  Turn people about: each one's own hips, or the group's centre  |  "
                 "click empty space: the whole person  |  drag elsewhere: look "
-                "around  |  middle- or right-drag: pan (up / down, side to side)  |  wheel: zoom"
+                "around  |  middle- or right-drag: pan (up / down, side to side)  |  wheel elsewhere: zoom"
                 if on_rotate is not None else
                 "Click a bone: the Studio jumps to it  |  drag: turn  |  middle- or right-drag: move  |  wheel: zoom  |  Studio "
                 "and Partners sliders update this view")
@@ -685,12 +715,49 @@ class PreviewWindow:
     # rings (the rotation gizmo) and arrows (the move gizmo)
     def _gizmo(self, which):
         """Rings and Arrows: ticking one unticks the other."""
-        if which == "rings" and self.rings.get():
-            self.arrows.set(False)
-        if which == "arrows" and self.arrows.get():
-            self.rings.set(False)
+        tools = {"rings": self.rings, "arrows": self.arrows, "sway": self.sway}
+        if tools[which].get():
+            for name, var in tools.items():
+                if name != which:
+                    var.set(False)
+        if hasattr(self, "sway_bar"):
+            if self.sway.get():
+                self._sway_timing_load()
+                self.sway_bar.pack(fill="x", padx=8, pady=(0, 4), after=self._bar2)
+            else:
+                self.sway_bar.pack_forget()
         self._gz_hover = None
         self.redraw()
+
+    def _sway_timing_load(self):
+        """The Sway row shows the timing of the person being edited (the Studio's 'Sway timing' row)."""
+        if self.on_adjust is None:
+            return
+        try:
+            got = self.on_adjust("get_sway", self.gz[0])
+        except Exception:
+            got = None
+        if got:
+            self.sway_every.set(f"{got[0]:g}")
+            self.sway_off.set(f"{got[1]:g}")
+
+    def _sway_timing_done(self):
+        """Every / offset typed: to the Studio for the selected people."""
+        if self.on_adjust is None:
+            return
+        try:
+            every = float(self.sway_every.get())
+        except ValueError:
+            every = rt.SWAY_PERIOD
+        try:
+            off = float(self.sway_off.get())
+        except ValueError:
+            off = 0.0
+        every = max(0.2, min(20.0, every))
+        self.sway_every.set(f"{every:g}")
+        self.on_adjust("sway_timing", (sorted({ai for ai, _b in self.sel} | {self.gz[0]}), every, off))
+        self.status.config(text=f"Sway: one back-and-forth every {every:g} s, offset {off:g} s "
+                                "(for the selected people, in the adjustment being edited).")
 
     def move_row(self, bone):
         """The Studio move row for a clicked bone: the bone itself or its nearest parent that can be moved (knee,
@@ -749,7 +816,7 @@ class PreviewWindow:
         Studio doesn't cover). Several selected: centred between them, axes of the last one picked; a drag changes
         every target's row by the same amount."""
         arrows = self.arrows.get()
-        if not (self.rings.get() or arrows) or not self.world or self.on_rotate is None:
+        if not (self.rings.get() or arrows or self.sway.get()) or not self.world or self.on_rotate is None:
             return None
         vis = list(self.visible())
         items = [it for it in self.sel if it[0] in vis]
@@ -804,7 +871,12 @@ class PreviewWindow:
             kids = [c for c in range(len(names)) if int(parents[c]) == b and names[c].startswith("NPC ")]
             ln = max([float(np.linalg.norm(self.world[ai][f, c] - pivot)) for c in kids] or [6.0])
             radius = float(np.clip(0.6 * ln, 2.5 if "Finger" in bone else 5.0, 16.0))
-        return dict(mode="rings", ai=ai, row=row or rt.STUDIO_TURN, pivot=pivot, axes=axes, radius=radius)
+        row = row or rt.STUDIO_TURN
+        if self.sway.get():
+            row += rt.SWAY_SUFFIX
+            if row not in rt.STUDIO_SWAYS:
+                return None                              # fingers don't sway
+        return dict(mode="rings", ai=ai, row=row, pivot=pivot, axes=axes, radius=radius, sway=self.sway.get())
 
     @staticmethod
     def ring_points(g, k):
@@ -870,6 +942,8 @@ class PreviewWindow:
             if np.hypot(*sv) < 0.15 * self._px_per_unit(g["pivot"]):
                 sv = np.array([0.0, -1.0]) * self._px_per_unit(g["pivot"])
             self._gzd["screen"] = sv
+        elif abs(facing) < FLAT_RING:
+            self._gzd["tangent"] = self._ring_tangent(g, k, e.x, e.y)
         self._gzd["last"] = self._ring_angle(e.x, e.y)
         self._gzd["targets"] = g["targets"]
         self._gzd["orbit"] = self._orbit_arms(g, k)
@@ -880,6 +954,26 @@ class PreviewWindow:
                 self.on_rotate(ai, rt.STUDIO_POSITION, kk, 0.0, "start")
         self.redraw()
         return True
+
+    def _ring_tangent(self, g, k, x, y):
+        """A ring seen at a slant (Russ, 2026-12-05: "at an angle, it's a bit fiddlesome"): the screen direction the
+        grabbed point moves in per radian (positive about the ring's axis), so a drag works like a slider along the
+        ring where it was grabbed. None when that point moves (almost) straight at the camera."""
+        pts = self.ring_points(g, k)
+        scr, depth = self.project(pts)
+        d = np.hypot(scr[:, 0] - x, scr[:, 1] - y)
+        d[depth <= 0] = np.inf
+        near = np.flatnonzero(d <= d.min() + 4.0)
+        i = int(near[np.argmin(depth[near])])           # the front of the ring when both sides are under the mouse
+        a = g["axes"][k] / np.linalg.norm(g["axes"][k])
+        eps = 0.05
+        p2 = pts[i] + eps * np.cross(a, pts[i] - g["pivot"])
+        sv = (self.project(p2[None])[0][0] - scr[i]) / eps
+        r_px = self._px_per_unit(g["pivot"]) * g["radius"]
+        if np.hypot(*sv) < 0.25 * r_px:
+            return None
+        # pixels per radian: the ring's own speed, but never faster than 0.5 deg per pixel (small rings: fine control)
+        return sv / np.hypot(*sv), max(float(np.hypot(*sv)), 0.6 * r_px, np.degrees(1.0) / 0.5)
 
     def _px_per_unit(self, at):
         """Screen pixels per world unit at a point (for arrows seen end-on)."""
@@ -901,7 +995,10 @@ class PreviewWindow:
             if val is not None:
                 self.status.config(text=f"{self._what(d)}  {'XYZ'[d['k']]} = {val:+.0f} cm")
             return
-        if abs(d["facing"]) > 0.2:             # the ring faces the camera enough: follow the mouse around it
+        if d.get("tangent") is not None:      # a slanted ring: drag along it like a slider
+            u, scale = d["tangent"]
+            d["total"] = float(np.degrees(np.dot([e.x - d["start"][0], e.y - d["start"][1]], u) / scale))
+        elif abs(d["facing"]) > 0.2:           # the ring faces the camera enough: follow the mouse around it
             a = self._ring_angle(e.x, e.y)
             step = (a - d["last"] + np.pi) % (2 * np.pi) - np.pi
             d["last"] = a
@@ -942,6 +1039,36 @@ class PreviewWindow:
             for kk in range(3):
                 self.on_rotate(ai, rt.STUDIO_POSITION, kk, float(off[kk]), phase)
         return val
+
+    def _wheel_nudge(self, e):
+        """Mouse wheel over a ring / arrow (Russ, 2026-12-05): turn it 1 deg (move 1 cm) per notch, Shift 5. Elsewhere
+        the wheel zooms."""
+        if self._gzd is not None:
+            return True
+        g = self.gz_geom()
+        if g is None:
+            return False
+        k = self._ring_hit(e.x, e.y, g, px=10.0)
+        if k is None:
+            return False
+        step = (5.0 if getattr(e, "state", 0) & 0x0001 else 1.0) * (1.0 if e.delta > 0 else -1.0)
+        d = dict(k=k, ai=g["ai"], row=g["row"], targets=g["targets"], total=0.0, mode=g["mode"],
+                 orbit=self._orbit_arms(g, k))
+        for ai, row in d["targets"]:
+            self.on_rotate(ai, row, k, 0.0, "start")
+        for ai in (d["orbit"] or {}):
+            for kk in range(3):
+                self.on_rotate(ai, rt.STUDIO_POSITION, kk, 0.0, "start")
+        d["total"] = step
+        self._send(d, "move")
+        val = self._send(d, "end")
+        if val is not None:
+            unit = "cm" if g["mode"] == "arrows" else "deg"
+            self.status.config(text=f"{self._what(d)}  {'XYZ'[k]} = {'+/-' if g.get('sway') else ''}{val:+.0f} {unit}"
+                                    " (wheel: 1 per notch, Shift+wheel 5)")
+        self._gz_hover = k
+        self.redraw()
+        return True
 
     @staticmethod
     def _what(d):
@@ -1073,5 +1200,7 @@ class PreviewWindow:
         self.redraw()
 
     def _zoom(self, e):
+        if self._wheel_nudge(e):
+            return
         self.dist = float(np.clip(self.dist * (0.9 if e.delta > 0 else 1.1), 40, 3000))
         self.redraw()

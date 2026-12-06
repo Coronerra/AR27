@@ -125,6 +125,21 @@ def apply_partner(rt, names, parents, acts, fps, job, log=None):
                 log and log(f"partner position, range {i} ({r.get('start', 0):.1f}-{r.get('end', 0):.1f} s): {line}")
 
 
+def sway_of(rt, offs, T, fps, t0=0.0, weight=None):
+    """(offsets {bone: degrees}, weight (T,)) for an adjustment's sway rows, or (None, None). The weight is a sine
+    that starts at 0 at t0 (the range's start: no jump), times the range's own weight."""
+    sw = {n[:-len(rt.SWAY_SUFFIX)]: v for n, v in (offs or {}).items()
+          if n.endswith(rt.SWAY_SUFFIX) and any(float(c or 0) for c in v)}
+    if not sw:
+        return None, None
+    tm = (offs or {}).get(rt.SWAY_TIMING) or [0, 0, 0]
+    period = abs(float(tm[0] or 0)) or rt.SWAY_PERIOD
+    off = float(tm[1] or 0)
+    tt = np.arange(T) / float(fps)
+    w = np.sin(2 * np.pi * (tt - t0 - off) / max(0.2, period))
+    return sw, (w if weight is None else w * weight)
+
+
 def apply_studio(rt, names, parents, t, q, rest_t, rest_q, job, actor, ua, fps, log=None):
     """The Studio for one actor (0 / 1): whole clip, then every range. t, q changed in place."""
     st = job.get("studio") or {}
@@ -136,6 +151,10 @@ def apply_studio(rt, names, parents, t, q, rest_t, rest_q, job, actor, ua, fps, 
             log and log(f"studio, actor {actor + 1}: {line}")
         for line in rt.plant_feet(names, parents, t, q, rest_t, rest_q, whole[actor].get("plant") or []):
             log and log(f"studio, actor {actor + 1}: {line}")
+        sw, w = sway_of(rt, whole[actor], len(t), fps)
+        if sw:
+            rt.studio_apply(names, parents, t, q, rest_t, rest_q, sw, ua, weight=w)
+            log and log(f"studio, actor {actor + 1}: sway " + ", ".join(sw))
     for i, r in enumerate(ranges(job), start=1):
         offs = (r.get("actors") or [{}, {}])
         if actor < len(offs) and offs[actor]:
@@ -145,3 +164,7 @@ def apply_studio(rt, names, parents, t, q, rest_t, rest_q, job, actor, ua, fps, 
                                          weight=w)):
                 log and log(f"studio, actor {actor + 1}, range {i} ({r.get('start', 0):.1f}-{r.get('end', 0):.1f} s): "
                             f"{line}")
+            sw, ws = sway_of(rt, offs[actor], len(t), fps, float(r.get("start", 0)), w)
+            if sw:
+                rt.studio_apply(names, parents, t, q, rest_t, rest_q, sw, ua, weight=ws)
+                log and log(f"studio, actor {actor + 1}, range {i}: sway " + ", ".join(sw))

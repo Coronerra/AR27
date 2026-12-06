@@ -1460,6 +1460,15 @@ STUDIO_MOVE_BONES = ["NPC Head [Head]",
                      "NPC R UpperArm [RUar]", "NPC R Forearm [RLar]", "NPC R Hand [RHnd]",
                      "NPC L Calf [LClf]", "NPC L Foot [Lft ]", "NPC R Calf [RClf]", "NPC R Foot [Rft ]"]
 STUDIO_MOVES = [b + MOVE_SUFFIX for b in STUDIO_MOVE_BONES]
+# Sway rows (Russ, 2026-12-05: "her head turning ever so slightly back and forth with the nuzzle"; a second set of
+# rings for motions like that). "<bone> (sway)" = degrees the bone swings back and forth about X / Y / Z (a sine),
+# "Sway timing" = [seconds for one back-and-forth (0 = SWAY_PERIOD), offset seconds, unused] for that actor and
+# adjustment. Applied by adjust.apply_studio (studio_apply with a sine weight); studio_apply itself skips them.
+SWAY_SUFFIX = " (sway)"
+STUDIO_SWAY_BONES = [b for b in STUDIO_BONES if b != STUDIO_POSITION]
+STUDIO_SWAYS = [b + SWAY_SUFFIX for b in STUDIO_SWAY_BONES]
+SWAY_TIMING = "Sway timing"
+SWAY_PERIOD = 3.0
 MOVE_KEEP_END = {"NPC L Calf [LClf]": "NPC L Foot [Lft ]", "NPC R Calf [RClf]": "NPC R Foot [Rft ]",
                  "NPC L Forearm [LLar]": "NPC L Hand [LHnd]", "NPC R Forearm [RLar]": "NPC R Hand [RHnd]"}
 MOVE_SHIFT = {"NPC Head [Head]"}   # moved itself (the neck stretches / shrinks a little): head-size fixes need exact

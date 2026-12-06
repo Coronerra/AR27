@@ -53,6 +53,10 @@ def studio_limit(row):
         return STUDIO_POS
     if row in rt.STUDIO_MOVES:
         return STUDIO_HEAD_LIM if row.startswith("NPC Head") else STUDIO_MOVE_LIM
+    if row == rt.SWAY_TIMING:
+        return 20
+    if row in rt.STUDIO_SWAYS:
+        return 45
     return STUDIO_TURN_LIM if row == rt.STUDIO_TURN else STUDIO_ROT
 
 
@@ -953,6 +957,9 @@ class App(gui_builder.BuilderTab):
             if row in rt.STUDIO_MOVES and not self.var["studio_moves"].get():
                 self.var["studio_moves"].set(True)
                 self._studio_rows()
+            if row in rt.STUDIO_SWAYS and not self.var["studio_sways"].get():
+                self.var["studio_sways"].set(True)
+                self._studio_rows()
             if not isinstance(getattr(self, "_gz_base", None), dict) or not getattr(self, "_gz_live", False):
                 self._gz_base, self._gz_live = {}, True        # a new drag (one call per selected row)
             self._gz_base[key] = float(self.studio_vars[key].get())
@@ -965,8 +972,9 @@ class App(gui_builder.BuilderTab):
             self._gz_live = False                              # the drag's last row: done
         where = "whole clip" if self.studio_sel < 0 else f"range {self.studio_sel + 1}"
         cm = row == rt.STUDIO_POSITION or row in rt.STUDIO_MOVES
-        self.step_lbl.config(text=f"{'Arrows' if cm else 'Rings'}: {row}, actor {actor + 1}, {'XYZ'[k]} = {v:+.0f} "
-                                  f"{'cm' if cm else 'deg'} ({where})"
+        tool = "Arrows" if cm else ("Sway" if row in rt.STUDIO_SWAYS else "Rings")
+        self.step_lbl.config(text=f"{tool}: {row}, actor {actor + 1}, {'XYZ'[k]} = {'+/-' if tool == 'Sway' else ''}"
+                                  f"{v:+.0f} {'cm' if cm else 'deg'} ({where})"
                                   + (" - done, Make again / Save to export." if phase == "end" else ""))
         return v
 
@@ -1271,10 +1279,15 @@ class App(gui_builder.BuilderTab):
                              ("studio_fingers", "Show fingers", "Also list the 30 finger bones."),
                              ("studio_moves", "Show moves (cm)", "Also list the move rows: raise, lower or shift a "
                               "knee, foot, elbow, hand, shoulder or head in cm (e.g. so knees don't sink into each "
-                              "other with thicker bodies). The 3D preview's Arrows set them too.")):
+                              "other with thicker bodies). The 3D preview's Arrows set them too."),
+                             ("studio_sways", "Show sways", "Also list the sway rows: a bone swings back and forth "
+                              "by that many degrees (a head turning a little while nuzzling, a nod, a foot tap). "
+                              "'Sway timing': X = seconds for one back-and-forth (0 = 3 s), Y = offset in seconds. "
+                              "The 3D preview's Sway rings set them too.")):
             self.var[k] = tk.BooleanVar(value=(k == "studio_mirror"))
             cb = ttk.Checkbutton(top, text=text, variable=self.var[k],
-                                 command=self._studio_rows if k in ("studio_fingers", "studio_moves") else None)
+                                 command=self._studio_rows if k in ("studio_fingers", "studio_moves", "studio_sways")
+                                 else None)
             cb.pack(side="left", padx=(14, 0))
             Tooltip(cb, tip)
         ttk.Button(top, text="Reset all", command=self._studio_reset).pack(side="right")
@@ -1361,7 +1374,7 @@ class App(gui_builder.BuilderTab):
             "<MouseWheel>", lambda e: self.studio_cv.yview_scroll(int(-e.delta / 120), "units")))
         self.studio_cv.bind("<Leave>", lambda _e: self.studio_cv.unbind_all("<MouseWheel>"))
         for a in (0, 1):
-            for b in rt.STUDIO_BONES + rt.STUDIO_FINGERS + rt.STUDIO_MOVES:
+            for b in rt.STUDIO_BONES + rt.STUDIO_FINGERS + rt.STUDIO_MOVES + rt.STUDIO_SWAYS + [rt.SWAY_TIMING]:
                 for k in range(3):
                     v = tk.DoubleVar(value=0.0)
                     v.trace_add("write", lambda *_x, a=a, b=b, k=k: self._studio_changed(a, b, k))
@@ -1384,7 +1397,8 @@ class App(gui_builder.BuilderTab):
             for k, ax in enumerate(STUDIO_AXES):
                 ttk.Label(g, text=ax, style="Dim.TLabel").grid(row=1, column=col + 2 * k, columnspan=2)
         bones = (rt.STUDIO_BONES + (rt.STUDIO_FINGERS if self.var["studio_fingers"].get() else [])
-                 + (rt.STUDIO_MOVES if self.var["studio_moves"].get() else []))
+                 + (rt.STUDIO_MOVES if self.var["studio_moves"].get() else [])
+                 + ([rt.SWAY_TIMING] + rt.STUDIO_SWAYS if self.var["studio_sways"].get() else []))
         for var, tid in getattr(self, "_studio_traces", []):      # value labels of the old grid
             var.trace_remove("write", tid)
         self._studio_traces = []
@@ -1392,7 +1406,8 @@ class App(gui_builder.BuilderTab):
         self._studio_picked = None
         for r, b in enumerate(bones, start=2):
             moving = b == rt.STUDIO_POSITION or b in rt.STUDIO_MOVES
-            nm = ttk.Label(g, text=b + ("  (cm)" if moving else ""), width=30)
+            nm = ttk.Label(g, text=("Sway timing (X every s, Y offset s)" if b == rt.SWAY_TIMING else
+                                    b + ("  (cm)" if moving else "")), width=30)
             nm.grid(row=r, column=0, sticky="w", padx=(0, 6))
             self._studio_row[b] = (nm, {0: [], 1: []})
             lim = studio_limit(b)
@@ -1427,6 +1442,14 @@ class App(gui_builder.BuilderTab):
         while b not in listed and i >= 0:
             i = int(parents[i]) if i < len(parents) else -1
             b = names[i] if i >= 0 else None
+        if self.p3d is not None and getattr(self.p3d, "sway", None) is not None and self.p3d.sway.get() and b:
+            b = (b if b != rt.STUDIO_POSITION else rt.STUDIO_TURN) + rt.SWAY_SUFFIX
+            if b not in rt.STUDIO_SWAYS:
+                self.step_lbl.config(text=f"3D preview: {bone} has no sway row (fingers don't sway).")
+                return
+            if not self.var["studio_sways"].get():
+                self.var["studio_sways"].set(True)
+                self._studio_rows()
         if self.p3d is not None and self.p3d.arrows.get():
             b = self.p3d.move_row(bone) or rt.STUDIO_POSITION       # Arrows: the row they move
             if b in rt.STUDIO_MOVES and not self.var["studio_moves"].get():
@@ -1621,6 +1644,10 @@ class App(gui_builder.BuilderTab):
                 and any(self.studio_vars[(a, b, k)].get() for a in (0, 1) for b in rt.STUDIO_MOVES for k in range(3))):
             self.var["studio_moves"].set(True)           # values in move rows: show them
             self._studio_rows()
+        if ("studio_sways" in self.var and not self.var["studio_sways"].get() and hasattr(self, "studio_grid")
+                and any(self.studio_vars[(a, b, k)].get() for a in (0, 1) for b in rt.STUDIO_SWAYS for k in range(3))):
+            self.var["studio_sways"].set(True)           # values in sway rows: show them
+            self._studio_rows()
 
     def _studio_store(self):
         """Keep the grid's values in the adjustment being edited."""
@@ -1696,6 +1723,28 @@ class App(gui_builder.BuilderTab):
             self.rng_vars[k].set(f"{t:.2f}")
         elif action == "remove":
             self._studio_remove_range()
+        elif action == "get_sway":                        # 3D view: the sway timing of a (preview) actor
+            import retarget as rt
+            a = val if (self.p3d is not None and self.p3d.data.get("kind") == "scene") else 0
+            if a > 1:
+                return None
+            return (float(self.studio_vars[(a, rt.SWAY_TIMING, 0)].get()) or rt.SWAY_PERIOD,
+                    float(self.studio_vars[(a, rt.SWAY_TIMING, 1)].get()))
+        elif action == "sway_timing":                     # 3D view: set it for the selected people
+            import retarget as rt
+            actors, every, off = val
+            scene = self.p3d is not None and self.p3d.data.get("kind") == "scene"
+            for a in sorted({ai if scene else 0 for ai in actors}):
+                if a > 1:
+                    continue
+                if not self.var["studio_on"].get():
+                    self.var["studio_on"].set(True)
+                self.studio_vars[(a, rt.SWAY_TIMING, 0)].set(0.0 if abs(every - rt.SWAY_PERIOD) < 1e-6 else
+                                                             round(max(0.2, min(20.0, every)), 1))
+                self.studio_vars[(a, rt.SWAY_TIMING, 1)].set(round(max(-20.0, min(20.0, off)), 1))
+            if not self.var["studio_sways"].get():
+                self.var["studio_sways"].set(True)
+                self._studio_rows()
         elif action in ("cut", "uncut"):                  # 3D view: Cut start / end here, Uncut
             import adjust
             live = getattr(self, "p3d", None) is not None and self.p3d.alive() and self.p3d.data.get("uncut")
