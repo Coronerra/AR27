@@ -644,6 +644,8 @@ class Job:
                 n_out, p_out, out_t, out_q = self._studio(j, rt, names, parents, out_t, out_q, 0, tw,
                                                           skeleton=skel_xml)
                 lb = adjust.loop_frames(j, j.get("fps", 30.0))
+                if lb > 0 and j.get("back_to_start") and bi == 0:
+                    self.log(adjust.loop_off_note(j))
                 if not lb and j.get("loop_blend") and bi == 0:
                     self.log(adjust.loop_off_note(j))
                 if lb_max is not None:
@@ -1036,6 +1038,8 @@ class Job:
                                                           log=self.log if bi == 0 else None)
             n_out, p_out, out_t, out_q = self._studio(j, rt, names, parents, out_t, out_q, 0, {}, skeleton=skel_xml)
             lb = adjust.loop_frames(j, fps)
+            if lb > 0 and j.get("back_to_start") and bi == 0:
+                self.log(adjust.loop_off_note(j))
             if not lb and j.get("loop_blend") and bi == 0:
                 self.log(adjust.loop_off_note(j))
             if lb > 0:
@@ -1200,6 +1204,8 @@ class Job:
             n_out, p_out, out_t, out_q = self._studio(j, rt, names, parents, out_t, out_q, ai,
                                                       {"ua_cancel": ua_cancel[ai]})
             lb = adjust.loop_frames(j, fps)
+            if lb > 0 and j.get("back_to_start") and ai == 0:
+                self.log(adjust.loop_off_note(j))
             if not lb and j.get("loop_blend") and ai == 0:
                 self.log(adjust.loop_off_note(j))
             if lb > 0:
