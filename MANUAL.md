@@ -20,6 +20,8 @@ Everything else is for later: more people, OStim scenes, beasts, fine-tuning. St
 
 **New in 0.0.12** (details in [section 8](#8-making-it-look-better) and the [reference](#9-reference-every-control-in-the-window)):
 - **Edit animation** tab: change an animation you already have, no video needed.
+- **New from scratch** and **pose keys**: no video, no file. Start standing, from the game's T-pose or from a pose in
+  a file; pose the bones at a moment, say when the move starts, and AR27 fills in a natural motion.
 - In the **3D view**: drag **rings** to turn and **arrows** to move the body or a joint (knees, hands, the head for
   bigger heads); **Ctrl+click** to select several; turn people about their own hips or their **group centre**;
   hold the **middle mouse button** to slide the view.
@@ -202,6 +204,40 @@ Good to know:
   cut. See *Cut and hold* in section 8.
 - **Someone else's animation stays theirs.** Editing a mod's or a downloaded animation is fine for your own game;
   to share or upload the edited version you need its author's permission. The README AR27 writes says so.
+
+### Make a new animation from scratch: pose keys
+
+No video and no file needed. On the **Edit animation** tab press **New from scratch...** and pick how it starts:
+- **Standing** (relaxed, arms at the sides),
+- **The game's T-pose** (the skeleton's own pose; with XPMSSE the arms are about halfway down),
+- **A pose from a file**: the first or last frame of any animation (start where another animation ends).
+
+Give it a length (4 s is a good start; *Hold last* adds more later) and press **Create**. The pose opens in the
+Studio and the 3D view, held still. Then make it move with **pose keys**, in the 3D view's **Pose keys** row:
+1. Scrub the timeline to the moment the move should **end** (say 3 s).
+2. Press **+ Pose key here**. A key is made there (a white diamond on the timeline) and selected in *Edits apply to*.
+3. Pose the bones with the **rings** and **arrows** (or the Studio's sliders): an arm straight out, the head turned.
+   On a key the rings turn a bone up to 180 degrees.
+4. Press **Ease in from...** and type when the move **starts** (say 1). AR27 fills in the motion between, and the
+   pose is held after the key.
+5. Press **Play**. For the next move go further along the timeline and repeat: each key starts from where the one
+   before ended (arm out, then wave, then arm down).
+6. Name it and press **Save edited animation**, as for any edit.
+
+You can also pose first and say when afterwards: pose on *Whole clip*, scrub to the moment, *Ease in from...*: the
+pose becomes a key moving from the start you type to that moment.
+
+**Natural** (0-100 %, on each key; 50 to start): at 0 the move is smooth but mechanical. Higher, it moves like a
+person: the body leads and the far end follows (shoulder, then elbow, then wrist and fingers, each a moment later,
+all arriving on time), and it goes a touch past the pose and settles back. The move always starts and ends gently.
+
+Good to know:
+- Keys suit gestures, reaching, turning, poses and holds. A walk, a jump or a fight from two poses won't look real:
+  for those, use a video, or put keys every few frames.
+- *Sway* works on a key's held pose too (a head nodding while the arm stays out). *Hold last* makes the animation
+  longer; *Cut* shortens it.
+- New animations are written to the program's `new_animations` folder (only the starting pose; your keys are kept
+  in the job, like every Studio change).
 
 ### New runs, walks and fighting animations: Match the game's animation
 
@@ -850,6 +886,7 @@ isn't a number, the old value comes back.
 | | Save as | *.hkx files* in the mod folder, or *an OAR mod, replacing* a game animation |
 | | Loop blend | 0 = the animation exactly as it is |
 | | Edit it in the Studio + 3D view | Opens the Studio and the 3D view on this animation (rings) |
+| | New from scratch... | A new animation with no video or file: Standing, the game's T-pose, or a pose from a file (first / last frame), held for the length you give; opens in the Studio + 3D view |
 | Studio | Whole body (turn) | Turns the whole body about the hips, degrees (X + forward, Y + to the actor's left, Z + to the left) |
 | 3D preview | Mouse | Drag: turn the view. **Middle-drag** (or right-drag): slide the scene up, down or sideways. Wheel: zoom. Click: pick a bone or person |
 | | Rings | Show the rotation rings |
@@ -858,6 +895,7 @@ isn't a number, the old value comes back.
 | | Edits apply to / + New range from here / Start here / End here / Fade / Remove | What the rings and arrows change: the whole clip or a time range (the Studio's Adjustment list) |
 | | Length: Cut start here / Cut end here / Uncut, Hold first / last, breathe | Cut and hold, shown live in the view (the same settings as *Cut* / *Hold* under Loop blend) |
 | | Arrows | Show the move arrows instead: drag to move the whole body or a clicked knee, foot, elbow, hand, shoulder or head (cm) |
+| | Pose keys: + Pose key here / Ease in from... / Natural % | A key here: pose the bones, then say when the move starts; AR27 fills in the motion and holds the pose. Natural: 0 mechanical, more = the body leads, the hands follow, a small settle |
 | | Sway / every ___ s / offset ___ s | Dashed rings: drag = how far the bone swings back and forth (degrees each way); every = one swing there and back (3 s if empty); offset = start it later |
 | | Mouse wheel over a ring or arrow | Nudge it: 1 degree (or 1 cm) per notch, Shift + wheel 5. Elsewhere the wheel zooms |
 | Studio | Show sways | Also list the sway rows (*(sway)*, degrees each way) and *Sway timing* (X every s, Y offset s) |
