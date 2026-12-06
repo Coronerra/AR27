@@ -79,6 +79,7 @@ MODES = [  # (job "output", tab title, what the tab makes, Process button text)
 ]
 STUDIO_ROT, STUDIO_POS = 45, 150       # slider ranges: degrees for a bone, cm for the whole body (NPC COM; 150:
                                        # turning a couple 180 deg about their centre moves each one ~65 cm)
+KEY_ROT = 180                          # a pose key's rings may turn a bone this far (animating from scratch)
 STUDIO_TURN_LIM = 180                  # Whole body (turn): degrees
 STUDIO_MOVE_LIM = 30                   # move rows (knee, foot, hand ... "(move)"): cm
 STUDIO_HEAD_LIM = 15                   # the head's move row: cm (the neck stretches)
@@ -784,6 +785,11 @@ class App(gui_builder.BuilderTab):
         e.grid(row=0, column=1, columnspan=2, sticky="ew", **pad)
         e.bind("<FocusOut>", lambda _e: self._edit_file_changed())
         ttk.Button(an, text="Browse...", command=self._edit_browse).grid(row=0, column=3, **pad)
+        nb = ttk.Button(an, text="New from scratch...", command=self._new_from_scratch)
+        nb.grid(row=0, column=4, **pad)
+        Tooltip(nb, "No video and no file: start from a standing pose, the game's T-pose, or a pose from a file you "
+                    "pick, held for a few seconds. Then pose keys in the 3D view make it move (+ Pose key here, "
+                    "Ease in from...).")
         drop = tk.Label(an, text="Drop a .hkx animation here" if HAVE_DND else "Pick a .hkx (or .xml) animation with "
                         "Browse...", height=1, pady=4, bg=C["field"], fg=C["accent"], relief="flat",
                         highlightthickness=1, highlightbackground=C["accent_dark"], font=("Segoe UI", 10, "italic"))
@@ -925,6 +931,106 @@ class App(gui_builder.BuilderTab):
         self._catalog = None
         return lab
 
+    NEW_DIR = os.path.join(APP_DIR, "new_animations")
+
+    def _new_from_scratch(self):
+        """New from scratch (Russ, 2026-12-05): standing / the game's T-pose / a pose from a file, held for a few
+        seconds, written to the new_animations folder and opened in the Studio + 3D view like any file."""
+        import animfile
+        if str(self.btn_go.cget("state")) == "disabled":
+            messagebox.showinfo(APP_NAME, "Something is still running. Wait for it to finish (or Cancel it) first.")
+            return
+        dlg = tk.Toplevel(self.root)
+        dlg.title("New from scratch")
+        dlg.transient(self.root)
+        dlg.configure(bg=C["bg"])
+        f = ttk.Frame(dlg, padding=12)
+        f.pack(fill="both", expand=True)
+        kind = tk.StringVar(value="stand")
+        src = tk.StringVar()
+        frame = tk.StringVar(value="last")
+        secs = tk.StringVar(value="4")
+        ttk.Label(f, text="Start from:").grid(row=0, column=0, columnspan=3, sticky="w")
+        ttk.Radiobutton(f, text="Standing (relaxed, arms at the sides)", value="stand", variable=kind).grid(
+            row=1, column=0, columnspan=3, sticky="w", padx=(12, 0))
+        ttk.Radiobutton(f, text="The game's T-pose (the skeleton's own pose)", value="tpose", variable=kind).grid(
+            row=2, column=0, columnspan=3, sticky="w", padx=(12, 0))
+        ttk.Radiobutton(f, text="A pose from a file:", value="file", variable=kind).grid(
+            row=3, column=0, sticky="w", padx=(12, 0))
+        ttk.Entry(f, textvariable=src, width=40).grid(row=3, column=1, sticky="ew", padx=4)
+
+        def browse():
+            p = filedialog.askopenfilename(parent=dlg, title="The animation to take the pose from",
+                                           filetypes=animfile.TYPES)
+            if p:
+                src.set(p)
+                kind.set("file")
+        ttk.Button(f, text="Browse...", command=browse).grid(row=3, column=2)
+        fr = ttk.Frame(f)
+        fr.grid(row=4, column=1, columnspan=2, sticky="w", padx=4)
+        ttk.Label(fr, text="its").pack(side="left")
+        ttk.Radiobutton(fr, text="first frame", value="first", variable=frame).pack(side="left", padx=4)
+        ttk.Radiobutton(fr, text="last frame", value="last", variable=frame).pack(side="left", padx=4)
+        lr = ttk.Frame(f)
+        lr.grid(row=5, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        ttk.Label(lr, text="Length:").pack(side="left")
+        ttk.Entry(lr, textvariable=secs, width=6).pack(side="left", padx=4)
+        ttk.Label(lr, text="s (Hold last adds more later)", style="Dim.TLabel").pack(side="left")
+        ttk.Label(f, style="Dim.TLabel", wraplength=460, justify="left", text=(
+            "Then, in the 3D view: go to the time the move should end, '+ Pose key here', pose the bones with the "
+            "rings and arrows, and 'Ease in from...' to say when the move starts. AR27 fills in the motion.")).grid(
+            row=6, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        done = {}
+
+        def ok():
+            try:
+                s = float(secs.get())
+            except ValueError:
+                s = 0
+            if not 0.5 <= s <= 120:
+                messagebox.showinfo("AR27", "Length: between 0.5 and 120 seconds.", parent=dlg)
+                return
+            if kind.get() == "file" and not os.path.exists(src.get().strip().strip('"')):
+                messagebox.showinfo("AR27", "Pick the file to take the pose from (Browse...).", parent=dlg)
+                return
+            done.update(kind=kind.get(), src=src.get().strip().strip('"'), frame=frame.get(), secs=s)
+            dlg.destroy()
+        b = ttk.Frame(f)
+        b.grid(row=7, column=0, columnspan=3, sticky="e", pady=(12, 0))
+        ttk.Button(b, text="Create", style="Accent.TButton", command=ok).pack(side="left", padx=4)
+        ttk.Button(b, text="Cancel", command=dlg.destroy).pack(side="left")
+        dlg.grab_set()
+        self.root.wait_window(dlg)
+        if done:
+            self._new_from_scratch_make(**done)
+
+    def _new_from_scratch_make(self, kind, secs, src="", frame="last", open_view=True):
+        """Write the new animation and open it (also used by the tests)."""
+        import animfile
+        import skeletons
+        cfg = pipeline.load_config()
+        j = {"skeleton": self._skeleton_job()}
+        skel = skeletons.skeleton_xml(j, cfg, self._game_res() if skeletons.is_beast(j) else None)
+        import time
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        out = os.path.join(self.NEW_DIR, f"new_{kind}_{stamp}.xml")
+        try:
+            animfile.new_anim(kind, skel, secs, out, src=src, frame=frame, hkxc=cfg["hkxc"],
+                              work=os.path.join(APP_DIR, "cache", "edit"))
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror("AR27", f"Couldn't make the new animation: {e}")
+            return None
+        self.tabs.select([m[0] for m in MODES].index("edit"))
+        self.root.update()                                # the Edit tab becomes the job's output
+        self.var["source_anim"].set(out)
+        if not self.var["anim_name"].get().strip():
+            self.var["anim_name"].set("new_animation")
+        self.var["edit_loop_blend"].set(0.0)
+        self._edit_file_changed()
+        if open_view:
+            self._edit_open_studio()
+        return out
+
     def _edit_open_studio(self):
         p = self.var["source_anim"].get().strip().strip('"')
         if not p or not os.path.exists(p):
@@ -966,6 +1072,8 @@ class App(gui_builder.BuilderTab):
             self._gz_base[key] = float(self.studio_vars[key].get())
             return self._gz_base[key]
         lim = studio_limit(row)
+        if getattr(self, "_studio_key_mode", False) and lim == STUDIO_ROT:
+            lim = KEY_ROT                                  # a pose key: animating from scratch needs the full turn
         v = float(max(-lim, min(lim, round(self._gz_base.get(key, 0.0) + total))))
         if float(self.studio_vars[key].get()) != v:
             self.studio_vars[key].set(v)
@@ -1412,6 +1520,8 @@ class App(gui_builder.BuilderTab):
             nm.grid(row=r, column=0, sticky="w", padx=(0, 6))
             self._studio_row[b] = (nm, {0: [], 1: []})
             lim = studio_limit(b)
+            if getattr(self, "_studio_key_mode", False) and lim == STUDIO_ROT:
+                lim = KEY_ROT                              # editing a pose key: bones turn up to 180 deg
             for a, col in ((0, 1), (1, 7)):
                 on = two or a == 0
                 for k in range(3):
@@ -1671,6 +1781,17 @@ class App(gui_builder.BuilderTab):
         """Edit the whole clip (-1) or a range."""
         self._studio_store()
         self.studio_sel = idx if 0 <= idx < len(self.studio_ranges) else -1
+        key_mode = self.studio_sel >= 0 and self.studio_ranges[self.studio_sel].get("key") is not None
+        if key_mode != getattr(self, "_studio_key_mode", False):
+            self._studio_key_mode = key_mode               # the sliders' range (45 / 180 deg) before the values
+            if hasattr(self, "studio_grid"):
+                self._studio_loading, self._mirroring = True, True
+                try:                                       # zero first: a narrower slider would clip the old values
+                    for v in self.studio_vars.values():
+                        v.set(0.0)
+                    self._studio_rows()
+                finally:
+                    self._studio_loading, self._mirroring = False, False
         self._studio_loading = True
         try:
             if self.studio_sel < 0:
@@ -1697,7 +1818,8 @@ class App(gui_builder.BuilderTab):
         self._preview_dirty()
 
     def _studio_refresh_combo(self):
-        vals = ["Whole clip"] + [f"Range {i + 1}: {r.get('start', 0):.1f}-{r.get('end', 0):.1f} s"
+        vals = ["Whole clip"] + [(f"Key {i + 1}: moves {r.get('start', 0):.1f}-{r['key']:.1f} s" if r.get("key")
+                                  is not None else f"Range {i + 1}: {r.get('start', 0):.1f}-{r.get('end', 0):.1f} s")
                                  for i, r in enumerate(self.studio_ranges)]
         self.studio_combo.configure(values=vals)
         self.studio_combo.current(self.studio_sel + 1)
@@ -1722,6 +1844,16 @@ class App(gui_builder.BuilderTab):
         elif action == "set" and self.studio_sel >= 0:
             k, t = val
             self.rng_vars[k].set(f"{t:.2f}")
+        elif action == "key":                             # 3D view: + Pose key here (val = now)
+            return self._pose_key(val)
+        elif action == "ease_default":                    # 3D view: where "Ease in from..." suggests the move starts
+            return self._ease_default(val)
+        elif action == "ease":                            # 3D view: Ease in from... (val = (now, start))
+            return self._ease_in(*val)
+        elif action == "natural" and self.studio_sel >= 0:
+            self.studio_ranges[self.studio_sel]["natural"] = round(min(1.0, max(0.0, float(val))), 2)
+            self._studio_refresh_combo()
+            self._preview_dirty()
         elif action == "remove":
             self._studio_remove_range()
         elif action == "get_sway":                        # 3D view: the sway timing of a (preview) actor
@@ -1766,6 +1898,62 @@ class App(gui_builder.BuilderTab):
                        " to see it (seconds; the tracking is reused)."
             if getattr(self, "p3d", None) is not None and self.p3d.alive():
                 self.p3d.status.config(text=msg)
+
+    # Pose keys (Russ, 2026-12-05): a Studio range with "key": the move from its start to the key, then held
+    def _ease_default(self, now):
+        """The suggested start of a move ending at `now`: the last key before it, else 1 s earlier."""
+        prev = [float(r["key"]) for i, r in enumerate(self.studio_ranges)
+                if r.get("key") is not None and i != self.studio_sel and float(r["key"]) < now - 0.05]
+        return round(max(prev) if prev else max(0.0, now - 1.0), 2)
+
+    def _pose_key(self, now, start=None):
+        """+ Pose key here: a new key at `now` (the move from the last key, or 1 s earlier), selected for posing."""
+        dur = self.p3d.duration() if getattr(self, "p3d", None) is not None and self.p3d.alive() else now + 1.0
+        self._studio_store()
+        start = self._ease_default(now) if start is None else start
+        self.studio_ranges.append({"start": round(min(start, now), 2), "key": round(now, 2), "end": round(dur, 2),
+                                   "fade": 0.3, "natural": 0.5, "actors": [{}, {}], "partner": [0.0, 0.0, 0.0]})
+        if not self.var["studio_on"].get():
+            self.var["studio_on"].set(True)
+        self._studio_select(len(self.studio_ranges) - 1)
+        msg = (f"Pose key {len(self.studio_ranges)} at {now:.1f} s (moving from {start:.1f} s): now pose the bones "
+               "with the rings and arrows. 'Ease in from...' changes when the move starts.")
+        if getattr(self, "p3d", None) is not None and self.p3d.alive():
+            self.p3d.status.config(text=msg)
+        return msg
+
+    def _ease_in(self, now, start):
+        """Ease in from...: the pose being edited is reached at `now`, moving from `start`. On the whole clip, the
+        whole-clip pose becomes a new key (Russ's order: pose first, then say where the move begins)."""
+        start = round(max(0.0, min(float(start), now)), 2)
+        dur = self.p3d.duration() if getattr(self, "p3d", None) is not None and self.p3d.alive() else now + 1.0
+        self._studio_store()
+        if self.studio_sel < 0:
+            acts = [dict(a) for a in (self.studio_whole or [{}, {}])]
+            if not any(acts):
+                return self._pose_key(now, start)
+            if not messagebox.askyesno("AR27", f"Turn the pose you set for the whole clip into a move: from "
+                                               f"{start:.1f} s to {now:.1f} s, then held?"):
+                return None
+            self.studio_whole = [{}, {}]
+            self.studio_ranges.append({"start": start, "key": round(now, 2), "end": round(dur, 2), "fade": 0.3,
+                                       "natural": 0.5, "actors": acts, "partner": [0.0, 0.0, 0.0]})
+            self.studio_sel = len(self.studio_ranges) - 1      # the sliders' values now belong to the new key
+            self._studio_select(self.studio_sel)
+        else:
+            r = self.studio_ranges[self.studio_sel]
+            r["key"] = round(now, 2)
+            r.setdefault("natural", 0.5)
+            self.rng_vars["start"].set(f"{start:.2f}")         # through the From / To boxes (they are stored)
+            if float(r.get("end", 0)) <= now:
+                self.rng_vars["end"].set(f"{dur:.2f}")
+            self._studio_store()
+            self._studio_refresh_combo()
+            self._preview_dirty()
+        msg = f"Moves from {start:.1f} s to the pose at {now:.1f} s, then holds it."
+        if getattr(self, "p3d", None) is not None and self.p3d.alive():
+            self.p3d.status.config(text=msg)
+        return msg
 
     def _studio_preview_time(self):
         if getattr(self, "p3d", None) is not None and self.p3d.alive():

@@ -112,3 +112,37 @@ def preview_data(a, sexes, skel_xml, profile):
     return dict(names=a["names"], parents=a["parents"], fps=a["fps"],
                 actors=[(a["t"].copy(), list(a["q"])) for _ in sexes], sexes=list(sexes), ua=[0.5] * len(sexes),
                 kind="bodies", skeleton=skel_xml, profile=profile)
+
+
+# New from scratch (Russ, 2026-12-05: "start a new animation without a video input ... the default standing
+# position, the natural game's t-pose, or select a file"): one pose held for a few seconds, written as an animation
+# XML that the Edit animation tab opens like any file. Then pose keys in the 3D view make it move.
+NEW_KINDS = ("stand", "tpose", "file")
+# a relaxed stand from the skeleton's bind pose (XPMSSE's bind pose has the arms ~45 deg down): upper arms in to the
+# body, elbows a little bent forward, hands beside the thighs (Studio degrees, see retarget.studio_apply)
+STAND = {"NPC L UpperArm [LUar]": [0.0, -18.0, 0.0], "NPC R UpperArm [RUar]": [0.0, 18.0, 0.0],
+         "NPC L Forearm [LLar]": [15.0, 8.0, 0.0], "NPC R Forearm [RLar]": [15.0, -8.0, 0.0]}
+
+
+def new_anim(kind, skel_xml, seconds, out_xml, src=None, frame="first", hkxc=None, work=None, fps=30.0):
+    """Write a new animation: one pose held `seconds`. kind "stand" (relaxed standing), "tpose" (the skeleton's own
+    bind pose) or "file" (the first or last frame of the animation `src`). Returns out_xml."""
+    import retarget as rt
+    names, parents, rest_t, rest_q = rt.load_skeleton_rest(skel_xml)
+    B = len(names)
+    if kind == "file":
+        a = read(src, skel_xml, hkxc, work)
+        f = 0 if frame == "first" else a["frames"] - 1
+        t1 = np.asarray(a["t"][f], float)
+        q1 = np.stack([a["q"][b][f].as_quat() for b in range(B)])
+    else:
+        t1 = np.asarray(rest_t, float)
+        q1 = np.stack([rest_q[b].as_quat() for b in range(B)])
+    T = max(2, int(round(float(seconds) * fps)) + 1)
+    t = np.repeat(t1[None], T, 0)
+    q = [R.from_quat(np.repeat(q1[b][None], T, 0)) for b in range(B)]
+    if kind == "stand":
+        rt.studio_apply(names, parents, t, q, rest_t, rest_q, STAND, 0.5)
+    os.makedirs(os.path.dirname(os.path.abspath(out_xml)), exist_ok=True)
+    rt.write_anim(out_xml, t, q, fps)
+    return out_xml

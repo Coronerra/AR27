@@ -336,7 +336,7 @@ class PreviewWindow:
         self.picked = None                # (actor index, bone index) shown in gold
         self.top = tk.Toplevel(root)
         self.top.title(title)
-        self.top.geometry("1000x820")      # the rows under the view need it (2026-12-05)
+        self.top.geometry("1000x860")      # the rows under the view need it (2026-12-05)
         self.top.configure(bg="#0b0f14")
         self.world, self.frame, self.playing = None, 0, False
         self.pairs = drawn_bones(data["names"], data["parents"])
@@ -443,6 +443,21 @@ class PreviewWindow:
             b = ttk.Button(bar3, text="Remove", command=lambda: self.on_adjust("remove", None))
             b.pack(side="left", padx=2)
             self.adj_widgets.append(b)
+            # pose keys (Russ, 2026-12-05): pose the bones at a moment, say when the move starts, AR27 fills it in
+            bar5 = ttk.Frame(self.top)
+            bar5.pack(fill="x", padx=8, pady=(0, 4))
+            ttk.Label(bar5, text="Pose keys:").pack(side="left")
+            ttk.Button(bar5, text="+ Pose key here", command=lambda: self.on_adjust("key", self.now())).pack(
+                side="left", padx=2)
+            ttk.Button(bar5, text="Ease in from...", command=self._ease_in).pack(side="left", padx=2)
+            ttk.Label(bar5, text="Natural").pack(side="left", padx=(10, 2))
+            self.key_natural = tk.StringVar(value="")
+            self.key_nat_entry = ttk.Entry(bar5, textvariable=self.key_natural, width=4, state="disabled")
+            self.key_nat_entry.pack(side="left")
+            self.key_nat_entry.bind("<Return>", lambda _e: self._natural_done())
+            self.key_nat_entry.bind("<FocusOut>", lambda _e: self._natural_done())
+            ttk.Label(bar5, text="%  (0 = mechanical; more: the body leads and the hands follow, a small settle)",
+                      foreground="#8b97a5").pack(side="left", padx=(2, 0))
         if on_adjust is not None and length_vars is not None:
             bar4 = ttk.Frame(self.top)
             bar4.pack(fill="x", padx=8, pady=(0, 4))
@@ -637,7 +652,18 @@ class PreviewWindow:
         self.adj_combo.current(sel + 1)
         for w in self.adj_widgets:
             w.configure(state="normal" if rng else "disabled")
-        if rng:
+        key = rng.get("key") if rng else None
+        if getattr(self, "key_nat_entry", None) is not None:
+            self.key_nat_entry.configure(state="normal" if key is not None else "disabled")
+            if self.focus_get_safe() is not self.key_nat_entry:
+                self.key_natural.set(f"{float(rng.get('natural', 0.5)) * 100:.0f}" if key is not None else "")
+        if key is not None:
+            a, k = float(rng.get("start", 0) or 0), float(key)
+            if self.focus_get_safe() is not self.adj_widgets[2]:
+                self.adj_fade.set(f"{float(rng.get('fade', 0) or 0):.2f}")
+            txt = (f"Key {sel + 1}: moves from {a:.1f} s to the pose at {k:.1f} s, then holds it. Rings and arrows "
+                   f"set the pose")
+        elif rng:
             a, b, f = (float(rng.get(k, 0) or 0) for k in ("start", "end", "fade"))
             if self.focus_get_safe() is not self.adj_widgets[2]:
                 self.adj_fade.set(f"{f:.2f}")
@@ -650,6 +676,24 @@ class PreviewWindow:
             txt = "Whole clip: rings and arrows change the whole animation"
         self.adj_info.configure(text=txt)
         self._draw_marks()
+
+    def _ease_in(self):
+        """Ease in from...: the pose being edited is reached now; ask when the move starts."""
+        from tkinter import simpledialog
+        now = self.now()
+        default = self.on_adjust("ease_default", now)
+        start = simpledialog.askfloat("Ease in from", f"The pose is reached at {now:.2f} s.\nThe move starts at "
+                                      "(seconds):", parent=self.top, initialvalue=default, minvalue=0.0,
+                                      maxvalue=now)
+        if start is not None:
+            self.on_adjust("ease", (now, start))
+
+    def _natural_done(self):
+        try:
+            v = float(self.key_natural.get())
+        except ValueError:
+            return
+        self.on_adjust("natural", min(100.0, max(0.0, v)) / 100.0)
 
     def focus_get_safe(self):
         try:
@@ -672,6 +716,10 @@ class PreviewWindow:
             on = i == self._adj_sel                    # the range being edited: bright, the others dim
             c.create_rectangle(x0, 0 if on else 2, x1, 8 if on else 6, fill="#ffd25e" if on else "#7d6a3c",
                                outline="")
+            if r.get("key") is not None:               # a pose key: a diamond where the pose is reached
+                xk = min(1.0, max(0.0, float(r["key"]) / dur)) * w
+                c.create_polygon(xk - 5, 4, xk, -1, xk + 5, 4, xk, 9, fill="#ffffff" if on else "#c9c9c9",
+                                 outline="#000000")
 
     def refresh(self, job, recenter=False):
         st = job.get("studio") or {}

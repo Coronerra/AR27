@@ -152,6 +152,59 @@ def sway_of(rt, offs, T, fps, t0=0.0, weight=None):
     return sw, (w if weight is None else w * weight)
 
 
+# Pose keys (Russ, 2026-12-05: "go to the end of the time frame, move the bones into the position I want ... enter
+# the beginning point ... the program fills in the differences in natural body movement"). A range with "key" (s):
+# nothing before its start, the move from start to key, the pose held after the key (to the range's end, easing out
+# over fade when that is before the clip's end). Natural motion, scaled by "natural" (0..1, default 0.5):
+# - minimum-jerk easing (slow start, fast middle, slow arrival), as human reaches move;
+# - overlap: the bones nearer the body lead, the ones further out follow (shoulder, then elbow, then wrist, fingers),
+#   each a little later, all arriving by the key;
+# - a small settle: a touch past the pose just after arriving, then back (at most ~3 % of the move).
+KEY_DELAY_MAX, KEY_SETTLE, KEY_OVERSHOOT = 0.1, 0.4, 0.08     # s per level, s, fraction at natural 1
+
+
+def key_level(name):
+    """How far out a Studio row's bone is (0 = body / hips / spine / clavicle / thigh ... 4 = fingers)."""
+    if "Finger" in name:
+        return 4
+    if "Hand" in name or "Toe" in name:
+        return 3
+    if "Forearm" in name or "Head" in name or "Foot" in name:
+        return 2
+    if "UpperArm" in name or "Neck" in name or "Calf" in name:
+        return 1
+    return 0
+
+
+def key_curve(T, fps, start, key, natural=0.5):
+    """(T,) 0 before start, minimum-jerk to 1 at key, then a small settle (natural > 0), then 1."""
+    t = np.arange(T) / float(fps)
+    if key <= start + 0.5 / fps:
+        w = (t >= key).astype(float)
+    else:
+        u = np.clip((t - start) / (key - start), 0.0, 1.0)
+        w = u ** 3 * (10 - 15 * u + 6 * u * u)
+    x = (t - key) / KEY_SETTLE
+    m = (x > 0) & (x < 1)
+    w[m] += KEY_OVERSHOOT * float(natural) * np.sin(np.pi * x[m]) * (1 - x[m])
+    return w
+
+
+def key_weights(T, fps, r, rows):
+    """{level: (T,) weight} for a pose key's rows (see above), and the base weight (the leading bones')."""
+    start, key = float(r.get("start", 0)), float(r.get("key", r.get("start", 0)))
+    natural = min(1.0, max(0.0, float(r.get("natural", 0.5))))
+    hold = range_weight(T, fps, 0.0, r.get("end", 0), r.get("fade", 0))     # 1 to the end (or easing out there)
+    levels = sorted({key_level(n) for n in rows}) or [0]
+    lo, n = levels[0], levels[-1] - levels[0]
+    d = min(KEY_DELAY_MAX, 0.25 * natural * max(0.0, key - start) / n) if n else 0.0
+    out = {}
+    for lv in levels:
+        k = lv - lo
+        out[lv] = key_curve(T, fps, start + k * d, key - (n - k) * d, natural) * hold
+    return out, out[levels[0]]
+
+
 def apply_studio(rt, names, parents, t, q, rest_t, rest_q, job, actor, ua, fps, log=None):
     """The Studio for one actor (0 / 1): whole clip, then every range. t, q changed in place."""
     st = job.get("studio") or {}
@@ -169,7 +222,23 @@ def apply_studio(rt, names, parents, t, q, rest_t, rest_q, job, actor, ua, fps, 
             log and log(f"studio, actor {actor + 1}: sway " + ", ".join(sw))
     for i, r in enumerate(ranges(job), start=1):
         offs = (r.get("actors") or [{}, {}])
-        if actor < len(offs) and offs[actor]:
+        if actor < len(offs) and offs[actor] and r.get("key") is not None:      # a pose key
+            rows = {n: v for n, v in offs[actor].items()
+                    if n != "plant" and n != rt.SWAY_TIMING and not n.endswith(rt.SWAY_SUFFIX)}
+            ws, w = key_weights(len(t), fps, r, rows)
+            for lv in sorted(ws):
+                grp = {n: v for n, v in rows.items() if key_level(n) == lv}
+                if grp:
+                    rt.studio_apply(names, parents, t, q, rest_t, rest_q, grp, ua, weight=ws[lv])
+            log and log(f"studio, actor {actor + 1}, range {i}: pose key, moving {float(r.get('start', 0)):.2f}-"
+                        f"{float(r['key']):.2f} s (natural {float(r.get('natural', 0.5)):.0%}): " + ", ".join(rows))
+            for line in rt.plant_feet(names, parents, t, q, rest_t, rest_q, offs[actor].get("plant") or [], weight=w):
+                log and log(f"studio, actor {actor + 1}, range {i}: {line}")
+            sw, ws_ = sway_of(rt, offs[actor], len(t), fps, float(r.get("key", 0)), w)
+            if sw:
+                rt.studio_apply(names, parents, t, q, rest_t, rest_q, sw, ua, weight=ws_)
+                log and log(f"studio, actor {actor + 1}, range {i}: sway " + ", ".join(sw))
+        elif actor < len(offs) and offs[actor]:
             w = range_weight(len(t), fps, r.get("start", 0), r.get("end", 0), r.get("fade", 0))
             for line in (rt.studio_apply(names, parents, t, q, rest_t, rest_q, offs[actor], ua, weight=w)
                          + rt.plant_feet(names, parents, t, q, rest_t, rest_q, offs[actor].get("plant") or [],
