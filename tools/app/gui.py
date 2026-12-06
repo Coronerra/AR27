@@ -17,6 +17,7 @@ from tkinter import filedialog, messagebox, ttk
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pipeline  # noqa: E402
 import gui_builder  # noqa: E402
+from tips import Tooltip, add_tips  # noqa: E402
 
 try:
     from tkinterdnd2 import DND_FILES, TkinterDnD  # optional
@@ -103,29 +104,66 @@ TWEAKS = [  # key, label, min, max, resolution, tooltip
 ]
 
 
-class Tooltip:
-    """Dark hover help for a widget."""
-
-    def __init__(self, widget, text):
-        self.w, self.text, self.tip = widget, text, None
-        widget.bind("<Enter>", self.show, add="+")
-        widget.bind("<Leave>", self.hide, add="+")
-
-    def show(self, _e=None):
-        if self.tip:
-            return
-        x = self.w.winfo_rootx() + 10
-        y = self.w.winfo_rooty() + self.w.winfo_height() + 4
-        self.tip = tk.Toplevel(self.w)
-        self.tip.wm_overrideredirect(True)
-        self.tip.wm_geometry(f"+{x}+{y}")
-        tk.Label(self.tip, text=self.text, bg=C["field"], fg=C["text"], wraplength=340, justify="left",
-                 relief="solid", bd=1, padx=6, pady=4, font=("Segoe UI", 9)).pack()
-
-    def hide(self, _e=None):
-        if self.tip:
-            self.tip.destroy()
-            self.tip = None
+# hover help for the controls that have none of their own (Russ, 2026-12-06: "little text describers for each button
+# that pops up if you hover over a button and says what it does"): by the control's text, or its variable's name
+MAIN_TIPS = {
+    "Browse...": "Pick it on your PC (or drop the file on the box).",
+    "Male": "Make a version for male characters (fitted to the male body).",
+    "Female": "Make a version for female characters (fitted to the female body).",
+    "Also make a zip (.hkx files)": "Also pack the files into a .zip, ready to install with your mod manager.",
+    "Also export for Blender (LE)": "Also save 32-bit (LE) copies, for fine-tuning in Blender with the blender-hkx "
+                                    "add-on.",
+    "Also write loose (non-OAR) files": "Also copy the file to the game's own path. It is only used when no OAR "
+                                        "replacer wins.",
+    "the video (1-4 people)": "Make the scene from the video above (1 to 4 people).",
+    ".hkx files I already have": "Make an OStim test pack from animation files you already have (one per actor): "
+                                 "no video needed.",
+    "+ Add actor": "Add a row for one more actor (up to 5).",
+    "Remove last": "Remove the last actor row.",
+    "Keep bodies apart": "Where two bodies would go inside each other (a hug), push them apart just enough. "
+                         "Allows for slim bodies.",
+    "Join hands that nearly meet": "Where two hands come within about 30 cm, bend both arms so they meet "
+                                   "(a hand-hold).",
+    "Seated stay put": "People sitting on the ground keep their seat instead of sliding when they lean on each "
+                       "other.",
+    "1 (mark M / F)": "Show camera 1 (the first video) on the right, to mark each person M / F.",
+    "2": "Show this camera's video on the right, to say who is who.",
+    "3": "Show this camera's video on the right, to say who is who.",
+    "4": "Show this camera's video on the right, to say who is who.",
+    "5": "Show this camera's video on the right, to say who is who.",
+    "AR27 icon": "Use the AR27 icon for your pack instead of a picture of your own.",
+    ".zip...": "Pick a finished AR27 scene pack (.zip) for this box.",
+    "Pack's": "Use the icon this scene had in its own pack.",
+    "Reset all": "Put every slider of the adjustment you are editing back to 0.",
+    "+ Add range": "Add a time range with its own sliders: a fix for only part of the clip.",
+    "Remove": "Delete the selected time range.",
+    "Track fingers (FAH)": "Track the fingers too (and better hand turns). Adds about 30 seconds.",
+    "Hand orientation from FAH": "Take how the hands are turned from the hand tracker (a salute that looked like "
+                                 "a wave).",
+    "Hand-to-head contact fix": "Make hands that touch the head really reach it (salutes, scratching).",
+    "Lock planted feet": "Stop the feet sliding while the person isn't stepping.",
+    "Keep jumps": "Let the body leave the ground when no foot is planted (jumps aren't flattened).",
+    "Make a preview video": "Also make a video of your clip next to the Skyrim skeleton, front and side "
+                            "(Open preview).",
+    "Cancel": "Stop the job that is running.",
+    "Save job...": "Save every setting to a .json file, to redo or share this job later.",
+    "Load job...": "Bring back the settings from a saved .json job file.",
+    "Open output folder": "Open the folder with what AR27 just made (the mod and its .zip).",
+    "Open preview": "Play the preview video: your clip next to the Skyrim skeleton.",
+    "Reset to male preset": "Put this body's sliders back to the male defaults.",
+    "Reset to female preset": "Put this body's sliders back to the female defaults.",
+    "Reset to 0": "Put every actor back where the video has them (all positions to 0).",
+    "Clear choice": "Forget your pick of who to convert.",
+    "All": "Tick everyone (nobody left out).",
+    "None": "Untick everyone, then tick just the people you want.",
+    "M": "This person is male (their OStim role and the body the animation is fitted to).",
+    "F": "This person is female (their OStim role and the body the animation is fitted to).",
+    "-": "Leave this person out of the scene (a bystander).",
+    "any sex": "Either sex can play this role: the scene also shows for those mixes of men and women.",
+}
+MAIN_VAR_TIPS = {
+    "oar_conditions": "Who uses the new animation: everyone, only your character, or only other people (NPCs).",
+}
 
 
 class App(gui_builder.BuilderTab):
@@ -168,6 +206,7 @@ class App(gui_builder.BuilderTab):
         except tk.TclError:
             pass
         self._build()
+        self._tips()
         self._load_job_into_form(self._initial_job())
         for seq, redo in (("<Control-z>", False), ("<Control-Z>", False), ("<Control-y>", True),
                           ("<Control-Y>", True), ("<Control-Shift-Z>", True)):
@@ -177,6 +216,10 @@ class App(gui_builder.BuilderTab):
             self._video_changed()
         root.after(100, self._poll)
         root.after(1200, self._check_signups)
+
+    def _tips(self, widget=None):
+        """Hover help on every control under widget (default: the whole window) that has none yet."""
+        add_tips(widget or self.root, MAIN_TIPS, MAIN_VAR_TIPS, {str(v): k for k, v in self.var.items()})
 
     def _check_signups(self):
         """A fresh install whose sign-up downloads aren't set up yet: say so once, plainly, at start."""
@@ -221,6 +264,7 @@ class App(gui_builder.BuilderTab):
         r.option_add("*TCombobox*Listbox.foreground", C["text"])
         r.option_add("*TCombobox*Listbox.selectBackground", C["accent_dark"])
         s.configure("TButton", background=C["panel"], foreground=C["text"], bordercolor=C["border"], padding=(10, 5))
+        s.configure("Bar.TButton", padding=(5, 5))          # the button bar: everything fits at 1560 px
         s.map("TButton", background=[("active", C["border"]), ("disabled", C["bg"])],
               foreground=[("disabled", C["dim"])])
         s.configure("Accent.TButton", background=C["accent_dark"], foreground="#ffffff",
@@ -434,27 +478,29 @@ class App(gui_builder.BuilderTab):
         act = self.act = ttk.Frame(main)
         self.btn_go = ttk.Button(act, text="Process video", command=self._start, style="Accent.TButton")
         self.btn_go.pack(side="left")
-        self.btn_cancel = ttk.Button(act, text="Cancel", command=self._cancel, state="disabled")
+        self.btn_cancel = ttk.Button(act, text="Cancel", command=self._cancel, state="disabled", style="Bar.TButton")
         self.btn_cancel.pack(side="left", padx=4)
         self.var["studio_on"] = tk.BooleanVar(value=False)
         scb = ttk.Checkbutton(act, text="Use the Studio", variable=self.var["studio_on"])
-        scb.pack(side="left", padx=(12, 0))
+        scb.pack(side="left", padx=(8, 0))
         Tooltip(scb, "Apply the Studio tab's bone-by-bone fine-tuning (e.g. a different shoulder angle, knees "
                      "together for a thinner horse). Off = the animation as tracked.")
-        ttk.Button(act, text="Save job...", command=self._save_job).pack(side="left", padx=(16, 4))
-        ttk.Button(act, text="Load job...", command=self._load_job).pack(side="left")
-        bnp = ttk.Button(act, text="New project", command=self._new_project)
+        ttk.Button(act, text="Save job...", command=self._save_job, style="Bar.TButton").pack(side="left", padx=(8, 4))
+        ttk.Button(act, text="Load job...", command=self._load_job, style="Bar.TButton").pack(side="left")
+        bnp = ttk.Button(act, text="New project", command=self._new_project, style="Bar.TButton")
         bnp.pack(side="left", padx=(4, 0))
         Tooltip(bnp, "Start clean: every setting back to the default, and the remembered last job (video, folders, "
                      "names, description, Studio) wiped. Files you already made are not touched.")
-        bfr = ttk.Button(act, text="Factory reset...", command=self._factory_reset)
+        bfr = ttk.Button(act, text="Factory reset...", command=self._factory_reset, style="Bar.TButton")
         bfr.pack(side="left", padx=(4, 0))
         Tooltip(bfr, "AR27 as freshly installed: New project, plus the program's own cache and the New from scratch "
                      "starting poses deleted. Your settings, game folders, downloads and the mods you made are kept.")
-        self.btn_open = ttk.Button(act, text="Open output folder", command=self._open_out, state="disabled")
+        self.btn_open = ttk.Button(act, text="Open output folder", command=self._open_out, state="disabled", style="Bar.TButton")
         self.btn_open.pack(side="right", before=self.btn_go)        # kept whole in a narrow window
-        self.btn_prev = ttk.Button(act, text="Open preview", command=self._open_preview, state="disabled")
+        self.btn_prev = ttk.Button(act, text="Open preview", command=self._open_preview, state="disabled", style="Bar.TButton")
         self.btn_prev.pack(side="right", padx=4, before=self.btn_go)
+        Tooltip(self.btn_go, "Run this tab's job: make the animation, mod or pack (its name changes with the tab). "
+                             "The first run of a video takes a few minutes; later runs take seconds.")
         self.tabs.bind("<<NotebookTabChanged>>", self._on_tab)
         self._on_tab()
         self.prog = ttk.Progressbar(main, maximum=len(pipeline.STEPS))
@@ -468,8 +514,41 @@ class App(gui_builder.BuilderTab):
         adj = self.adj_frame = ttk.LabelFrame(bottom, text="4. Manual adjustment (per body; hover for help)",
                                               padding=6)
         adj.pack(side="left", fill="y", padx=(0, 4))
-        nb = ttk.Notebook(adj)
-        nb.pack(fill="x")
+        # scrolls up and down when the window is too short for it (Russ's 1080 p screen showed 1.5 sliders)
+        adj_cv = self.adj_cv = tk.Canvas(adj, bg=C["bg"], highlightthickness=0, height=60)
+        adj_sb = ttk.Scrollbar(adj, orient="vertical", command=adj_cv.yview)
+        adj_cv.configure(yscrollcommand=adj_sb.set)
+        adj_cv.pack(side="left", fill="y")
+        nb = ttk.Notebook(adj_cv)
+        adj_cv.create_window((0, 0), window=nb, anchor="nw")
+
+        self._adj_sb_on = adj_sb_on = [False]
+
+        def adj_fit(_e=None):
+            w, h = nb.winfo_reqwidth(), nb.winfo_reqheight()
+            adj_cv.configure(width=w, scrollregion=(0, 0, w, h))
+            if h > adj_cv.winfo_height() + 1:
+                if not adj_sb_on[0]:
+                    adj_sb.pack(side="left", fill="y")
+                    adj_sb_on[0] = True
+            else:
+                if adj_sb_on[0]:
+                    adj_sb.pack_forget()
+                    adj_sb_on[0] = False
+                adj_cv.yview_moveto(0)
+        nb.bind("<Configure>", adj_fit, add="+")
+        adj_cv.bind("<Configure>", adj_fit, add="+")
+
+        def adj_wheel(e):
+            if adj_sb_on[0]:
+                adj_cv.yview_scroll(int(-e.delta / 120), "units")
+
+        def adj_leave(e):                   # entering a slider inside also "leaves" the frame: only real exits
+            w = adj.winfo_containing(e.x_root, e.y_root)
+            if w is None or not str(w).startswith(str(adj)):
+                adj.unbind_all("<MouseWheel>")
+        adj.bind("<Enter>", lambda _e: adj.bind_all("<MouseWheel>", adj_wheel))
+        adj.bind("<Leave>", adj_leave)
         self.tweak_vars = {}
         for body in ("male", "female"):
             fr = ttk.Frame(nb, padding=4)
@@ -725,8 +804,8 @@ class App(gui_builder.BuilderTab):
         g = ttk.Frame(parent)
         g.grid(row=row, column=0, columnspan=4, sticky="w", padx=6, pady=(6, 0))
         cut_tip = ("Keep only this part of the animation: from / to, in seconds of the full clip (empty = from the "
-                   "start / to the end). Only takes seconds: the tracking is reused. The 3D view's 'Cut start here' "
-                   "/ 'Cut end here' fill it in from its timeline.")
+                   "start / to the end). Only takes seconds: the tracking is reused. The 3D view's 'Cut before here' "
+                   "/ 'Cut after here' fill it in from its timeline.")
         hold_tip = ("Make it longer: hold the first pose (left box) before the motion starts, and / or the last pose "
                     "(right box) after it ends, in seconds (e.g. stay cuddled while the camera pans out). 'breathe': "
                     "the chest rises and falls gently instead of a statue. A Studio time range over the hold can "
@@ -1312,9 +1391,12 @@ class App(gui_builder.BuilderTab):
         # from video: trim + where to mark people
         self.ost_video = ttk.Frame(an)
         self.ost_video.grid(row=4, column=0, columnspan=2, sticky="ew")
-        pf = self._trim_row(self.ost_video, 0, pad)       # the couple options share the trim row (1080p height)
+        self._trim_row(self.ost_video, 0, pad)
+        self.ost_video.columnconfigure(1, weight=1)        # the wide row below must not widen column 0
+        pf = ttk.Frame(self.ost_video)                     # the couple options: their own row (were cut off)
+        pf.grid(row=1, column=0, columnspan=2, sticky="w")
         ttk.Label(self.ost_video, text="Mark each person M / F (or - to leave out) under the preview on the right.",
-                  style="Dim.TLabel").grid(row=1, column=0, columnspan=2, sticky="w", **pad)
+                  style="Dim.TLabel").grid(row=2, column=0, columnspan=2, sticky="w", **pad)
         for col, (k, text, tip) in enumerate((
                 ("partner_spacing", "Keep bodies apart",
                  "The tracker guesses how far apart people are toward/away from the camera, and can put two bodies "
@@ -1330,7 +1412,7 @@ class App(gui_builder.BuilderTab):
                  "only if someone really scoots along the ground."))):
             self.var[k] = tk.BooleanVar(value=True)
             cb = ttk.Checkbutton(pf, text=text, variable=self.var[k])
-            cb.pack(side="left", padx=(12, 0))
+            cb.pack(side="left", padx=(6 if col == 0 else 12, 0))
             Tooltip(cb, tip)
         # from .hkx: one row per actor
         self.ost_hkx = ttk.Frame(an)
@@ -1403,12 +1485,14 @@ class App(gui_builder.BuilderTab):
                                       ("Scene description:", "ostim_description")), start=2):
             ttk.Label(an, text=lab).grid(row=r, column=0, sticky="w", **pad)
             ttk.Entry(an, textvariable=self.var[k], width=30).grid(row=r, column=1, sticky="ew", **pad)
-        pf = self._trim_row(an, 5, pad)
-        for k, text in (("partner_spacing", "Keep bodies apart"), ("partner_hands", "Join hands that nearly meet"),
-                        ("seat_lock", "Seated stay put")):
-            ttk.Checkbutton(pf, text=text, variable=self.var[k]).pack(side="left", padx=(12, 0))
+        self._trim_row(an, 5, pad)
+        pf = ttk.Frame(an)                                  # the couple options: their own row (were cut off)
+        pf.grid(row=6, column=0, columnspan=2, sticky="w")
+        for i, (k, text) in enumerate((("partner_spacing", "Keep bodies apart"),
+                                       ("partner_hands", "Join hands that nearly meet"), ("seat_lock", "Seated stay put"))):
+            ttk.Checkbutton(pf, text=text, variable=self.var[k]).pack(side="left", padx=(6 if i == 0 else 12, 0))
         sw = ttk.Frame(an)
-        sw.grid(row=6, column=0, columnspan=2, sticky="w", **pad)
+        sw.grid(row=7, column=0, columnspan=2, sticky="w", **pad)
         ttk.Label(sw, text="Preview on the right: camera").pack(side="left")
         self.var["pv_side"] = tk.StringVar(value="A")
         self.cam_radios = {}
@@ -2307,7 +2391,10 @@ class App(gui_builder.BuilderTab):
         ttk.Label(r, text=f"Actor {len(self.hkx_rows) + 1}:", width=8).pack(side="left")
         ttk.Entry(r, textvariable=pv, width=30).pack(side="left", fill="x", expand=True)
         ttk.Button(r, text="Browse...", command=lambda: self._hkx_browse(pv, sv)).pack(side="left", padx=4)
-        ttk.Combobox(r, textvariable=sv, values=["male", "female", "any"], state="readonly", width=7).pack(side="left")
+        cb = ttk.Combobox(r, textvariable=sv, values=["male", "female", "any"], state="readonly", width=7)
+        cb.pack(side="left")
+        Tooltip(cb, "Who plays this actor: a man, a woman, or either (any).")
+        self._tips(r)
         self.hkx_rows.append((r, pv, sv))
 
     def _hkx_remove(self):
@@ -2364,7 +2451,9 @@ class App(gui_builder.BuilderTab):
             self._out_mode = key
             self.io.config(text="1. Video and output")
             self.io.pack(in_=pg, fill="x", before=mid)
-            self.op.pack(in_=mid, side="left", fill="both", expand=True, padx=(4, 0))
+            # packed first (on the right) so it always gets its full width: its tick boxes were cut off
+            first = [w for w in mid.pack_slaves() if w is not self.op]
+            self.op.pack(in_=mid, side="right", fill="y", padx=(4, 0), **({"before": first[0]} if first else {}))
             self.act.pack(in_=pg, fill="x", pady=(6, 2), after=mid)
         if hasattr(self, "tweak_vars"):          # the panel follows the tab (Second angle can show the second video)
             self._people_refresh()
@@ -2655,6 +2744,20 @@ class App(gui_builder.BuilderTab):
                          "Any sex: OStim lets either sex play this role (the scene then also shows for those casts). "
                          "M / F still picks the body shape it's fitted to.")
 
+        self._people_row_tips()
+
+    def _people_row_tips(self):
+        """Hover help on the people rows (tick, M / F / -, actor, any sex, All / None)."""
+        def walk(w):
+            for c in w.winfo_children():
+                if c.winfo_class() == "TCheckbutton" and not str(c.cget("text")) and not getattr(c, "_tip", None):
+                    Tooltip(c, "Untick to leave this person out (in every tab).")
+                elif c.winfo_class() == "TCombobox" and not getattr(c, "_tip", None):
+                    Tooltip(c, "Their OStim actor number. Men come first; for two men or two women, actor 1 leads.")
+                walk(c)
+        walk(self.psex)
+        self._tips(self.psex)
+
     def _people_match_rows(self, rows, ps):
         """Another camera's video: tick + 'is [first-video person]' per person."""
         choices = self._match_choices()
@@ -2675,6 +2778,11 @@ class App(gui_builder.BuilderTab):
             cb.pack(side="left", padx=2)
             cb.bind("<<ComboboxSelected>>", lambda _e, i=p["id"], var=v: self._set_match(
                 i, dict(choices)[var.get()]))
+            for w in row.winfo_children():
+                if w.winfo_class() == "TCheckbutton" and not str(w.cget("text")):
+                    Tooltip(w, "Untick to leave this person out (in every tab).")
+                elif w.winfo_class() == "TCombobox":
+                    Tooltip(w, "Which person from the first video this is ('not in the scene' leaves them out).")
             Tooltip(row, "Which person from the first video this is. The two views of each person are merged; "
                          "'not in the scene' leaves them out.")
 

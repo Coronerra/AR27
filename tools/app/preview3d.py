@@ -320,6 +320,65 @@ class _View:
         return View(parent, width=860, height=560)
 
 
+# hover help for every control in the 3D view (Russ, 2026-12-06: "little text describers for each button that pops
+# up if you hover over a button and says what it does"), by the control's text; entries by their variable (below)
+TIPS = {
+    "Play": "Play or pause the animation. Drag the timeline under it to go to any moment (scrubbing).",
+    "Skeleton": "Show the bones as lines and dots. Click a dot to pick that bone.",
+    "Meshes": "Show the bodies, read from your own game (set Game folders... first).",
+    "Textures": "Show the bodies with their skin textures (a little darker than in game).",
+    "male": "Show this version of the animation.",
+    "female": "Show this version of the animation.",
+    "werewolf": "Show the werewolf's body.",
+    "werebear": "Show the werebear's body (it uses the werewolf's animations).",
+    "Rings": "Red / green / blue rings: drag one to TURN the whole body, or the bone you clicked.",
+    "Arrows": "Red / green / blue arrows: drag one to MOVE the whole body, or the knee, foot, hand, elbow, "
+              "shoulder or head you clicked (in cm).",
+    "Sway": "Dashed rings: drag one and the bone swings gently back and forth (a nod, a head turning, a foot tap). "
+            "Set how fast in the row below.",
+    "Person": "A click picks a whole person: the rings turn them, the arrows move them.",
+    "Bones": "A click picks one bone (a white dot).",
+    "Chain": "A click picks a bone and everything below it (a whole arm, a hand's fingers, a wing): one drag "
+             "curls them all.",
+    "All bones": "Also show (in violet) and pose the bones the video doesn't move: skirts, weapons, the eye, "
+                 "wings, belly.",
+    "Own hips": "Several people picked: each turns where they stand.",
+    "Group": "Several people picked: they turn together, round the point between them.",
+    "+ New range from here": "Start a time range at this moment (to the end of the clip). From then on your "
+                             "drags change only that range; the start of the clip stays as it was.",
+    "Start here": "Move the start of the selected range to the moment you're on.",
+    "End here": "Move the end of the selected range to the moment you're on.",
+    "Remove": "Delete the selected time range (and its changes).",
+    "+ Pose key here": "Make a pose key at this moment: pose the bones, then Ease in from... says when the move "
+                       "starts. AR27 fills in the motion.",
+    "Ease in from...": "Type when the move to this key's pose starts (in seconds). AR27 fills in a smooth, "
+                       "natural motion up to the key.",
+    "Undo": "Take back the last change (Ctrl+Z).",
+    "Redo": "Put back what Undo took away (Ctrl+Y).",
+    "Cut before here": "Cut off everything BEFORE this moment: the animation now starts here. Uncut brings it back.",
+    "Cut after here": "Cut off everything AFTER this moment: the animation now ends here. Uncut brings it back.",
+    "Uncut": "Bring back the whole clip (undo both cuts).",
+    "breathe": "While a pose is held, the chest rises and falls gently, so it doesn't look like a statue.",
+    "Continue from...": "Pick the animation that plays BEFORE this one (one file per actor): this one then starts "
+                        "exactly where that one ends.",
+    "Lead into...": "Pick the animation that plays AFTER this one (one file per actor): this one then ends exactly "
+                    "where that one starts.",
+    "Clear": "Unchain: this animation no longer starts or ends where another one does.",
+    "Game folders...": "Where your Skyrim Data folder is (and Mod Organizer 2's mods folder and profile): needed "
+                       "for the bodies, textures and beast skeletons. Nolvus is found by itself.",
+}
+VAR_TIPS = {
+    "sway_every": "How long one swing there and back takes, in seconds (3 if empty).",
+    "sway_off": "Start the swing this many seconds later, so two people (or a head and a hand) don't move in step.",
+    "adj_fade": "How gently the range eases in and out, in seconds. Press Enter to apply.",
+    "key_natural": "0 = smooth but mechanical. Higher = like a person: the body leads, the hands follow a moment "
+                   "later, with a small settle. Press Enter to apply.",
+    "hold_start": "Hold the first pose this many seconds before the motion starts (a longer animation).",
+    "hold_end": "Hold the last pose this many seconds after the motion ends (for a camera pan).",
+    "chain_blend": "How many seconds the join blends from the other animation's pose into this one's own motion.",
+}
+
+
 class PreviewWindow:
     """Toplevel: 3D view, timeline, play; refresh(job) re-applies the adjustments (called by the main window)."""
 
@@ -523,7 +582,7 @@ class PreviewWindow:
             bar4 = ttk.Frame(self.ctl)
             bar4.pack(fill="x", padx=8, pady=(0, 4))
             ttk.Label(bar4, text="Length:").pack(side="left")
-            for key, text in (("start", "Cut start here"), ("end", "Cut end here")):
+            for key, text in (("start", "Cut before here"), ("end", "Cut after here")):
                 ttk.Button(bar4, text=text, command=lambda k=key: self.on_adjust("cut", (k, self.now()))).pack(
                     side="left", padx=2)
             ttk.Button(bar4, text="Uncut", command=lambda: self.on_adjust("uncut", None)).pack(side="left", padx=2)
@@ -587,6 +646,18 @@ class PreviewWindow:
         self.adj_info.pack(side="left")
         self.status = ttk.Label(msg, text="", foreground="#8b97a5")
         self.status.pack(side="left", padx=12)
+        names = {str(v): k for k, v in (("sway_every", self.sway_every), ("sway_off", self.sway_off))}
+        for k in ("adj_fade", "key_natural"):
+            if hasattr(self, k):
+                names[str(getattr(self, k))] = k
+        for k, v in (length_vars or {}).items():
+            names[str(v)] = k
+        from tips import add_tips
+        add_tips(self.ctl, TIPS, VAR_TIPS, names)
+        if hasattr(self, "adj_combo"):
+            from tips import Tooltip
+            Tooltip(self.adj_combo, "What your ring and arrow drags change: the whole clip, or one time range "
+                                    "(the gold marks under the timeline). The same list as the Studio's Adjustment.")
         hint = ("Rings: drag red (X), green (Y) or blue (Z) to turn  |  Arrows: drag one to move (red: sideways, green: "
                 "forward / back, blue: up / down)  |  Sway (dashed rings): drag = how far it swings back and forth  |  "
                 "wheel over a ring or arrow: 1 per notch, Shift 5  |  Select Person: click a person; Bones: a bone; Chain: a bone and all below it  |  All bones: the "

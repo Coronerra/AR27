@@ -47,7 +47,9 @@ Top to bottom, left to right:
 - **Who to convert** (right): the video, with a box around each person AR27 found. Pick people here.
 - **This PC** (bottom right): how hard your graphics card and memory are working.
 
-Hover the mouse over almost anything and a small help box explains it.
+**Hover the mouse over any button, tick box or list** (in the main window and the 3D view) and a small help box
+says what it does. When *4. Manual adjustment* doesn't fit on your screen, it gets a scroll bar (or use the mouse
+wheel over it).
 
 **New in 0.0.12** (details in [section 8](#8-making-it-look-better) and the [reference](#9-reference-every-control-in-the-window)):
 - **Edit animation** tab: change an animation you already have, no video needed.
@@ -72,6 +74,7 @@ Hover the mouse over almost anything and a small help box explains it.
   (cm from the scene centre on the floor), and every Make writes a pose report with the exact numbers.
 - **Undo / Redo** (**Ctrl+Z** / **Ctrl+Y**, or the buttons in the Studio and the 3D view): dragged the wrong bone?
   Take it back. Every drag, slider, range, pose key and cut is one step.
+- **Hover help on every button**, in the main window and the 3D view: point at it and it says what it does.
 
 ### Words used in this manual
 
@@ -814,7 +817,8 @@ tab):
   the start / to the end). Unlike *Trim*, it doesn't track the video again: a new Make takes seconds. Forgot to
   trim a 10-second clip? Cut it here.
 - **In the 3D view (the easy way):** the **Length** row under *Edits apply to* does it live, no Make needed to
-  see it. Scrub to the moment and press **Cut start here** or **Cut end here**; the timeline shrinks to what's
+  see it. Scrub to the moment and press **Cut before here** (the animation now starts here) or **Cut after here**
+  (it now ends here); the timeline shrinks to what's
   kept. **Uncut** brings the whole clip back. **Hold first / last** and **breathe** are there too: type the seconds
   and the timeline grows. Then press Make again (or *Save edited animation*) to write the files. These are the
   same settings as the boxes under Loop blend.
@@ -824,7 +828,7 @@ tab):
   last pose after it ends (right box). **breathe** (on by default) lets the chest rise and fall gently, so a long
   hold doesn't look like a statue.
 - Example: a couple sits, she nuzzles into him, then sits back up. Cut the end where she is still nuzzled
-  (*Cut end here*), Hold last 20 s: she stays cuddled while you pan the game camera out.
+  (*Cut after here*), Hold last 20 s: she stays cuddled while you pan the game camera out.
 - **Cut and hold work together:** cut first, then hold; the hold repeats the pose where you cut. Holding the last
   pose turns *Loop blend* off by itself (the 3D view says *loop blend off: the end stays put*), so the end doesn't
   ease back toward the opening pose. Without a hold, *Loop blend* works as before.
@@ -1014,7 +1018,7 @@ isn't a number, the old value comes back.
 | | Select: Person / Bones / Chain | What a click picks: a whole character, one bone, or a bone and everything below it. **Ctrl+click** adds or removes more; one drag changes them all |
 | | All bones | Show (violet) and pose the bones the video doesn't move: skirt chains, weapons and props, the eye, pauldrons, magic nodes, item chains, wings, belly |
 | | Edits apply to / + New range from here / Start here / End here / Fade / Remove | What the rings and arrows change: the whole clip or a time range (the Studio's Adjustment list) |
-| | Length: Cut start here / Cut end here / Uncut, Hold first / last, breathe | Cut and hold, shown live in the view (the same settings as *Cut* / *Hold* under Loop blend) |
+| | Length: Cut before here / Cut after here / Uncut, Hold first / last, breathe | Cut and hold, shown live in the view (the same settings as *Cut* / *Hold* under Loop blend) |
 | | Chain: Continue from... / Lead into... / Clear, ease ___ s | Start exactly where another animation ends / end where one starts (one file per actor); ease = how long it blends |
 | | Gold numbers (Chain row) | Where the clicked bone is at this frame, cm from the scene centre on the floor (X right, Y forward, Z up); nothing clicked: the hips and which way the person faces |
 | | Arrows | Show the move arrows instead: drag to move the whole body or a clicked knee, foot, elbow, hand, shoulder or head (cm) |
