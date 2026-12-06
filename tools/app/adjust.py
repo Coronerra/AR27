@@ -53,9 +53,20 @@ def loop_frames(job, fps):
     moment it ends on, and the blend swung the people back to the opening pose there (Russ, 2026-12-06: "It puts
     them in the upright position, not cutting it from the moment I told it to")."""
     cs, ce, _hs, he = length_of(job)
-    if he > 0 or ce > 0 or chain_on(job):
+    if chain_on(job):
+        return 0
+    if job.get("back_to_start"):
+        # Back to start (Russ, 2026-12-06: "cut ... extend it with breathing 2 seconds ... the end button where it
+        # automatically puts them back in place"): on request, ease back into the opening pose over the held last
+        # pose (else over the loop blend's time, at least BACK_MIN s), so the loop joins with no jump
+        sec = he if he > 0 else max(BACK_MIN, float(job.get("loop_blend") or 0.0))
+        return int(round(sec * float(fps)))
+    if he > 0 or ce > 0:
         return 0
     return int(round(max(0.0, float(job.get("loop_blend") or 0.0)) * float(fps)))
+
+
+BACK_MIN = 0.5       # s: Back to start without a hold eases over at least this much of the clip's end
 
 
 LOOP_OFF_NOTE = "loop blend: off (the last pose is held)"
@@ -66,6 +77,8 @@ def loop_off_note(job):
     """Why the loop blend is off (the log line)."""
     if chain_on(job):
         return "loop blend: off (chained: the ends meet the other animations)"
+    if job.get("back_to_start"):
+        return "back to start: the end eases into the opening pose"
     return LOOP_OFF_NOTE if length_of(job)[3] > 0 else LOOP_OFF_CUT
 
 

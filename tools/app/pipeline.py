@@ -52,6 +52,7 @@ DEFAULT_JOB = {
     "hold_start": 0.0,            # seconds the first pose is held before the motion starts
     "hold_end": 0.0,              # seconds the last pose is held after the motion ends
     "hold_breathe": True,         # breathe gently during the holds (spine), instead of a statue
+    "back_to_start": False,       # ease the end (the held last pose, else the last loop_blend s) into the opening pose
     "chain_from": [],             # animations this one continues: it starts exactly where they end (one per actor)
     "chain_into": [],             # animations this one leads into: it ends exactly where they start
     "chain_blend": 0.5,           # seconds the clip eases from / into their pose (adjust.apply_chain)

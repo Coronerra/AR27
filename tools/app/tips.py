@@ -61,3 +61,10 @@ def add_tips(widget, by_text, by_var=None, var_names=None):
                         Tooltip(c, by_var[name])
                         break
         add_tips(c, by_text, by_var, var_names)
+
+
+# Back to start (Russ, 2026-12-06): shared by the main window and the 3D view
+BACK_TIP = ("Back to start: the end eases smoothly back into the opening pose, so the loop joins with no jump. With "
+            "'Hold last' set it happens during the hold (e.g. cut where they lean in, hold 2 s breathing, then they "
+            "settle back to where they began); without a hold, over the last half second. Off: the animation ends "
+            "on the last pose (where you cut).")

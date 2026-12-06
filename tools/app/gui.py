@@ -17,7 +17,7 @@ from tkinter import filedialog, messagebox, ttk
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pipeline  # noqa: E402
 import gui_builder  # noqa: E402
-from tips import Tooltip, add_tips  # noqa: E402
+from tips import Tooltip, add_tips, BACK_TIP  # noqa: E402
 
 try:
     from tkinterdnd2 import DND_FILES, TkinterDnD  # optional
@@ -462,11 +462,12 @@ class App(gui_builder.BuilderTab):
         for k in ("cut_start", "cut_end", "hold_start", "hold_end"):
             self.var[k] = tk.StringVar(value="")
         self.var["hold_breathe"] = tk.BooleanVar(value=True)
+        self.var["back_to_start"] = tk.BooleanVar(value=False)
         for k in ("chain_from", "chain_into"):           # chaining: files, "|" between them (one per actor)
             self.var[k] = tk.StringVar(value="")
         self.var["chain_blend"] = tk.StringVar(value="0.5")   # seconds it eases from / into the other pose
-        for k in ("cut_start", "cut_end", "hold_start", "hold_end", "hold_breathe", "chain_from", "chain_into",
-                  "chain_blend"):
+        for k in ("cut_start", "cut_end", "hold_start", "hold_end", "hold_breathe", "back_to_start", "chain_from",
+                  "chain_into", "chain_blend"):
             self.var[k].trace_add("write", lambda *_a: self._preview_dirty())
         for k in ("chain_from", "chain_into"):
             self.var[k].trace_add("write", self._chain_note)
@@ -828,6 +829,9 @@ class App(gui_builder.BuilderTab):
         cb = ttk.Checkbutton(sub, text="breathe", variable=self.var["hold_breathe"])
         cb.pack(side="left", padx=(2, 0))
         Tooltip(cb, hold_tip)
+        cb2 = ttk.Checkbutton(sub, text="back to start", variable=self.var["back_to_start"])
+        cb2.pack(side="left", padx=(4, 0))
+        Tooltip(cb2, BACK_TIP)
         # Chain (Russ, 2026-12-05): line this animation up with the one before / after it, exactly
         chain_tip = ("Chain animations (e.g. a wave, then the pull into a cuddle as the next OStim scene). "
                      "'From...': pick the animation that plays before this one (an OStim scene: one file per actor, "
@@ -2141,7 +2145,7 @@ class App(gui_builder.BuilderTab):
         return out
 
     def _length_vars(self):
-        return {k: self.var[k] for k in ("cut_start", "cut_end", "hold_start", "hold_end", "hold_breathe",
+        return {k: self.var[k] for k in ("cut_start", "cut_end", "hold_start", "hold_end", "hold_breathe", "back_to_start",
                                          "chain_from", "chain_into", "chain_blend")}   # the 3D view's rows; undo
 
     def _p3d_adjust(self, action, val):
@@ -2979,6 +2983,7 @@ class App(gui_builder.BuilderTab):
             v = float(j.get(k) or 0)
             self.var[k].set(f"{v:g}" if v else "")
         self.var["hold_breathe"].set(bool(j.get("hold_breathe", True)))
+        self.var["back_to_start"].set(bool(j.get("back_to_start", False)))
         import adjust
         for k in ("from", "into"):
             self.var["chain_" + k].set("|".join(adjust.chain_files(j, k)))
@@ -3107,6 +3112,7 @@ class App(gui_builder.BuilderTab):
             except ValueError:
                 j[k] = 0.0
         j["hold_breathe"] = bool(self.var["hold_breathe"].get())
+        j["back_to_start"] = bool(self.var["back_to_start"].get())
         for k in ("chain_from", "chain_into"):
             j[k] = [p for p in self.var[k].get().split("|") if p.strip()]
         try:

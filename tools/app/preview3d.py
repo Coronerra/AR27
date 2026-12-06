@@ -592,6 +592,11 @@ class PreviewWindow:
             ttk.Entry(bar4, textvariable=length_vars["hold_end"], width=5).pack(side="left")
             ttk.Label(bar4, text="s").pack(side="left", padx=(2, 6))
             ttk.Checkbutton(bar4, text="breathe", variable=length_vars["hold_breathe"]).pack(side="left")
+            if "back_to_start" in length_vars:
+                from tips import Tooltip, BACK_TIP
+                bts = ttk.Checkbutton(bar4, text="Back to start", variable=length_vars["back_to_start"])
+                bts.pack(side="left", padx=(6, 0))
+                Tooltip(bts, BACK_TIP)
             # a held last pose turns the loop blend off (adjust.loop_frames): say so where the hold is set
             lb_note = ttk.Label(bar4, text="", foreground="#8b97a5")
             lb_note.pack(side="left", padx=8)
@@ -603,9 +608,12 @@ class PreviewWindow:
                         held = held or float(length_vars[k].get() or 0) > 0
                     except (ValueError, tk.TclError):
                         pass
+                back = "back_to_start" in length_vars and bool(length_vars["back_to_start"].get())
                 if lb_note.winfo_exists():
-                    lb_note.config(text="(loop blend off: the end stays put)" if held else "")
-            lb_traces = [(k, length_vars[k].trace_add("write", _lb_note)) for k in ("hold_end", "cut_end")]
+                    lb_note.config(text="(the end eases back to the start pose)" if back else
+                                   "(loop blend off: the end stays put)" if held else "")
+            lb_traces = [(k, length_vars[k].trace_add("write", _lb_note))
+                         for k in ("hold_end", "cut_end", "back_to_start") if k in length_vars]
             lb_note.bind("<Destroy>", lambda _e: [length_vars[k].trace_remove("write", tr) for k, tr in lb_traces])
             _lb_note()
             if not data.get("uncut"):
