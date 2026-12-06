@@ -47,6 +47,7 @@ DEFAULT_JOB = {
     "write_loose_files": False,    # also put the file at the vanilla path (only seen if no OAR replacer wins)
     "vanilla_replace": False,      # Animation tab: also place the files at the vanilla path (loose)
     "make_zip": False,
+    "seat_lock": True,             # OStim, 2+ people: someone sitting on the ground keeps the seat (no tracker slide)
     "partner_spacing": True,       # OStim, 2+ people: keep the actors' spines from passing through each other
     "partner_hands": True,         # OStim, 2+ people: hands that nearly meet are pulled into a hold
     "match": {"on": False, "start": 0.0, "end": 0.0, "hit": None, "hit_game": None, "in_place": True,
@@ -1087,7 +1088,10 @@ class Job:
             names, parents, out_t, out_q, info = rt.retarget(
                 body_pkl, self.cfg["skeleton_xml"], fps, 0.0,
                 airborne=j.get("airborne", True), hand_ik=j.get("hand_contact", True), hands_pkl=hands_pkl,
-                hand_orient=j.get("hand_orient", True), body=sex[pid], tweaks=tw, person=pid, scene=scene)
+                hand_orient=j.get("hand_orient", True), body=sex[pid], tweaks=tw, person=pid, scene=scene,
+                seat_lock=j.get("seat_lock", True))
+            if info.get("seat_hold") not in (None, "off", "not seated"):
+                self.log(f"actor {ai + 1}: {info['seat_hold']}")
             raw.append((out_t, out_q))
             infos.append(info)
             ua_cancel.append(tw.get("ua_cancel") if tw.get("ua_cancel") is not None else 0.5)

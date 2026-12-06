@@ -1123,7 +1123,12 @@ class App(gui_builder.BuilderTab):
                  "overlap. It allows for slim bodies only: fit your own body shapes with OStim's Align menu in game."),
                 ("partner_hands", "Join hands that nearly meet",
                  "Where two actors' hands come close (about 30 cm or less), both arms bend so the hands meet, as in "
-                 "a hand-hold. Hands are about the same size on every body, so this works for any BodySlide preset."))):
+                 "a hand-hold. Hands are about the same size on every body, so this works for any BodySlide preset."),
+                ("seat_lock", "Seated stay put",
+                 "Someone sitting on the ground keeps their seat: hips, legs and feet stay on one spot while the "
+                 "upper body moves as filmed. The tracker guesses each person's distance from the camera, and that "
+                 "guess jumps when people lean on each other (a cuddle), which made seated people slide. Untick it "
+                 "only if someone really scoots along the ground."))):
             self.var[k] = tk.BooleanVar(value=True)
             cb = ttk.Checkbutton(pf, text=text, variable=self.var[k])
             cb.pack(side="left", padx=(12, 0))
@@ -1200,7 +1205,8 @@ class App(gui_builder.BuilderTab):
             ttk.Label(an, text=lab).grid(row=r, column=0, sticky="w", **pad)
             ttk.Entry(an, textvariable=self.var[k], width=30).grid(row=r, column=1, sticky="ew", **pad)
         pf = self._trim_row(an, 5, pad)
-        for k, text in (("partner_spacing", "Keep bodies apart"), ("partner_hands", "Join hands that nearly meet")):
+        for k, text in (("partner_spacing", "Keep bodies apart"), ("partner_hands", "Join hands that nearly meet"),
+                        ("seat_lock", "Seated stay put")):
             ttk.Checkbutton(pf, text=text, variable=self.var[k]).pack(side="left", padx=(12, 0))
         sw = ttk.Frame(an)
         sw.grid(row=6, column=0, columnspan=2, sticky="w", **pad)
@@ -2327,6 +2333,7 @@ class App(gui_builder.BuilderTab):
         for k in ("fingers", "hand_orient", "hand_contact", "foot_lock", "airborne", "preview", "blender_le",
                   "write_loose_files", "vanilla_replace", "make_zip", "partner_spacing", "partner_hands"):
             self.var[k].set(bool(j.get(k)))
+        self.var["seat_lock"].set(bool(j.get("seat_lock", True)))
         self.var["loop_blend"].set(float(j.get("loop_blend", 0.5)))
         import skeletons
         sk = j.get("skeleton") or {}
@@ -2436,7 +2443,7 @@ class App(gui_builder.BuilderTab):
         j["trim_end"] = float(self.var["trim_end"].get() or 0)
         j["bodies"] = [b for b in ("male", "female") if self.var[b].get()]
         for k in ("fingers", "hand_orient", "hand_contact", "foot_lock", "airborne", "preview", "blender_le",
-                  "write_loose_files", "vanilla_replace", "make_zip", "partner_spacing", "partner_hands"):
+                  "write_loose_files", "vanilla_replace", "make_zip", "partner_spacing", "partner_hands", "seat_lock"):
             j[k] = bool(self.var[k].get())
         j["loop_blend"] = round(float(self.var["loop_blend"].get()), 2)
         j["level"] = self.level_choice

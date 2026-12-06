@@ -452,6 +452,60 @@ def foot_lock_offsets(wp, contact, idx, smooth_sigma=1.5):
     return off
 
 
+# seated people keep their seat (Russ, 2026-12-05: a couple sits still on the grass, but when she leans her head on his
+# shoulder the tracker's distance to her changes and her whole body slid 25-30 cm back). In a scene each person's
+# place comes from FAB's camera translation; while someone sits on the ground, the lower body (pelvis, legs, feet)
+# is held on one spot (the median of that sitting stretch); the upper body still moves as tracked.
+SEAT_BASE = ("NPC Pelvis [Pelv]", "NPC L Thigh [LThg]", "NPC R Thigh [RThg]", "NPC L Calf [LClf]",
+             "NPC R Calf [RClf]", "NPC L Foot [Lft ]", "NPC R Foot [Rft ]")
+SEAT_ON, SEAT_OFF = 0.35, 0.45     # pelvis height / standing pelvis height: below ON = seated, above OFF = up again
+
+
+def seat_hold(wp, idx, rest_wp, fps, fade=0.4, min_len=0.5, smooth_sigma=2.0):
+    """(T, 2) horizontal COM correction that keeps a seated person's lower body on one spot, and the number of
+    seated frames. wp: world positions with the ground snap applied. A sitting stretch shorter than min_len seconds
+    is left alone; the hold fades in / out over `fade` seconds where the person sits down or gets up (not at the
+    clip's own start / end)."""
+    T = len(wp)
+    pel = idx.get("NPC Pelvis [Pelv]")
+    base_ids = [idx[n] for n in SEAT_BASE if n in idx]
+    if pel is None or T < 2:
+        return np.zeros((T, 2)), 0
+    floor = min(rest_wp[idx[f], 2] for f in FEET if f in idx)
+    stand = max(1e-6, rest_wp[pel, 2] - floor)
+    ratio = (wp[:, pel, 2] - floor) / stand
+    seated = planted_mask(1.0 - ratio, on=1.0 - SEAT_ON, off=1.0 - SEAT_OFF)
+    base = wp[:, base_ids, :2].mean(1)
+    corr, w = np.zeros((T, 2)), np.zeros(T)
+    nf = max(1, int(round(fade * fps)))
+    f = 0
+    while f < T:
+        if not seated[f]:
+            f += 1
+            continue
+        a = f
+        while f < T and seated[f]:
+            f += 1
+        b = f
+        if b - a < min_len * fps:
+            continue
+        corr[a:b] = np.median(base[a:b], 0) - base[a:b]
+        ww = np.ones(b - a)
+        if a > 0:
+            ww = np.minimum(ww, np.arange(1, b - a + 1) / nf)
+        if b < T:
+            ww = np.minimum(ww, np.arange(b - a, 0, -1) / nf)
+        w[a:b] = np.clip(ww, 0, 1)
+    out = corr * w[:, None]
+    if smooth_sigma > 0 and out.any():
+        r = int(3 * smooth_sigma)
+        k = np.exp(-0.5 * (np.arange(-r, r + 1) / smooth_sigma) ** 2)
+        k /= k.sum()
+        pad = np.pad(out, ((r, r), (0, 0)), mode="edge")
+        out = np.stack([np.convolve(pad[:, i], k, mode="valid") for i in range(2)], 1)
+    return out, int((w > 0).sum())
+
+
 def airborne_lift(dz_snap, cam_t, contact, cam_to_world, max_lift=60.0):
     """Extra COM height when no foot is planted (jumps), else 0.
     e(t) = FAB's root height (camera translation -> Skyrim world, in units) minus the feet-on-floor height.
@@ -1042,11 +1096,13 @@ def pair_scene(pkl, people, skel_xml, smooth_sigma=2.0, level="auto"):
 
 def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airborne=True, hand_ik=True,
              hands_pkl=None, shoulder_lift=True, hand_orient=True, body="male", ua_twist=True, tweaks=None,
-             person=None, scene=None, posture="performer", level="auto"):
+             person=None, scene=None, posture="performer", level="auto", seat_lock=True):
     """posture: "performer" (a person acting the part: the skeleton keeps its own build, e.g. a werewolf's hunch) or
     "creature" (the video shows the creature itself: spine, neck and feet follow the video too; CREATURE_ALIGN).
     scene: from pair_scene() for a multi-person (OStim) scene: shared level/heading and this person's position
-    relative to the scene centre (person must be one of the scene's people). None = one person, in place."""
+    relative to the scene centre (person must be one of the scene's people). None = one person, in place.
+    seat_lock (scenes): a person sitting on the ground keeps the seat (seat_hold) instead of sliding with the
+    tracker's distance estimate."""
     names, parents, rest_t, rest_q = load_skeleton_rest(skel_xml)
     idx = {n: i for i, n in enumerate(names)}
     B = len(names)
@@ -1144,6 +1200,14 @@ def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airbor
         seat = seat + rise
     info_seat = (int((seat > 0).sum()), float(seat.max())) if seat.max() > 0 else None
     loc_t[:, idx["NPC COM [COM ]"], 2] += dz
+    seat_report = "off" if scene is None or not seat_lock else "not seated"
+    if scene is not None and seat_lock:
+        wp2, _ = fk_world(names, parents, loc_t, loc_q)
+        hold, n_seat = seat_hold(wp2, idx, rest_wp, fps_in)
+        if n_seat:
+            loc_t[:, idx["NPC COM [COM ]"], :2] += hold
+            seat_report = (f"seated {n_seat} of {T} frames: kept on the seat (slide removed: up to "
+                           f"{np.linalg.norm(hold, axis=1).max() * CM_PER_UNIT:.0f} cm)")
     floor_report = hand_floor(names, parents, loc_t, loc_q, idx)
 
     # contact IK: hands that touch the head land on the Skyrim head (scale = body height ratio)
@@ -1183,6 +1247,7 @@ def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airbor
                 max_lift=float(lift.max().round(1)),
                 level=level_src,
                 hands_on_floor={s: f"{n} frames, up to {c:.0f} cm" for s, (n, c) in floor_report.items()} or "no",
+                seat_hold=seat_report,
                 seated=(f"body lifted onto the ground in {info_seat[0]} frames (up to {info_seat[1]:.1f} units)"
                         if info_seat else "no"),
                 hand_head_ik={s: f"max weight {w:.2f}, {n} frames > 0.5" for s, (w, n) in ik_report.items()},

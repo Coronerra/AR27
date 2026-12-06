@@ -346,8 +346,13 @@ The animation files are named by **actor number and sex**, for example `MyScene_
 you can always see who is who.
 
 **Partners that touch.** The tracker sees each person on their own from one camera, so it has to guess how far apart
-people are toward or away from the camera. Two options in the OStim pack tab (both on by default) fix the worst of
-it:
+people are toward or away from the camera. Three options in the OStim pack tab (all on by default) fix the worst
+of it:
+- **Seated stay put:** someone sitting on the ground keeps their seat. Hips, legs and feet stay on one spot while
+  the upper body moves as filmed (waving, leaning over, a head on a shoulder). Without it, the distance guess jumps
+  when people lean on each other, and a seated person slides away or behind their partner. Untick it only if
+  someone really scoots along the ground. The log says how much slide it removed (*actor 2: seated ... kept on the
+  seat*).
 - **Keep bodies apart:** where the guess puts two bodies inside each other (a hug, a close hold), both actors are
   pushed apart just enough that their spines never overlap. It allows for **slim** bodies only.
 - **Join hands that nearly meet:** where two actors' hands come within about 30 cm, both arms bend so the hands
@@ -602,6 +607,7 @@ previews.
 | A salute looks like a wave | Turn on *Hand orientation from FAH* |
 | Hands don't reach the head (salutes, scratching) | Turn on *Hand-to-head contact fix* |
 | Feet slide while standing | Turn on *Lock planted feet* |
+| A seated couple slides apart or behind each other (often when they lean together) | Keep *Seated stay put* ticked (OStim pack tab) and press Make again |
 | Jumps are flattened | Turn on *Keep jumps* |
 | The loop snaps back to the start | Raise *Loop blend*. Use 0 for one-shot animations |
 | Junk at the start or end | Use *Trim (s)* |
@@ -817,6 +823,7 @@ isn't a number, the old value comes back.
 | | Actor rows (.hkx) | One file per actor + male / female / any; *+ Add actor*, *Remove last* |
 | | Keep bodies apart | Pushes actors apart where their spines would overlap (slim bodies; fine-tune with OStim's Align menu) |
 | | Join hands that nearly meet | Bends both arms so hands that come within ~30 cm meet |
+| | Seated stay put | People sitting on the ground keep their seat (hips, legs, feet), so they don't slide when they lean on each other |
 | Studio (tab) | For: / Mirror L / R / Show fingers / Reset all | Which tab *Make again* re-runs; mirrored left/right changes; finger rows; all sliders to 0 |
 | | Adjustment / + Add range / Remove | Edit the whole clip or a time range; add or delete a range |
 | | From / To / Fade, Set From / Set To | The range's times in seconds (or the 3D preview's current time); fade = ease in and out |
