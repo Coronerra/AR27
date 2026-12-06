@@ -579,6 +579,10 @@ A mod is made to be shared, so AR27 keeps everything that could point back to yo
 - **Kept on your PC, in the work folder** `<output folder>\_vid2hkx_work\<animation name>\`: `job.json` (the video's path, which
   contains your Windows user name), the log (paths, your PC's graphics card) and the preview videos (they show
   the frames of your video). Delete that folder whenever you like; AR27 only re-tracks the video next time.
+- **The window remembers your last job** (in AR27's own folder, `app	oolspp\last_job.json`): the video, the
+  folders, the names, the description, the people picks and the Studio. Press **New project** (next to *Load
+  job...*) between projects, or before you record or share your screen: every setting goes back to the default
+  and that memory is wiped. Your mods, work folders and saved job files stay; the game folders stay set.
 - **Your video's own metadata** (the phone, the date, a GPS location) is dropped from the working copy AR27 makes.
 - A mod folder made by an earlier AR27 may still hold `job.json`, the log or a preview video: the next Make into
   that folder moves them to the work folder, and the zip never includes them. Mods made before 0.0.11 keep their
@@ -608,6 +612,8 @@ previews.
 **Save job...** saves every setting to a `.json` file, so you can redo or share it later. **Load job...** brings
 the settings back. Every job also saves the `job.json` that made it in its work folder,
 `<output folder>\_vid2hkx_work\<animation name>\` (not in the mod, see *Privacy* in section 7).
+**New project** starts clean: every setting back to the default, the remembered last job wiped (it asks first;
+to keep the current job, *Save job...* before). Files you already made are not touched.
 
 <a id="the-studio"></a>
 ### The Studio: bone by bone
@@ -848,6 +854,7 @@ isn't a number, the old value comes back.
 | Buttons | Make animation / Make OAR mod / Make OStim pack / Make multi-angle pack / Build OStim pack, Cancel | Runs the open tab's job, or stops it |
 | | Which way is up? (asked at every Make from a video) | How the floor is found: *Automatic*, *Camera (as filmed)* or *Sit up straight* (section 3, step 5) |
 | | Save job... / Load job... | Saves or restores every setting (including which tab) |
+| | New project | Every setting back to the default, the remembered last job wiped (between projects, before recording your screen) |
 | | Open output folder / Open preview | After a run |
 
 ## 10. Troubleshooting
