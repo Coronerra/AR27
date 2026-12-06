@@ -60,6 +60,7 @@ wheel over it).
   hold the **middle mouse button** to slide the view.
 - **Edits apply to** the whole clip or a time range made right in the 3D view.
 - **Cut and hold**, live in the 3D view: forgot to trim? Cut it there. Hold the last pose for a camera pan.
+  **Back to start** eases the end back into the opening pose when you want a smooth loop.
 - **All bones**: pose the bones the video doesn't move (skirt, weapons, eye, wings, belly ...) on top of the
   video's motion; **Select Chain** picks a whole chain.
 - **Sway** rings: make a bone swing gently back and forth (a head turning a little while nuzzling, a nod, a foot
@@ -838,6 +839,12 @@ tab):
   the end stays put*), so the animation really ends on the moment you picked and doesn't ease back toward the
   opening pose. In game it then starts over from the beginning when it loops. Without a cut end or a hold, *Loop
   blend* works as before.
+- **Back to start** (tick box next to *breathe*): when you do want a smooth loop, tick it and the end eases
+  back into the opening pose. With *Hold last* it happens during the hold; without one, over the last half
+  second. The 3D view shows it live (*the end eases back to the start pose*). Example:
+  1. Make the animation from the video. 2. Fix it in the Studio. 3. *Cut after here* where they lean in.
+  4. *Hold last* 2 s with *breathe*. 5. Tick *Back to start*: they stay close, breathe, then settle back to
+  where they began, and the loop in game joins with no jump.
 - A hold is real animation time: add a Studio time range over it (*+ New range from here* in the 3D view) and
   pose something new there with the rings and arrows, such as a punch finished on its own.
 - Studio time ranges count on the result (after the cut and the first hold): cut first, then set your ranges.
@@ -1027,7 +1034,7 @@ isn't a number, the old value comes back.
 | | Select: Person / Bones / Chain | What a click picks: a whole character, one bone, or a bone and everything below it. **Ctrl+click** adds or removes more; one drag changes them all |
 | | All bones | Show (violet) and pose the bones the video doesn't move: skirt chains, weapons and props, the eye, pauldrons, magic nodes, item chains, wings, belly |
 | | Edits apply to / + New range from here / Start here / End here / Fade / Remove | What the rings and arrows change: the whole clip or a time range (the Studio's Adjustment list) |
-| | Length: Cut before here / Cut after here / Uncut, Hold first / last, breathe | Cut and hold, shown live in the view (the same settings as *Cut* / *Hold* under Loop blend) |
+| | Length: Cut before here / Cut after here / Uncut, Hold first / last, breathe, Back to start | Cut and hold, shown live in the view (the same settings as *Cut* / *Hold* under Loop blend); *Back to start* eases the end into the opening pose |
 | | Chain: Continue from... / Lead into... / Clear, ease ___ s | Start exactly where another animation ends / end where one starts (one file per actor); ease = how long it blends |
 | | Gold numbers (Chain row) | Where the clicked bone is at this frame, cm from the scene centre on the floor (X right, Y forward, Z up); nothing clicked: the hips and which way the person faces |
 | | Arrows | Show the move arrows instead: drag to move the whole body or a clicked knee, foot, elbow, hand, shoulder or head (cm) |
@@ -1088,7 +1095,7 @@ isn't a number, the old value comes back.
 | | Also export for Blender (LE) | 32-bit copies for the blender-hkx add-on |
 | | Loop blend | Seconds at the end blended back into the start (off while the last pose is held) |
 | | Cut (s): from / to | Keep only that part of the animation (no re-tracking); empty = all |
-| | Hold (s): first + last, breathe | Hold the first / last pose for that long (breathing gently): a longer animation |
+| | Hold (s): first + last, breathe, back to start | Hold the first / last pose for that long (breathing gently): a longer animation. *back to start*: the end eases into the opening pose (a smooth loop) |
 | | Chain: From... / Into... / Clear, ___ s | The same as the 3D view's Chain row (see *Chain animations* in section 3) |
 | 4. Manual adjustment | Partners (OStim) tab | *Adjust actor positions*: pair closer / further and sideways (actors 1-2), then for the actor picked in the list (1-4) X left / right, Y away / toward the camera, Z down / up (cm); *Reset to 0*. The section scrolls (scroll bar or mouse wheel) when your screen is too short for it |
 | | Male / Female tabs | Shoulder height at rest, Shoulder lift when arms go up, Upper-arm twist smoothing, Max finger bend, *Reset to ... preset* (hover any slider for help) |
