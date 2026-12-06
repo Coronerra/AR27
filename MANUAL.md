@@ -579,7 +579,7 @@ A mod is made to be shared, so AR27 keeps everything that could point back to yo
 - **Kept on your PC, in the work folder** `<output folder>\_vid2hkx_work\<animation name>\`: `job.json` (the video's path, which
   contains your Windows user name), the log (paths, your PC's graphics card) and the preview videos (they show
   the frames of your video). Delete that folder whenever you like; AR27 only re-tracks the video next time.
-- **The window remembers your last job** (in AR27's own folder, `app	oolspp\last_job.json`): the video, the
+- **The window remembers your last job** (in AR27's own folder, `app\tools\app\last_job.json`): the video, the
   folders, the names, the description, the people picks and the Studio. Press **New project** (next to *Load
   job...*) between projects, or before you record or share your screen: every setting goes back to the default
   and that memory is wiped. Your mods, work folders and saved job files stay; the game folders stay set.
