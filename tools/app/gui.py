@@ -28,7 +28,7 @@ except Exception:  # noqa: BLE001
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 LAST_JOB = os.path.join(APP_DIR, "last_job.json")
 APP_NAME = "Coronerra's Animation Revolution (AR27)"
-APP_VERSION = "0.0.12"
+APP_VERSION = "0.1.0"
 BANNER = os.path.join(APP_DIR, "assets", "ar27_banner.jpg")
 BANNER_MAX_H = 150
 # dark theme, taken from the banner: near-black panels, AR27 cyan accent, gold for headings

@@ -51,7 +51,7 @@ Top to bottom, left to right:
 says what it does. When *4. Manual adjustment* doesn't fit on your screen, it gets a scroll bar (or use the mouse
 wheel over it).
 
-**New in 0.0.12** (details in [section 8](#8-making-it-look-better) and the [reference](#9-reference-every-control-in-the-window)):
+**New in 0.1.0** (details in [section 8](#8-making-it-look-better) and the [reference](#9-reference-every-control-in-the-window)):
 - **Edit animation** tab: change an animation you already have, no video needed.
 - **New from scratch** and **pose keys**: no video, no file. Start standing, from the game's T-pose or from a pose in
   a file; pose the bones at a moment, say when the move starts, and AR27 fills in a natural motion.
@@ -103,7 +103,7 @@ wheel over it).
 | **Chain** | Two animations joined so the second starts exactly where the first ends |
 | **Work folder** | `_vid2hkx_work`, next to your mods: AR27's notes and previews for each job. Never part of the mod |
 
-> AR27 is in **alpha**. Results are a good starting point, not a finished animation. Please report what works and
+> Results are a good starting point, not a finished animation. Please report what works and
 > what doesn't.
 
 > **System requirements:** an **NVIDIA GPU with CUDA** and **at least 12 GB of GPU memory (VRAM)**. A 6-second
