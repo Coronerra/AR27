@@ -18,6 +18,37 @@ You don't need to read this whole manual. For your first animation, read just th
 Everything else is for later: more people, OStim scenes, beasts, fine-tuning. Stuck? See
 [section 10, Troubleshooting](#10-troubleshooting).
 
+**I want to...**
+
+| I want to... | Open this tab | Read |
+|---|---|---|
+| Turn a video of one person into a new standing idle (the easiest first try) | **OAR mod** | [Section 3](#3-your-first-animation-an-idle-replacer) |
+| Get just the animation file from a video | **Animation** | [Section 3](#3-your-first-animation-an-idle-replacer) (step 1) |
+| Change an animation I already have (no video) | **Edit animation** | [Edit an animation](#edit-an-animation-you-already-have) |
+| Make an animation with no video and no file (pose it by hand) | **Edit animation**, *New from scratch...* | [From scratch](#make-a-new-animation-from-scratch-pose-keys) |
+| Make a scene for two (or up to four) people from a video | **OStim pack** | [Section 5](#5-ostim-scenes-1-to-4-people) |
+| Make two scenes that follow each other smoothly | Any tab, *Chain* | [Chain animations](#chain-animations-start-exactly-where-another-one-ends) |
+| Fix one bone, a lean, or someone sliding | **Studio** + *3D preview...* | [The Studio](#the-studio-bone-by-bone) |
+| Put my scenes into my own OStim pack with a menu | **Pack builder** | [Pack builder](#building-a-real-ostim-pack-the-pack-builder) |
+| Start over with a clean window | *New project* (or *Factory reset...*) | [Section 8](#8-making-it-look-better) |
+
+### The window at a glance
+
+Top to bottom, left to right:
+- **The tabs** (top left): one tab per kind of job. Pick one, then fill it in from top to bottom.
+- **1. Video and output:** your video and where AR27 saves what it makes.
+- **2. (the tab's own settings)** and **3. Options:** what to make, and how. The defaults are good to start with.
+- **The button bar:** the big **Make ...** button runs the job (its name changes with the tab), *Cancel* stops it.
+  Next to it: *Use the Studio*, *Save job...* / *Load job...*, *New project*, *Factory reset...*, and after a run
+  *Open preview* / *Open output folder*.
+- **The line under the buttons** says what AR27 is doing right now.
+- **4. Manual adjustment** (bottom left): body sliders (shoulders, fingers) and the OStim partners' positions.
+- **Log** (bottom middle): every step and every warning, in words.
+- **Who to convert** (right): the video, with a box around each person AR27 found. Pick people here.
+- **This PC** (bottom right): how hard your graphics card and memory are working.
+
+Hover the mouse over almost anything and a small help box explains it.
+
 **New in 0.0.12** (details in [section 8](#8-making-it-look-better) and the [reference](#9-reference-every-control-in-the-window)):
 - **Edit animation** tab: change an animation you already have, no video needed.
 - **New from scratch** and **pose keys**: no video, no file. Start standing, from the game's T-pose or from a pose in
@@ -56,6 +87,18 @@ Everything else is for later: more people, OStim scenes, beasts, fine-tuning. St
 | **OStim** | A mod for scenes with two or more characters together |
 | **Output folder** | The folder where AR27 saves what it makes |
 | **Tracking** | AR27 watching the video and working out how the body moves. The slow part, done once per video |
+| **Make** | The big button that runs the job. A second Make of the same video takes seconds (the tracking is kept) |
+| **Bone** | One moving part of the skeleton (a thigh, a forearm, a finger). An animation says how every bone moves |
+| **Actor** | One person in an OStim scene. Actor 1, actor 2 ... (men first) |
+| **Studio** | The tab for fixing an animation bone by bone, with sliders |
+| **3D view** (3D preview) | A window that plays your animation on a 3D skeleton or body. Changes show at once. Open it with *3D preview...* on the Studio tab |
+| **Rings / arrows** | Coloured handles in the 3D view. Drag a **ring** to turn a bone or a body, an **arrow** to move it |
+| **Timeline** / **scrub** | The bar under the 3D view showing time. To scrub is to drag along it to a moment |
+| **Frame** | One still picture of an animation; there are many per second, like in a video |
+| **Loop** | An animation that starts again when it ends (an idle). *Loop blend* smooths the jump from end to start |
+| **Pose key** | A pose you set at a moment in time. AR27 fills in the motion between keys |
+| **Chain** | Two animations joined so the second starts exactly where the first ends |
+| **Work folder** | `_vid2hkx_work`, next to your mods: AR27's notes and previews for each job. Never part of the mod |
 
 > AR27 is in **alpha**. Results are a good starting point, not a finished animation. Please report what works and
 > what doesn't.
@@ -673,6 +716,7 @@ A mod is made to be shared, so AR27 keeps everything that could point back to yo
   folders, the names, the description, the people picks and the Studio. Press **New project** (next to *Load
   job...*) between projects, or before you record or share your screen: every setting goes back to the default
   and that memory is wiped. Your mods, work folders and saved job files stay; the game folders stay set.
+  *Factory reset...* also deletes the program's own cache and the *New from scratch* starting poses (section 8).
 - **Your video's own metadata** (the phone, the date, a GPS location) is dropped from the working copy AR27 makes.
 - A mod folder made by an earlier AR27 may still hold `job.json`, the log or a preview video: the next Make into
   that folder moves them to the work folder, and the zip never includes them. Mods made before 0.0.11 keep their
@@ -718,6 +762,15 @@ mod, work folder and saved job you made. It waits if something is still running.
 The **Studio** tab fixes what the video can't: a person whose shoulders need a different angle than the sliders
 give, or a rider filmed on a broad draught horse whose legs are spread too wide for a slimmer Skyrim horse, so the
 knees need to come together.
+
+This part is long because the Studio does a lot. **You don't need all of it.** Read the four steps just below,
+then jump to what you need:
+- turn a bone or a body with the mouse: *The rings*; move it: *The arrows*;
+- fix only part of the clip: *Edits apply to*;
+- shorter or longer: *Cut and hold*;
+- a head nodding, a foot tapping: *Sway*;
+- skirts, wings, weapons: *All bones*;
+- made a mistake: *Undo / Redo* (Ctrl+Z).
 
 1. Make the animation (or OStim pack) once in its own tab and look at the preview or the game.
 2. Open the **Studio** tab. It shows **"For: <tab>"**, the tab you came from. Tick **Use the Studio** (in the button
@@ -933,7 +986,8 @@ opening another job, *New project* or *New from scratch* starts a fresh history.
 
 *Reset all* puts every slider back to 0. The Studio's values are saved in the job (`job.json`, *Save job*). Untick
 *Use the Studio* to make the animation exactly as tracked again. The arm twist bones are recalculated after the
-Studio, so the skin follows. For changes in only part of a clip, or anything more detailed, use Blender (below).
+Studio, so the skin follows. For changes in only part of a clip, use a time range (above); for anything the Studio
+can't do, use Blender (below).
 
 For detailed work, enable *Also export for Blender (LE)* and fine-tune in Blender (experimental; see the
 README).
@@ -1028,11 +1082,11 @@ isn't a number, the old value comes back.
 | Who to convert | Preview and slider | The video, with a numbered box for every person after tracking |
 | | Click a box / Clear choice | Picks who is converted (gold box) |
 | | Tick boxes, All / None | Leave people out (unticked people are ignored in every tab) |
-| Banner | WARNING button (left) / Version (right) | The disclaimer and a warning about malware in mods, with sources ([Disclaimer and warning](#disclaimer-and-warning)); the program's version |
-| This PC | GPU memory / GPU load / RAM | Live use of the whole PC, every second (green; orange above 80%, red above 95%) |
 | | M / F / – buttons | OStim scenes: marks each person male or female, or leaves them out |
 | | Person ... is [ ] | Camera angles, cameras 2-5: which person from the first video this is |
 | | actor / any sex | OStim scenes: the person's actor number (men first) and whether either sex can play the role |
+| Banner | WARNING button (left) / Version (right) | The disclaimer and a warning about malware in mods, with sources ([Disclaimer and warning](#disclaimer-and-warning)); the program's version |
+| This PC | GPU memory / GPU load / RAM | Live use of the whole PC, every second (green; orange above 80%, red above 95%) |
 | Buttons | Make animation / Make OAR mod / Make OStim pack / Make multi-angle pack / Build OStim pack, Cancel | Runs the open tab's job, or stops it |
 | | Which way is up? (asked at every Make from a video) | How the floor is found: *Automatic*, *Camera (as filmed)* or *Sit up straight* (section 3, step 5) |
 | | Save job... / Load job... | Saves or restores every setting (including which tab) |
@@ -1050,10 +1104,10 @@ report a problem: it shows how close your PC came to its limits.
 
 | What you see | What to do |
 |---|---|
-| "Windows refused to start..." or "Access is denied" on the first run | Your antivirus is scanning the newly installed programs. Wait a minute, or allow the AR27 folder, then press Process again |
+| "Windows refused to start..." or "Access is denied" on the first run | Your antivirus is scanning the newly installed programs. Wait a minute, or allow the AR27 folder, then press the **Make ...** button again |
 | "Path too long" | Pick a shorter output folder, such as `D:\AR27mods` |
-| It stops and asks you to pick a person, or to mark M / F | That's expected (sections 4 and 5). Make the choice and press Process again |
-| "a bone jumps ... degrees in one frame ... not exporting" | The tracker flipped a limb. Trim out that part of the clip, or use a clearer video. If the bone is a finger (`Finger` in its name), you can also untick *Fingers*. AR27 already ignores brief glimpses of hidden hands, so this is now rare |
+| It stops and asks you to pick a person, or to mark M / F | That's expected (sections 4 and 5). Make the choice and press the **Make ...** button again |
+| "a bone jumps ... degrees in one frame ... not exporting" | The tracker flipped a limb. Trim out that part of the clip, or use a clearer video. If the bone is a finger (`Finger` in its name), you can also untick *Track fingers (FAH)*. AR27 already ignores brief glimpses of hidden hands, so this is now rare |
 | "person N is only visible in ...% of the clip: hidden (probably behind someone) ..." | They are hidden for too long (section 4, "When someone is hidden"). Use a clip or camera angle where everyone stays in view, trim the clip, or mark them **–** |
 | A two-person video shows 3 people | Made with an older AR27: one person hid behind the other and came back as a "new" person. Update AR27 and process again (the tracking is reused) |
 | "OStim puts men first" | Give the men the lowest actor numbers |

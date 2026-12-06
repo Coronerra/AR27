@@ -4,7 +4,7 @@
 
 # Coronerra's Animation Revolution (AR27)
 
-**Turn a video of a person into a Skyrim SE/AE animation.** Drop in a clip, press *Process video*, and get a
+**Turn a video of a person into a Skyrim SE/AE animation.** Drop in a clip, press *Make*, and get a
 ready-to-install Open Animation Replacer mod for male and female characters (XP32 Maximum Skeleton).
 
 - **Edit animations you already have** (no video needed): open any Skyrim animation (from your game, a mod, the
@@ -47,7 +47,7 @@ ready-to-install Open Animation Replacer mod for male and female characters (XP3
 - **Fix only part of a clip:** in the 3D view, *Edits apply to* the whole clip or a time range you make right
   there (+ New range from here): fix a drift late in a scene without touching the start
 - **New project** button: every setting back to the default and the remembered last job wiped, between projects
-  or before you record your screen
+  or before you record your screen; **Factory reset...** puts AR27 back to how it was freshly installed
 - The **Studio**: bone-by-bone X / Y / Z sliders for up to two actors (a different shoulder angle, knees together
   for a thinner horse), mirrored left / right, for the whole clip or **time ranges** that ease in and out
 - A live **3D preview** of the Studio and partner settings on **your own bodies and textures**, read from your game
