@@ -345,7 +345,16 @@ def build(plan, output_dir, pack_name, hkxc, log=print):
     with open(os.path.join(out_mod, "meta.ini"), "w", encoding="utf-8") as f:
         f.write(f"[General]\ngameName=SkyrimSE\nmodid=0\nversion=\ncomments=OStim pack built with AR27 ({prefix})\n")
     with open(os.path.join(out_mod, "pack_plan.json"), "w", encoding="utf-8") as f:
-        json.dump({"pack_name": title, **plan}, f, indent=2)
+        # privacy (2026-12-06): each source pack's own name only, never its path (it held the Windows user name)
+        safe = json.loads(json.dumps(plan))
+        for ser in safe.get("series", []):
+            for sc in ser.get("scenes", []):
+                for k in ("source", "icon"):
+                    if sc.get(k):
+                        sc[k] = os.path.basename(os.path.normpath(str(sc[k])))
+        if safe.get("hub_icon"):
+            safe["hub_icon"] = os.path.basename(os.path.normpath(str(safe["hub_icon"])))
+        json.dump({"pack_name": title, **safe}, f, indent=2)
     log(f"pack '{title}' -> {out_mod}: {len(resolved)} series, {n_scenes} scenes, {icons.n} icons, hubs "
         f"{', '.join(sorted(hubs_written.values())) or 'none'}")
     z = ostim_pack.make_mod_zip(out_mod, log)

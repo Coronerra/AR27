@@ -184,7 +184,8 @@ def write_pack(out_mod, pack, title, hkx_files, sexes, length, convert, work, so
              f"OStim has no standing idle for this cast ({', '.join(codes)}), so there is no AR27 menu entry: "
              f"start the scene by its id, {pack}.")
     readme = [mod, "=" * len(mod), "",
-              f"OStim test pack made with AR27 on {datetime.date.today()} ({source_note}).",
+              f"OStim test pack made with AR27 on {datetime.date.today()}"
+              + ("" if source_note == "made with AR27" else f" ({source_note})") + ".",
               f"Scene id: {pack}   (file: SKSE/Plugins/OStim/scenes/AR27/{pack}.json)",
               "Actors: " + ", ".join(f"actor {a + 1} = {'any sex' if any_sex[a] else s} ({files[a]})"
                                      for a, s in enumerate(sexes)),
@@ -304,7 +305,7 @@ def test_pack_from_hkx(files, sexes, scene_name, output_dir, hkxc, mod_name=None
     os.makedirs(out_mod, exist_ok=True)
     res = write_pack(out_mod, pack, scene_name, ready, [sexes[i] for i in order], length,
                      lambda x, h: _hkxc(hkxc, x, h, "amd64"), work,
-                     "made with AR27 (Pack builder)", tags_extra=("testpack",),
+                     "made with AR27", tags_extra=("testpack",),
                      intent=intent, description=description)
     log(f"test pack '{pack}' -> {out_mod}" + ("" if res["ostim_hub"] else
                                               " (no AR27 menu entry for this cast: start it by id)"))

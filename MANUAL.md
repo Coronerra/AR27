@@ -663,7 +663,8 @@ Rules the builder checks for you:
 - Clothes stay on and the scenes keep the OStimNet intent and description they were made with.
 - There is **no climax or orgasm button**: AR27 packs are not adult content (see section 12).
 
-Your plan is saved with the job (*Save job...*), and every built pack has a `pack_plan.json`. A built pack can also
+Your plan is saved with the job (*Save job...*), and every built pack has a `pack_plan.json` (the scene packs by
+name only, never the folders they were in). A built pack can also
 be used as a source in a new pack.
 
 ## 7. Putting it in the game
@@ -711,7 +712,10 @@ A mod is made to be shared, so AR27 keeps everything that could point back to yo
   never the video's file name. A video called "Smith family Christmas.mp4" gives no hint of that. Names you
   type yourself are used as you type them.
 - **The mod folder and its zip hold only game files:** the animations (.hkx: bone movements only, no picture,
-  no file names, no dates), the behaviour and scene files, meta.ini and a short README with the date it was made.
+  no file names, no dates), the behaviour and scene files, meta.ini and a short README that says only *made with
+  AR27*, the date, and how to install it. Nothing in a mod names the programs AR27 uses inside or says it was
+  made from a video. (AR27's own licence rules, such as non-commercial use, are in this manual and on its
+  download pages, not in the mods.)
 - **Kept on your PC, in the work folder** `<output folder>\_vid2hkx_work\<animation name>\`: `job.json` (the video's path, which
   contains your Windows user name), the log (paths, your PC's graphics card) and the preview videos (they show
   the frames of your video). Delete that folder whenever you like; AR27 only re-tracks the video next time.

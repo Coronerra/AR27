@@ -1101,13 +1101,13 @@ class Job:
 
     @staticmethod
     def _licence_lines(j):
-        """The README's licence note: an edited animation is the original author's work; a video's is FAB/FAH's."""
+        """The README's note. An edited animation: the original author's work (their permission to share). From a
+        video: nothing (Russ, 2026-12-06: the licence and notice live in AR27, on GitHub and on Nexus, "but not in the
+        produced packs"; nothing in a mod names the trackers or says it came from a video)."""
         if j.get("output") == "edit":
             return ["Edited with AR27 from an existing animation. The original animation belongs to its author: you need",
                     "their permission to share or upload this edited version."]
-        return ["Licences: animations generated with FAB/FAH model outputs, which are licensed for research and",
-                "NON-COMMERCIAL use only. Don't sell or paywall this. No adult content. You must have the rights",
-                "to the source video and consent from the people in it."]
+        return []
 
     def _finish_plain(self, j, built, out_mod, work, mod, anim, t0):
         """Animation tab: plain .hkx files (<anim>_male.hkx / _female.hkx) in the output folder, optionally also
@@ -1250,12 +1250,9 @@ class Job:
             out_mod, pack, title, hkx_files, [sex[pid] for pid in order], built[0][1]["duration"],
             lambda x, h: self._run([self.cfg["hkxc"], "convert", "-i", x, "-o", h, "-v", "amd64"], self._env(),
                                    "convert"),
-            work, "made with AR27", tags_extra=("fromvideo",),
+            work, "made with AR27",                        # no "fromvideo" tag: nothing about the source (privacy)
             intent=j.get("ostim_intent", "platonic"), description=j.get("ostim_description", ""),
-            any_sex=[bool((j.get("person_any") or {}).get(str(pid))) for pid in order],
-            readme_extra=("", "Licences: animations generated with FAB/FAH model outputs, which are licensed for "
-                          "research and", "NON-COMMERCIAL use only. Don't sell or paywall this. You must have the "
-                          "rights to the source video", "and consent from the people in it."))
+            any_sex=[bool((j.get("person_any") or {}).get(str(pid))) for pid in order])
         self.result.update(hkx=res["hkx"], ostim_hub=res["ostim_hub"])
         if j.get("blender_le"):
             self._run([sys.executable, "-I", os.path.join(TOOLS, "blender", "export_for_blender.py"),
@@ -1270,7 +1267,7 @@ class Job:
 
     def _write_oar_configs(self, oar_root, sub, mod, anim, j):
         with open(os.path.join(oar_root, "config.json"), "w", encoding="utf-8") as f:
-            json.dump({"name": mod, "author": "vid2hkx", "description": f"Made with vid2hkx from a video ({anim})."}, f,
+            json.dump({"name": mod, "author": "AR27", "description": f"Made with AR27 ({anim})."}, f,
                       indent=4)
         player = {"condition": "IsActorBase", "requiredVersion": "1.0.0.0",
                   "Actor base": {"pluginName": "Skyrim.esm", "formID": "7"}}
@@ -1288,7 +1285,10 @@ class Job:
                  "Install: install this folder with your mod manager, then RUN PANDORA (or Nemesis) and restart.",
                  "Requires: Skyrim SE/AE, XP32 Maximum Skeleton (XPMSSE), Open Animation Replacer.", ""]
         lines += self._licence_lines(j)
-        with open(os.path.join(out_mod, "README_vid2hkx.txt"), "w", encoding="utf-8") as f:
+        old = os.path.join(out_mod, "README_vid2hkx.txt")       # its name before 0.1.0: replaced
+        if os.path.exists(old):
+            os.remove(old)
+        with open(os.path.join(out_mod, "README_AR27.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
         with open(os.path.join(out_mod, "meta.ini"), "w", encoding="utf-8") as f:
-            f.write(f"[General]\ngameName=SkyrimSE\nmodid=0\nversion=\ncomments=Made with vid2hkx ({anim})\n")
+            f.write(f"[General]\ngameName=SkyrimSE\nmodid=0\nversion=\ncomments=Made with AR27 ({anim})\n")
