@@ -696,8 +696,10 @@ tab):
   last pose after it ends (right box). **breathe** (on by default) lets the chest rise and fall gently, so a long
   hold doesn't look like a statue.
 - Example: a couple sits, she nuzzles into him, then sits back up. Cut the end where she is still nuzzled
-  (*Cut end here*), Hold last 20 s: she stays cuddled while you pan the game camera out. For a shot like that,
-  set *Loop blend* to 0, or the last half second eases back to the start.
+  (*Cut end here*), Hold last 20 s: she stays cuddled while you pan the game camera out.
+- **Cut and hold work together:** cut first, then hold; the hold repeats the pose where you cut. Holding the last
+  pose turns *Loop blend* off by itself (the 3D view says *loop blend off: the end stays put*), so the end doesn't
+  ease back toward the opening pose. Without a hold, *Loop blend* works as before.
 - A hold is real animation time: add a Studio time range over it (*+ New range from here* in the 3D view) and
   pose something new there with the rings and arrows, such as a punch finished on its own.
 - Studio time ranges count on the result (after the cut and the first hold): cut first, then set your ranges.
@@ -907,7 +909,7 @@ isn't a number, the old value comes back.
 | | Keep jumps | Lets the body leave the ground when no foot is planted |
 | | Make a preview video | The video next to the skeleton, front and side |
 | | Also export for Blender (LE) | 32-bit copies for the blender-hkx add-on |
-| | Loop blend | Seconds at the end blended back into the start |
+| | Loop blend | Seconds at the end blended back into the start (off while the last pose is held) |
 | | Cut (s): from / to | Keep only that part of the animation (no re-tracking); empty = all |
 | | Hold (s): first + last, breathe | Hold the first / last pose for that long (breathing gently): a longer animation |
 | 4. Manual adjustment | Partners (OStim) tab | *Adjust actor positions*: pair closer / further and sideways (actors 1-2), then for the actor picked in the list (1-4) X left / right, Y away / toward the camera, Z down / up (cm); *Reset to 0* |
