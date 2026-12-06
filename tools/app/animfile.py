@@ -147,3 +147,24 @@ def new_anim(kind, skel_xml, seconds, out_xml, src=None, frame="first", hkxc=Non
     os.makedirs(os.path.dirname(os.path.abspath(out_xml)), exist_ok=True)
     rt.write_anim(out_xml, t, q, fps)
     return out_xml
+
+
+# Chaining (Russ, 2026-12-05: "chain animations ... line up the second clip with those coordinates exact"): the first
+# or last pose of another animation, which the next / previous clip is aligned to (adjust.apply_chain).
+_POSES = {}
+
+
+def pose_of(path, skel_xml, hkxc, work, last=True):
+    """The last (or first) pose of an animation file: dict(name, names, t (B, 3), q (B, 4) xyzw), read once per
+    file version."""
+    path = os.path.abspath(path)
+    key = (path, os.path.getmtime(path), skel_xml, bool(last))
+    if key not in _POSES:
+        a = read(path, skel_xml, hkxc, work)
+        f = a["frames"] - 1 if last else 0
+        _POSES[key] = dict(name=os.path.basename(path), names=list(a["names"]),
+                           t=np.asarray(a["t"][f], float).copy(),
+                           q=np.stack([a["q"][b][f].as_quat() for b in range(len(a["names"]))]))
+        if len(_POSES) > 16:
+            _POSES.pop(next(iter(_POSES)))
+    return _POSES[key]

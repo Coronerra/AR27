@@ -417,8 +417,14 @@ class App(gui_builder.BuilderTab):
         for k in ("cut_start", "cut_end", "hold_start", "hold_end"):
             self.var[k] = tk.StringVar(value="")
         self.var["hold_breathe"] = tk.BooleanVar(value=True)
-        for k in ("cut_start", "cut_end", "hold_start", "hold_end", "hold_breathe"):   # the 3D view shows them live
+        for k in ("chain_from", "chain_into"):           # chaining: files, "|" between them (one per actor)
+            self.var[k] = tk.StringVar(value="")
+        self.var["chain_blend"] = tk.StringVar(value="0.5")   # seconds it eases from / into the other pose
+        for k in ("cut_start", "cut_end", "hold_start", "hold_end", "hold_breathe", "chain_from", "chain_into",
+                  "chain_blend"):
             self.var[k].trace_add("write", lambda *_a: self._preview_dirty())
+        for k in ("chain_from", "chain_into"):
+            self.var[k].trace_add("write", self._chain_note)
         self._length_rows(op, nr + 3)
         op.columnconfigure((0, 1), weight=1)
         self._build_tab_edit(self.page_mid["edit"], pad)
@@ -738,6 +744,32 @@ class App(gui_builder.BuilderTab):
         cb = ttk.Checkbutton(sub, text="breathe", variable=self.var["hold_breathe"])
         cb.pack(side="left", padx=(2, 0))
         Tooltip(cb, hold_tip)
+        # Chain (Russ, 2026-12-05): line this animation up with the one before / after it, exactly
+        chain_tip = ("Chain animations (e.g. a wave, then the pull into a cuddle as the next OStim scene). "
+                     "'From...': pick the animation that plays before this one (an OStim scene: one file per actor, "
+                     "in actor order); this one then starts exactly where it ends: every bone, position and turn. "
+                     "'Into...': the one that plays after; this one ends exactly where it starts. The people are "
+                     "moved and turned on the floor to meet it, then ease in / out over half a second. Turns the "
+                     "Loop blend off. Each Make also writes a pose report (every bone's exact position, first and "
+                     "last frame) into the work folder.")
+        ch = ttk.Frame(g)
+        ch.grid(row=3, column=0, columnspan=4, sticky="w", pady=(2, 0))
+        l0 = ttk.Label(ch, text="Chain:")
+        l0.pack(side="left")
+        for text, which in (("From...", "from"), ("Into...", "into"), ("Clear", "clear")):
+            b = ttk.Button(ch, text=text, width=len(text) + 1, command=lambda w=which: self._chain_pick(w))
+            b.pack(side="left", padx=(2, 0))
+            Tooltip(b, chain_tip)
+        e = ttk.Entry(ch, textvariable=self.var["chain_blend"], width=4)
+        e.pack(side="left", padx=(4, 0))
+        ttk.Label(ch, text="s").pack(side="left")
+        Tooltip(e, "Ease (seconds): how long this animation takes to blend from the other one's pose (and into the "
+                   "next one's). Longer = softer when the two put the people in different places. Default 0.5.")
+        Tooltip(l0, chain_tip)
+        note = ttk.Label(g, text="", style="Dim.TLabel")
+        note.grid(row=4, column=0, columnspan=4, sticky="w")
+        self._chain_notes = getattr(self, "_chain_notes", []) + [note]
+        self._chain_note()
 
     def _trim_row(self, parent, row, pad):
         ttk.Label(parent, text="Trim (s): start").grid(row=row, column=0, sticky="w", **pad)
@@ -1679,7 +1711,8 @@ class App(gui_builder.BuilderTab):
                                                    j,
                                                    title=f"{APP_NAME}: edit {os.path.basename(j['source_anim'])}",
                                                    on_pick=self._studio_pick, on_rotate=self._studio_rotate,
-                                                   on_adjust=self._p3d_adjust, length_vars=self._length_vars())
+                                                   on_adjust=self._p3d_adjust, length_vars=self._length_vars(),
+                                                   chain_poses=self._chain_view_poses)
                 self._studio_refresh_combo()
             except Exception as e:  # noqa: BLE001
                 messagebox.showerror("AR27", f"The 3D view could not open: {e}")
@@ -1720,7 +1753,8 @@ class App(gui_builder.BuilderTab):
             self.p3d = preview3d.PreviewWindow(self.root, data, rest, j,
                                                title=f"{APP_NAME}: 3D preview",
                                                on_pick=self._studio_pick, on_rotate=self._studio_rotate,
-                                               on_adjust=self._p3d_adjust, length_vars=self._length_vars())
+                                               on_adjust=self._p3d_adjust, length_vars=self._length_vars(),
+                                               chain_poses=self._chain_view_poses)
             self._studio_refresh_combo()
         except Exception as e:  # noqa: BLE001
             messagebox.showerror("vid2hkx", f"The 3D preview could not open: {e}")
@@ -1964,8 +1998,60 @@ class App(gui_builder.BuilderTab):
             self.p3d.show_adjust(vals, self.studio_sel,
                                  self.studio_ranges[self.studio_sel] if self.studio_sel >= 0 else None)
 
+    # Chaining (Russ, 2026-12-05: "chain animations ... line up the second clip with those coordinates exact")
+    def _chain_pick(self, which):
+        """From... / Into... / Clear: the animation(s) this one continues or leads into. Returns the message."""
+        if which == "clear":
+            self.var["chain_from"].set("")
+            self.var["chain_into"].set("")
+            msg = "Chain cleared: this animation stands on its own again."
+        else:
+            import animfile
+            scene = self._job_mode() == "ostim"
+            title = ("The animation that plays BEFORE this one" if which == "from" else
+                     "The animation that plays AFTER this one") + (" (one file per actor)" if scene else "")
+            parent = self.p3d.top if getattr(self, "p3d", None) is not None and self.p3d.alive() else self.root
+            ps = filedialog.askopenfilenames(parent=parent, title=title, filetypes=animfile.TYPES)
+            if not ps:
+                return None
+            ps = sorted(ps, key=lambda p: os.path.basename(p).lower())     # an OStim scene's _A0, _A1 ... in order
+            self.var["chain_" + which].set("|".join(ps))
+            names = ", ".join(os.path.basename(p) for p in ps)
+            msg = (f"Starts exactly where {names} ends" if which == "from" else
+                   f"Ends exactly where {names} starts") + " (see it in the 3D view; Make to save it)."
+        self.step_lbl.config(text=msg)
+        if getattr(self, "p3d", None) is not None and self.p3d.alive():
+            self.p3d.status.config(text=msg)
+        return msg
+
+    def _chain_note(self, *_a):
+        nm = lambda k: ", ".join(os.path.basename(p) for p in self.var[k].get().split("|") if p)
+        a, b = nm("chain_from"), nm("chain_into")
+        txt = " | ".join(x for x in ((f"after {a}" if a else ""), (f"before {b}" if b else "")) if x)
+        for w in getattr(self, "_chain_notes", []):
+            if w.winfo_exists():
+                w.config(text=txt)
+
+    def _chain_view_poses(self, job):
+        """For the 3D view: (last poses of the clips before, first poses of the clips after), read once per file."""
+        import adjust
+        import animfile
+        cfg = pipeline.load_config()
+        skel = (self.p3d.data.get("skeleton") if getattr(self, "p3d", None) is not None else None) or cfg["skeleton_xml"]
+        work = os.path.join(APP_DIR, "cache", "chain")
+        out = []
+        for which, last in (("from", True), ("into", False)):
+            ps = []
+            for p in adjust.chain_files(job, which):
+                if not os.path.exists(p):
+                    raise ValueError(f"{os.path.basename(p)} isn't there any more (pick it again, or Clear)")
+                ps.append(animfile.pose_of(p, skel, cfg["hkxc"], work, last=last))
+            out.append(ps)
+        return out
+
     def _length_vars(self):
-        return {k: self.var[k] for k in ("cut_start", "cut_end", "hold_start", "hold_end", "hold_breathe")}
+        return {k: self.var[k] for k in ("cut_start", "cut_end", "hold_start", "hold_end", "hold_breathe",
+                                         "chain_from", "chain_into", "chain_blend")}   # the 3D view's rows; undo
 
     def _p3d_adjust(self, action, val):
         """The 3D view's "Edits apply to" (Russ, 2026-12-05): the same adjustments as the Studio's Adjustment row."""
@@ -1993,6 +2079,8 @@ class App(gui_builder.BuilderTab):
             self._preview_dirty()
         elif action == "remove":
             self._studio_remove_range()
+        elif action in ("chain_from", "chain_into", "chain_clear"):    # 3D view: Chain row
+            return self._chain_pick(action[6:])
         elif action in ("undo", "redo"):                  # 3D view: Undo / Redo buttons
             return self._undo_step(action == "redo")
         elif action == "get_sway":                        # 3D view: the sway timing of a (preview) actor
@@ -2776,6 +2864,10 @@ class App(gui_builder.BuilderTab):
             v = float(j.get(k) or 0)
             self.var[k].set(f"{v:g}" if v else "")
         self.var["hold_breathe"].set(bool(j.get("hold_breathe", True)))
+        import adjust
+        for k in ("from", "into"):
+            self.var["chain_" + k].set("|".join(adjust.chain_files(j, k)))
+        self.var["chain_blend"].set(f"{float(j.get('chain_blend') or adjust.CHAIN_BLEND):g}")
         self.var["loop_blend"].set(float(j.get("loop_blend", 0.5)))
         import skeletons
         sk = j.get("skeleton") or {}
@@ -2895,6 +2987,12 @@ class App(gui_builder.BuilderTab):
             except ValueError:
                 j[k] = 0.0
         j["hold_breathe"] = bool(self.var["hold_breathe"].get())
+        for k in ("chain_from", "chain_into"):
+            j[k] = [p for p in self.var[k].get().split("|") if p.strip()]
+        try:
+            j["chain_blend"] = min(5.0, max(0.05, round(float(self.var["chain_blend"].get() or 0.5), 2)))
+        except ValueError:
+            j["chain_blend"] = 0.5
         j["level"] = self.level_choice
         j["studio"] = self._studio_job()
         j["skeleton"] = self._skeleton_job()

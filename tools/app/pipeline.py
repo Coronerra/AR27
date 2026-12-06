@@ -52,6 +52,9 @@ DEFAULT_JOB = {
     "hold_start": 0.0,            # seconds the first pose is held before the motion starts
     "hold_end": 0.0,              # seconds the last pose is held after the motion ends
     "hold_breathe": True,         # breathe gently during the holds (spine), instead of a statue
+    "chain_from": [],             # animations this one continues: it starts exactly where they end (one per actor)
+    "chain_into": [],             # animations this one leads into: it ends exactly where they start
+    "chain_blend": 0.5,           # seconds the clip eases from / into their pose (adjust.apply_chain)
     "seat_lock": True,             # OStim, 2+ people: someone sitting on the ground keeps the seat (no tracker slide)
     "partner_spacing": True,       # OStim, 2+ people: keep the actors' spines from passing through each other
     "partner_hands": True,         # OStim, 2+ people: hands that nearly meet are pulled into a hold
@@ -610,6 +613,8 @@ class Job:
                 self.log(f"skeleton: {skeletons.PROFILES[skeletons.profile(j)]['label']} ({os.path.basename(skel_xml)})"
                          f", animations in {skeletons.anim_dir(j)}")
             bodies = ["beast"] if beast else (j.get("bodies") or ["male"])
+            ch_from, ch_into = self._chain_poses(j, skel_xml, work)
+            reports = []
             for bi, body in enumerate(bodies):
                 self._step(3, bi / max(1, len(bodies)))
                 tw = (j.get("tweaks") or {}).get("male" if body == "beast" else body) or {}
@@ -639,11 +644,17 @@ class Job:
                                                           skeleton=skel_xml)
                 lb = adjust.loop_frames(j, j.get("fps", 30.0))
                 if not lb and j.get("loop_blend") and bi == 0:
-                    self.log(adjust.LOOP_OFF_NOTE)
+                    self.log(adjust.loop_off_note(j))
                 if lb_max is not None:
                     lb = min(lb, lb_max)
                 if lb > 0:                                   # as in OStim scenes: adjustments first, then the loop
                     out_q, out_t = rt.blend_to_start(out_q, out_t, lb)
+                if ch_from or ch_into:                       # chained: starts / ends exactly on the other clips
+                    acts1 = [(out_t, out_q)]
+                    adjust.apply_chain(rt, n_out, p_out, acts1, j.get("fps", 30.0), j, ch_from[:1], ch_into[:1],
+                                       log=self.log if bi == 0 else None)
+                    out_t, out_q = acts1[0]
+                reports.append((body, n_out, p_out, out_t, out_q))
                 xml = os.path.join(work, f"{anim}_{body}.xml")
                 rt.write_anim(xml, out_t, out_q, j.get("fps", 30.0), annotations=notes)
                 chk = rt.check(n_out, p_out, out_t, out_q, j.get("fps", 30.0))
@@ -668,6 +679,7 @@ class Job:
                     self.log(f"preview: {pv}")
             self._save_preview(work, names, parents, j.get("fps", 30.0), pre, "bodies", skel_xml,
                                skeletons.profile(j), uncut=not matched)
+            self._pose_file(j, rt, work, anim, reports, j.get("fps", 30.0))
             # 6 convert + 7 package
             self._step(5)
             if j.get("output") == "animation":
@@ -769,6 +781,36 @@ class Job:
                                    profile=profile, uncut=uncut)
         except Exception as e:  # noqa: BLE001  (the preview is a convenience; never fail the job for it)
             self.log(f"3D preview data not saved: {e}")
+
+    def _chain_poses(self, j, skel_xml, work):
+        """Chaining (adjust.apply_chain): the last poses of the chain_from files and the first poses of the
+        chain_into files, one per actor. ([] , []) when not chained."""
+        import adjust
+        import animfile
+        out = []
+        for which, last in (("from", True), ("into", False)):
+            ps = []
+            for p in adjust.chain_files(j, which):
+                if not os.path.exists(p):
+                    raise ValueError(f"Chain: {p} isn't there any more. Pick it again, or Clear the chain.")
+                ps.append(animfile.pose_of(p, skel_xml, self.cfg["hkxc"], os.path.join(work, "chain"), last=last))
+            out.append(ps)
+        return out
+
+    def _pose_file(self, j, rt, work, anim, items, fps):
+        """<work>/<anim>_poses.txt: every bone's exact position and turn at the first and last frame (scene
+        coordinates), for lining the next animation up (Russ, 2026-12-05). items: [(label, names, parents, t, q)]."""
+        import adjust
+        try:
+            path = os.path.join(work, f"{anim}_poses.txt")
+            txt = []
+            for lab, names, parents, t, q in items:
+                txt.append(adjust.pose_report(rt, names, parents, [(t, q)], fps, [lab], title=anim))
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("\n\n".join(txt) + "\n")
+            self.log(f"pose report (every bone's exact position, first and last frame): {path}")
+        except Exception as e:  # noqa: BLE001  (a convenience: never fail the job for it)
+            self.log(f"pose report not written: {e}")
 
     def _studio(self, j, rt, names, parents, out_t, out_q, actor, tw, skeleton=None):
         """The Studio's per-bone offsets for actor 1 or 2 (index 0 / 1), if the Studio is ticked. skeleton: the one
@@ -978,6 +1020,8 @@ class Job:
             self.log(f"WARNING: {a['note']}")
         bodies = ["beast"] if skeletons.is_beast(j) else (j.get("bodies") or ["male"])
         built, pre = {}, []
+        ch_from, ch_into = self._chain_poses(j, skel_xml, work)
+        reports = []
         for bi, body in enumerate(bodies):
             self._step(3, bi / max(1, len(bodies)))
             out_t, out_q = a["t"].copy(), list(a["q"])
@@ -992,9 +1036,15 @@ class Job:
             n_out, p_out, out_t, out_q = self._studio(j, rt, names, parents, out_t, out_q, 0, {}, skeleton=skel_xml)
             lb = adjust.loop_frames(j, fps)
             if not lb and j.get("loop_blend") and bi == 0:
-                self.log(adjust.LOOP_OFF_NOTE)
+                self.log(adjust.loop_off_note(j))
             if lb > 0:
                 out_q, out_t = rt.blend_to_start(out_q, out_t, lb)
+            if ch_from or ch_into:
+                acts1 = [(out_t, out_q)]
+                adjust.apply_chain(rt, n_out, p_out, acts1, fps, j, ch_from[:1], ch_into[:1],
+                                   log=self.log if bi == 0 else None)
+                out_t, out_q = acts1[0]
+            reports.append((body, n_out, p_out, out_t, out_q))
             xml = os.path.join(work, f"{anim}_{body}.xml")
             rt.write_anim(xml, out_t, out_q, fps, annotations=notes)
             chk = rt.check(n_out, p_out, out_t, out_q, fps)
@@ -1006,6 +1056,7 @@ class Job:
                          "Fine for spins and the original's own fast moves; check it in the 3D preview.")
             built[body] = (xml, {}, chk)
         self._save_preview(work, names, parents, fps, pre, "bodies", skel_xml, skeletons.profile(j), uncut=True)
+        self._pose_file(j, rt, work, anim, reports, fps)
         self._step(5)
         if j.get("edit_as") == "oar":
             if not j.get("target_file"):
@@ -1142,17 +1193,34 @@ class Job:
             _, _, rest_t, rest_q = rt.load_skeleton_rest(self.cfg["skeleton_xml"])
             for line in rt.partner_hands(names, parents, raw, rest_t, rest_q, ua_cancel):
                 self.log(f"hand holds: {line}")
-        built, actors = [], []
+        built, actors, done = [], [], []
         for ai, pid in enumerate(order):
             out_t, out_q = raw[ai]
-            info = infos[ai]
             n_out, p_out, out_t, out_q = self._studio(j, rt, names, parents, out_t, out_q, ai,
                                                       {"ua_cancel": ua_cancel[ai]})
             lb = adjust.loop_frames(j, fps)
             if not lb and j.get("loop_blend") and ai == 0:
-                self.log(adjust.LOOP_OFF_NOTE)
+                self.log(adjust.loop_off_note(j))
             if lb > 0:
                 out_q, out_t = rt.blend_to_start(out_q, out_t, lb)
+            done.append((n_out, p_out, out_t, out_q))
+        ch_from, ch_into = self._chain_poses(j, self.cfg["skeleton_xml"], work)
+        if ch_from or ch_into:                        # one floor move for the whole scene, then each actor's seam
+            groups = {}
+            for ai, d in enumerate(done):             # actors with 116 tracks (All bones) and 99 are kept apart
+                groups.setdefault(len(d[0]), []).append(ai)
+            for ais in groups.values():
+                acts1 = [(done[ai][2], done[ai][3]) for ai in ais]
+                adjust.apply_chain(rt, done[ais[0]][0], done[ais[0]][1], acts1, fps, j,
+                                   [ch_from[ai] if ai < len(ch_from) else None for ai in ais],
+                                   [ch_into[ai] if ai < len(ch_into) else None for ai in ais], log=self.log)
+                for ai, (t_, q_) in zip(ais, acts1):
+                    done[ai] = (done[ai][0], done[ai][1], t_, q_)
+        self._pose_file(j, rt, work, anim, [(f"actor {ai + 1}", d[0], d[1], d[2], d[3]) for ai, d in enumerate(done)],
+                        fps)
+        for ai, pid in enumerate(order):
+            info = infos[ai]
+            n_out, p_out, out_t, out_q = done[ai]
             xml = os.path.join(work, f"{pack}_A{ai}.xml")
             rt.write_anim(xml, out_t, out_q, fps)
             chk = rt.check(n_out, p_out, out_t, out_q, fps)

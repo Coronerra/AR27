@@ -50,12 +50,180 @@ def loop_frames(job, fps):
     """Frames of the loop blend (the end eased back into frame 0), or 0 when the last pose is held: a held ending
     is for a shot that stays put, and the blend would swing the people back toward the opening pose in the hold's
     last moments (Russ, 2026-12-05: "it's like it restores the cut material")."""
-    if length_of(job)[3] > 0:
+    if length_of(job)[3] > 0 or chain_on(job):
         return 0
     return int(round(max(0.0, float(job.get("loop_blend") or 0.0)) * float(fps)))
 
 
 LOOP_OFF_NOTE = "loop blend: off (the last pose is held)"
+
+
+def loop_off_note(job):
+    """Why the loop blend is off (the log line)."""
+    return "loop blend: off (chained: the ends meet the other animations)" if chain_on(job) else LOOP_OFF_NOTE
+
+
+# Chaining (Russ, 2026-12-05: "what if you want to chain animations ... I would need to know the exact coordinates
+# where the first clip ended and be able to line up the second clip with those coordinates exact"). Job keys:
+# chain_from [files, one per actor]: this clip starts exactly where they end; chain_into [files]: this clip ends
+# exactly where they start; chain_blend (s): how long the clip eases from / into their pose. Every animation's
+# coordinates are the scene's: 0, 0, 0 is the scene centre on the floor (OStim puts every scene's actors there), so
+# matching the numbers is matching the game.
+CHAIN_BLEND = 0.5
+CHAIN_COM = "NPC COM [COM ]"
+CHAIN_PELVIS = "NPC Pelvis [Pelv]"
+CHAIN_SIDE = ("NPC L Thigh [LThg]", "NPC R Thigh [RThg]")
+CHAIN_SLIDE_WARN = 40.0     # cm the hips travel at the seam before the log warns
+
+
+def chain_files(job, which):
+    """The files of chain_from (which="from") or chain_into ("into"): a list, or one string split at "|"."""
+    v = job.get("chain_" + which) or []
+    if isinstance(v, str):
+        v = v.split("|")
+    return [str(p).strip().strip('"') for p in v if str(p).strip()]
+
+
+def chain_on(job):
+    return bool(chain_files(job, "from") or chain_files(job, "into"))
+
+
+def facing_deg(wp_f, idx):
+    """Which way a person faces at one frame, degrees: 0 = the game's forward (+Y), + = turned to the left."""
+    side = wp_f[idx[CHAIN_SIDE[1]], :2] - wp_f[idx[CHAIN_SIDE[0]], :2]
+    fx, fy = -side[1], side[0]
+    return float(np.degrees(np.arctan2(-fx, fy)))
+
+
+def _target(names, t, q, f, pose):
+    """The seam's pose on this skeleton: the other file's bones by name, this clip's own for the rest."""
+    tt = t[f].copy()
+    qq = np.stack([q[b][f].as_quat() for b in range(len(names))])
+    where = {n: i for i, n in enumerate(pose["names"])}
+    hit = 0
+    for b, n in enumerate(names):
+        i = where.get(n)
+        if i is not None:
+            tt[b], qq[b] = pose["t"][i], pose["q"][i]
+            hit += 1
+    return tt, qq, hit
+
+
+def _world1(rt, names, parents, tt, qq):
+    from scipy.spatial.transform import Rotation as R
+    wp, _ = rt.fk_world(names, parents, tt[None], [R.from_quat(qq[b][None]) for b in range(len(names))])
+    return wp[0]
+
+
+def _ease(rt, t, q, tt, qq, frames, w):
+    """Blend frames toward the pose (tt, qq) by weight w (1 = exactly the pose)."""
+    from scipy.spatial.transform import Rotation as R
+    for b in range(t.shape[1]):
+        a = q[b].as_quat()
+        g = np.repeat(qq[b][None], len(frames), 0)
+        sub = a[frames]
+        g[(sub * g).sum(1) < 0] *= -1                       # shortest arc
+        m = (1 - w)[:, None] * sub + w[:, None] * g
+        a[frames] = m / np.linalg.norm(m, axis=1, keepdims=True)
+        q[b] = R.from_quat(a)
+        t[frames, b] = (1 - w)[:, None] * t[frames, b] + w[:, None] * tt[b]
+
+
+def apply_chain(rt, names, parents, acts, fps, job, poses_from=None, poses_into=None, log=None):
+    """Line this clip up with the animations before (poses_from: their last poses) and after it (poses_into: their
+    first poses), one per actor (None = that actor isn't chained). 1. The whole scene is moved and turned on the
+    floor (never up or down) so the people start where the earlier clip left them (else end where the next one
+    begins). 2. Each actor eases from that pose over the first chain_blend s (and into the next one over the last),
+    so the seam is exact: every bone, position and turn. acts: [(t, q)], changed in place. Returns log lines."""
+    from scipy.spatial.transform import Rotation as R
+    lines = []
+    idx = {n: i for i, n in enumerate(names)}
+    if not acts or CHAIN_PELVIS not in idx or any(s not in idx for s in CHAIN_SIDE):
+        return lines
+    F = acts[0][0].shape[0]
+    blend = float(job.get("chain_blend") if job.get("chain_blend") not in (None, "") else CHAIN_BLEND)
+    poses_from, poses_into = list(poses_from or []), list(poses_into or [])
+    both = any(poses_from) and any(poses_into)
+    n = int(round(max(1.0 / fps, blend) * fps))
+    n = max(1, min(n, (F - 1) // 2 if both else F - 1))
+    # 1. one floor move + turn for the whole scene (from the clip before; else the one after)
+    anchor, f0 = (poses_from, 0) if any(poses_from) else (poses_into, F - 1)
+    pel = idx[CHAIN_PELVIS]
+    yaws, pairs = [], []
+    for ai, (t, q) in enumerate(acts):
+        pose = anchor[ai] if ai < len(anchor) else None
+        if pose is None:
+            continue
+        tt, qq, _hit = _target(names, t, q, f0, pose)
+        w_new = _world1(rt, names, parents, t[f0], np.stack([q[b][f0].as_quat() for b in range(len(names))]))
+        w_old = _world1(rt, names, parents, tt, qq)
+        d = facing_deg(w_old, idx) - facing_deg(w_new, idx)
+        yaws.append((d + 180.0) % 360.0 - 180.0)
+        pairs.append((w_old[pel, :2], w_new[pel, :2]))
+    if pairs:
+        yaw = float(np.degrees(np.arctan2(np.mean(np.sin(np.radians(yaws))), np.mean(np.cos(np.radians(yaws))))))
+        rz = R.from_euler("z", yaw, degrees=True)
+        m2 = rz.as_matrix()[:2, :2]
+        shift = np.mean([o - m2 @ nw for o, nw in pairs], axis=0)
+        mover = idx.get(CHAIN_COM, 0)
+        root = [b for b, p in enumerate(parents) if p < 0]
+        for t, q in acts:                       # the COM carries the body (the root stays as the game expects it)
+            ok = (parents[mover] in root and
+                  all(np.allclose(q[r].as_quat()[:, :3], 0, atol=1e-4) and np.allclose(t[:, r], 0, atol=1e-3)
+                      for r in root))
+            for b in ([mover] if ok else root):
+                q[b] = rz * q[b]
+                t[:, b] = rz.apply(t[:, b])
+                t[:, b, :2] += shift
+        moved = float(np.linalg.norm(shift)) * rt.CM_PER_UNIT
+        which = "start where the clip before ends" if anchor is poses_from else "end where the next clip starts"
+        lines.append(f"chain: the scene moved {moved:.0f} cm and turned {yaw:+.0f} deg on the floor to {which}")
+    # 2. each actor eases from / into the other file's exact pose
+    s = np.arange(n) / float(n)
+    mj = s ** 3 * (10 - 15 * s + 6 * s * s)            # minimum jerk, as the pose keys
+    for which, poses, frames in (("from", poses_from, np.arange(n)), ("into", poses_into, F - 1 - np.arange(n))):
+        for ai, (t, q) in enumerate(acts):
+            pose = poses[ai] if ai < len(poses) else None
+            if pose is None:
+                continue
+            f = int(frames[0])
+            tt, qq, hit = _target(names, t, q, f, pose)
+            gap = float(np.linalg.norm(_world1(rt, names, parents, tt, qq)[pel] - rt.fk_world(
+                names, parents, t[f:f + 1], [q[b][f:f + 1] for b in range(len(names))])[0][0, pel])) * rt.CM_PER_UNIT
+            _ease(rt, t, q, tt, qq, frames, 1.0 - mj)
+            lines.append(f"chain: actor {ai + 1} {'starts from the end of' if which == 'from' else 'ends in the start of'} "
+                         f"{pose.get('name', 'the other file')} ({hit} bones; the hips were {gap:.0f} cm apart, "
+                         f"eased over {n / fps:.2f} s)")
+            if gap > CHAIN_SLIDE_WARN:
+                lines.append(f"   WARNING: actor {ai + 1} travels {gap:.0f} cm in {n / fps:.2f} s at the seam: the two "
+                             f"animations put this person in different places. A longer ease (Chain: ease ___ s) "
+                             f"softens it; the Partners sliders or the arrows move them closer.")
+    if log:
+        for line in lines:
+            log(line)
+    return lines
+
+
+def pose_report(rt, names, parents, acts, fps, labels, title=""):
+    """Text: every bone's position (cm) and turn at the first and last frame of each actor, in the scene's
+    coordinates (0, 0, 0 = the scene centre on the floor). For lining animations up by hand, or checking a chain."""
+    idx = {n: i for i, n in enumerate(names)}
+    out = [f"AR27 pose report{': ' + title if title else ''}",
+           "Coordinates in cm from the scene centre on the floor (OStim puts every actor of a scene there):",
+           "X = right, Y = forward (the way the game's characters face), Z = up. Turn = the bone's world rotation,",
+           "degrees about X, Y, Z (extrinsic). Facing: 0 = forward (+Y), + = turned to the left.", ""]
+    for (t, q), lab in zip(acts, labels):
+        wp, wq = rt.fk_world(names, parents, t, q)
+        F = t.shape[0]
+        for f, when in ((0, "first frame"), (F - 1, "last frame")):
+            face = facing_deg(wp[f], idx) if all(s in idx for s in CHAIN_SIDE) else 0.0
+            out.append(f"== {lab}, {when} (frame {f}, {f / fps:.2f} s); facing {face:+.1f} deg")
+            for b, nm in enumerate(names):
+                x, y, z = wp[f, b] * rt.CM_PER_UNIT
+                ex, ey, ez = wq[b][f].as_euler("xyz", degrees=True)
+                out.append(f"{nm:34s} X {x:+8.1f}  Y {y:+8.1f}  Z {z:+8.1f} cm   turn {ex:+7.1f} {ey:+7.1f} {ez:+7.1f}")
+            out.append("")
+    return "\n".join(out)
 
 
 def src_time(job, t):

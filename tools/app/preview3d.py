@@ -6,6 +6,8 @@ How it is fed: every Make run saves the animation as it is *before* the user's a
 save_preview -> <work>/preview.npz). The preview re-applies, in the same order as the pipeline:
 OStim scene: partner position -> keep bodies apart -> join hands -> Studio -> loop blend; Animation/OAR: Studio.
 So what you see is what Make again exports."""
+import os
+
 import numpy as np
 import tkinter as tk
 from tkinter import ttk
@@ -48,9 +50,10 @@ def load_preview(path):
                 else "human", uncut=bool(z["uncut"]) if "uncut" in z else False)
 
 
-def compute(data, job, rest):
+def compute(data, job, rest, chain=None):
     """World bone positions per actor (T, B, 3), with the job's Cut / Hold (when the data is uncut), partner and
-    Studio settings applied."""
+    Studio settings applied. chain: (last poses of the clips before, first poses of the clips after) per actor
+    (adjust.apply_chain), as the export lines them up."""
     names, parents, fps = data["names"], data["parents"], data["fps"]
     acts = [(t.copy(), list(q)) for t, q in data["actors"]]
     _, _, rest_t, rest_q = rest
@@ -66,13 +69,18 @@ def compute(data, job, rest):
     for i, (t, q) in enumerate(acts):
         a = i if data["kind"] == "scene" else 0
         adjust.apply_studio(rt, names, parents, t, q, rest_t, rest_q, job, a, data["ua"][i], fps)
-    out = []
     lb = adjust.loop_frames(job, fps)
-    for t, q in acts:
-        if lb > 0:
-            q, t = rt.blend_to_start(q, t, lb)
-        out.append(rt.fk_world(names, parents, t, q))
-    return out
+    if lb > 0:
+        acts = [rt.blend_to_start(q, t, lb)[::-1] for t, q in acts]
+    if chain and (chain[0] or chain[1]):
+        if data["kind"] == "scene":
+            adjust.apply_chain(rt, names, parents, acts, fps, job, chain[0], chain[1])
+        else:                                       # one person in several bodies: each lines up the same way
+            for i in range(len(acts)):
+                one = [acts[i]]
+                adjust.apply_chain(rt, names, parents, one, fps, job, chain[0][:1], chain[1][:1])
+                acts[i] = one[0]
+    return [rt.fk_world(names, parents, t, q) for t, q in acts]
 
 
 def extra_bones(names, parents):
@@ -315,8 +323,11 @@ class PreviewWindow:
     """Toplevel: 3D view, timeline, play; refresh(job) re-applies the adjustments (called by the main window)."""
 
     def __init__(self, root, data, rest, job, colors=None, title="AR27 3D preview", on_pick=None, on_rotate=None,
-                 on_adjust=None, length_vars=None):
+                 on_adjust=None, length_vars=None, chain_poses=None):
         self.data, self.rest = data, rest
+        # chaining (Russ, 2026-12-05): chain_poses(job) -> (poses before, poses after) or None, read by the main
+        # window; the view lines the clip up exactly as the export does
+        self.chain_poses = chain_poses
         # what the rings / arrows change (Russ, 2026-12-05: "choose between the whole scene or individual segments in
         # time"): the Studio's adjustments. on_adjust(action, value): "select" index (-1 = whole clip), "new" time s,
         # "set" (start | end | fade, seconds), "remove" None. The main window answers with show_adjust().
@@ -360,7 +371,7 @@ class PreviewWindow:
         self.picked = None                # (actor index, bone index) shown in gold
         self.top = tk.Toplevel(root)
         self.top.title(title)
-        self.top.geometry("1000x860")      # the rows under the view need it (2026-12-05)
+        self.top.geometry("1000x900")      # the rows under the view need it (2026-12-05: + the Chain row)
         self.top.configure(bg="#0b0f14")
         self.world, self.frame, self.playing = None, 0, False
         self.pairs = drawn_bones(data["names"], data["parents"])
@@ -483,13 +494,11 @@ class PreviewWindow:
             self.key_nat_entry.pack(side="left")
             self.key_nat_entry.bind("<Return>", lambda _e: self._natural_done())
             self.key_nat_entry.bind("<FocusOut>", lambda _e: self._natural_done())
-            ttk.Label(bar5, text="%  (0 = mechanical; more: the body leads and the hands follow, a small settle)",
+            ttk.Label(bar5, text="%  (0 = mechanical; more: the body leads, the hands follow)",
                       foreground="#8b97a5").pack(side="left", padx=(2, 0))
             # Undo / Redo (Russ, 2026-12-05): also Ctrl+Z / Ctrl+Y anywhere in AR27
-            ttk.Button(bar5, text="Redo", width=6, command=lambda: self.on_adjust("redo", None)).pack(
-                side="right", padx=2)
-            ttk.Button(bar5, text="Undo", width=6, command=lambda: self.on_adjust("undo", None)).pack(
-                side="right", padx=2)
+            ttk.Button(bar5, text="Redo", command=lambda: self.on_adjust("redo", None)).pack(side="right", padx=2)
+            ttk.Button(bar5, text="Undo", command=lambda: self.on_adjust("undo", None)).pack(side="right", padx=2)
         if on_adjust is not None and length_vars is not None:
             bar4 = ttk.Frame(self.top)
             bar4.pack(fill="x", padx=8, pady=(0, 4))
@@ -521,6 +530,35 @@ class PreviewWindow:
             if not data.get("uncut"):
                 ttk.Label(bar4, text="(this view: Make again to see changes)", foreground="#8b97a5").pack(
                     side="left", padx=8)
+        # chaining + where the bone is (Russ, 2026-12-05: "exact coordinates of all bones with a zero, zero, zero
+        # being at the middle of the scene on the ground ... show the coordinate somewhere while they are working")
+        bar6 = ttk.Frame(self.top)
+        bar6.pack(fill="x", padx=8, pady=(0, 4))
+        if on_adjust is not None and length_vars is not None and "chain_from" in length_vars:
+            ttk.Label(bar6, text="Chain:").pack(side="left")
+            for key, text in (("chain_from", "Continue from..."), ("chain_into", "Lead into..."),
+                              ("chain_clear", "Clear")):
+                ttk.Button(bar6, text=text, command=lambda k=key: self.on_adjust(k, None)).pack(side="left", padx=2)
+            if "chain_blend" in length_vars:
+                ttk.Label(bar6, text="ease").pack(side="left", padx=(8, 2))
+                ttk.Entry(bar6, textvariable=length_vars["chain_blend"], width=4).pack(side="left")
+                ttk.Label(bar6, text="s").pack(side="left", padx=(2, 0))
+            self.chain_lbl = ttk.Label(bar6, text="", foreground="#8b97a5")
+            self.chain_lbl.pack(side="left", padx=6)
+
+            def _chain_note(*_a):
+                if not self.chain_lbl.winfo_exists():
+                    return
+                nm = lambda k: ", ".join(os.path.basename(p) for p in (length_vars[k].get() or "").split("|") if p)
+                a, b = nm("chain_from"), nm("chain_into")
+                self.chain_lbl.config(text=" | ".join(x for x in ((f"after {a}" if a else ""),
+                                                                  (f"before {b}" if b else "")) if x)
+                                      or "(not chained)")
+            traces = [(k, length_vars[k].trace_add("write", _chain_note)) for k in ("chain_from", "chain_into")]
+            self.chain_lbl.bind("<Destroy>", lambda _e: [length_vars[k].trace_remove("write", tr) for k, tr in traces])
+            _chain_note()
+        self.coord_lbl = ttk.Label(bar6, text="", foreground="#d9b45a", font=("Consolas", 9))
+        self.coord_lbl.pack(side="right")
         # messages on their own line (the rows above are full at the window's usual width)
         msg = ttk.Frame(self.top)
         msg.pack(fill="x", padx=8, pady=(0, 2))
@@ -532,14 +570,16 @@ class PreviewWindow:
         hint = ("Rings: drag red (X), green (Y) or blue (Z) to turn  |  Arrows: drag one to move (red: sideways, green: "
                 "forward / back, blue: up / down)  |  Sway (dashed rings): drag = how far it swings back and forth  |  "
                 "wheel over a ring or arrow: 1 per notch, Shift 5  |  Select Person: click a person; Bones: a bone; Chain: a bone and all below it  |  All bones: the "
-                "bones the video doesn't move (violet)  |  "
+                "bones the video doesn't move (violet)  |  Gold numbers: where the picked bone is, cm from the scene "
+                "centre on the floor (X right, Y forward, Z up)  |  Chain: start where another animation ends, or end "
+                "where one starts  |  "
                 "Ctrl+click: add or remove more  |  Turn people about: each one's own hips, or the group's centre  |  "
                 "click empty space: the whole person  |  drag elsewhere: look "
                 "around  |  middle- or right-drag: pan (up / down, side to side)  |  wheel elsewhere: zoom"
                 if on_rotate is not None else
                 "Click a bone: the Studio jumps to it  |  drag: turn  |  middle- or right-drag: move  |  wheel: zoom  |  Studio "
                 "and Partners sliders update this view")
-        ttk.Label(self.top, text=hint, foreground="#8b97a5", background="#0b0f14", wraplength=880,
+        ttk.Label(self.top, text=hint, foreground="#8b97a5", background="#0b0f14", wraplength=980,
                   justify="left").pack(anchor="w", padx=8, pady=(0, 6))
         if self.view is not None:
             v = self.view
@@ -816,7 +856,14 @@ class PreviewWindow:
         st = job.get("studio") or {}
         self._ranges = list(st.get("ranges") or []) if st.get("on") else []
         self._draw_marks()
-        res = compute(self.data, job, self.rest)
+        chain = None
+        import adjust
+        if self.chain_poses is not None and adjust.chain_on(job):
+            try:
+                chain = self.chain_poses(job)
+            except Exception as e:  # noqa: BLE001  (a missing / unreadable file: show it, keep the view)
+                self.status.config(text=f"Chain: {e}")
+        res = compute(self.data, job, self.rest, chain)
         self.world, self.rots = [r[0] for r in res], [r[1] for r in res]
         T = self.length()                              # a live Cut / Hold changes the length
         self.scale.configure(to=max(1, T - 1))
@@ -843,8 +890,34 @@ class PreviewWindow:
     def redraw(self):
         T = len(self.world[0]) if self.world else 1
         self.lbl.config(text=f"frame {self.frame} / {T - 1}  ({self.frame / self.data['fps']:.1f} s)")
+        self._coords()
         if self.view is not None and self.view.winfo_ismapped():
             self.view._display()
+
+    def _coords(self):
+        """The readout: where the picked bone is (else the person's hips, and which way they face), cm from the
+        scene centre on the floor, at this frame. The same numbers as the pose report the export writes."""
+        lbl = getattr(self, "coord_lbl", None)
+        if lbl is None or not self.world:
+            return
+        import adjust
+        f = min(self.frame, len(self.world[0]) - 1)
+        if self.picked is not None and self.picked[1] is not None:
+            ai, b = self.picked
+        else:
+            ai, b = self.gz[0], self._idx.get("NPC Pelvis [Pelv]")
+        if b is None or ai >= len(self.world):
+            lbl.config(text="")
+            return
+        x, y, z = self.world[ai][f, b] * rt.CM_PER_UNIT
+        who = (f"actor {ai + 1}" if self.data["kind"] == "scene" else self.data["sexes"][ai]
+               if ai < len(self.data.get("sexes") or []) else "")
+        name = self.data["names"][b]
+        name = name.split(" [")[0].replace("NPC ", "")
+        txt = f"{who}, {name}: X {x:+.1f}  Y {y:+.1f}  Z {z:+.1f} cm"
+        if self.picked is None and all(s in self._idx for s in adjust.CHAIN_SIDE):
+            txt += f", facing {int(round(adjust.facing_deg(self.world[ai][f], self._idx))):+d} deg"
+        lbl.config(text=txt)
 
     def goto(self, f):
         self.frame = int(f)
