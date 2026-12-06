@@ -422,6 +422,10 @@ class App(gui_builder.BuilderTab):
                      "together for a thinner horse). Off = the animation as tracked.")
         ttk.Button(act, text="Save job...", command=self._save_job).pack(side="left", padx=(16, 4))
         ttk.Button(act, text="Load job...", command=self._load_job).pack(side="left")
+        bnp = ttk.Button(act, text="New project", command=self._new_project)
+        bnp.pack(side="left", padx=(4, 0))
+        Tooltip(bnp, "Start clean: every setting back to the default, and the remembered last job (video, folders, "
+                     "names, description, Studio) wiped. Files you already made are not touched.")
         self.btn_open = ttk.Button(act, text="Open output folder", command=self._open_out, state="disabled")
         self.btn_open.pack(side="right")
         self.btn_prev = ttk.Button(act, text="Open preview", command=self._open_preview, state="disabled")
@@ -747,9 +751,7 @@ class App(gui_builder.BuilderTab):
             for target in (drop, e):
                 target.drop_target_register(DND_FILES)
                 target.dnd_bind("<<Drop>>", self._edit_drop)
-        self.edit_info = ttk.Label(an, style="Dim.TLabel", wraplength=640, justify="left", text=(
-            "No animation chosen yet. Any Skyrim animation file works: from your game, a mod, the web, or one AR27 "
-            "made (.hkx, SE or LE, or its .xml)."))
+        self.edit_info = ttk.Label(an, style="Dim.TLabel", wraplength=640, justify="left", text=self.EDIT_INFO_START)
         self.edit_info.grid(row=2, column=0, columnspan=4, sticky="w", **pad)
         self._bodies_row(an, 3, creature=False)
         ttk.Label(an, text="Animation name:").grid(row=4, column=0, sticky="w", **pad)
@@ -2521,6 +2523,44 @@ class App(gui_builder.BuilderTab):
         if p:
             with open(p, "w", encoding="utf-8") as f:
                 json.dump(self._form_to_job(), f, indent=2)
+
+    EDIT_INFO_START = ("No animation chosen yet. Any Skyrim animation file works: from your game, a mod, the web, or "
+                       "one AR27 made (.hkx, SE or LE, or its .xml).")
+
+    def _new_project(self, ask=True):
+        """New project (Russ, 2026-12-05: "scrub my data saved ... a reset to default button for between projects"):
+        the form back to pipeline.new_job(), last_job.json overwritten with the defaults (no video, folders, names or
+        description left in it), the log, results and 3D view cleared. Mods, work folders, saved job files and
+        the game folders (config.json) are not touched."""
+        if str(self.btn_go.cget("state")) == "disabled":
+            messagebox.showinfo(APP_NAME, "Something is still running. Wait for it to finish (or Cancel it) first.")
+            return False
+        if ask and not messagebox.askyesno(APP_NAME, (
+                "Start a new project?\n\nEvery setting goes back to the default, and AR27 forgets the last job: the "
+                "video, folders, names, description, people picks and Studio values.\n\nThe mods and files you "
+                "already made stay where they are. To keep this job, press No and use Save job... first.")):
+            return False
+        if getattr(self, "p3d", None) is not None and self.p3d.alive():
+            self.p3d.top.destroy()
+        self.p3d, self._p3d_src = None, None
+        j = pipeline.new_job()
+        while self.hkx_rows:
+            self.hkx_rows.pop()[0].destroy()
+        for a in (j.get("ostim_hkx") or [{"file": "", "sex": ""}, {"file": "", "sex": ""}]):
+            self._hkx_add(a.get("file", ""), a.get("sex", ""))
+        self._load_job_into_form(j)
+        self._video_changed()                          # empty video: clears the people panel
+        self.edit_info.config(text=self.EDIT_INFO_START)
+        self._edit_cache = None
+        self.last_result = None
+        self.btn_open.config(state="disabled")
+        self.btn_prev.config(state="disabled")
+        self.logbox.delete("1.0", "end")
+        self.prog["value"] = 0
+        self.step_lbl.config(text="Ready.")
+        with open(LAST_JOB, "w", encoding="utf-8") as f:
+            json.dump(pipeline.new_job(), f, indent=2)
+        return True
 
     def _load_job(self):
         p = filedialog.askopenfilename(title="Load job", filetypes=[("Job", "*.json")])
