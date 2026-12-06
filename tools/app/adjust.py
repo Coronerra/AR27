@@ -49,18 +49,24 @@ def length_on(job):
 def loop_frames(job, fps):
     """Frames of the loop blend (the end eased back into frame 0), or 0 when the last pose is held: a held ending
     is for a shot that stays put, and the blend would swing the people back toward the opening pose in the hold's
-    last moments (Russ, 2026-12-05: "it's like it restores the cut material")."""
-    if length_of(job)[3] > 0 or chain_on(job):
+    last moments (Russ, 2026-12-05: "it's like it restores the cut material"). A cut end too: the user picked the
+    moment it ends on, and the blend swung the people back to the opening pose there (Russ, 2026-12-06: "It puts
+    them in the upright position, not cutting it from the moment I told it to")."""
+    cs, ce, _hs, he = length_of(job)
+    if he > 0 or ce > 0 or chain_on(job):
         return 0
     return int(round(max(0.0, float(job.get("loop_blend") or 0.0)) * float(fps)))
 
 
 LOOP_OFF_NOTE = "loop blend: off (the last pose is held)"
+LOOP_OFF_CUT = "loop blend: off (cut: it ends on the moment you picked)"
 
 
 def loop_off_note(job):
     """Why the loop blend is off (the log line)."""
-    return "loop blend: off (chained: the ends meet the other animations)" if chain_on(job) else LOOP_OFF_NOTE
+    if chain_on(job):
+        return "loop blend: off (chained: the ends meet the other animations)"
+    return LOOP_OFF_NOTE if length_of(job)[3] > 0 else LOOP_OFF_CUT
 
 
 # Chaining (Russ, 2026-12-05: "what if you want to chain animations ... I would need to know the exact coordinates

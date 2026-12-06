@@ -597,14 +597,16 @@ class PreviewWindow:
             lb_note.pack(side="left", padx=8)
 
             def _lb_note(*_a):
-                try:
-                    held = float(length_vars["hold_end"].get() or 0) > 0
-                except (ValueError, tk.TclError):
-                    held = False
+                held = False
+                for k in ("hold_end", "cut_end"):             # a held or cut end: no blend back to the start
+                    try:
+                        held = held or float(length_vars[k].get() or 0) > 0
+                    except (ValueError, tk.TclError):
+                        pass
                 if lb_note.winfo_exists():
                     lb_note.config(text="(loop blend off: the end stays put)" if held else "")
-            lb_trace = length_vars["hold_end"].trace_add("write", _lb_note)
-            lb_note.bind("<Destroy>", lambda _e: length_vars["hold_end"].trace_remove("write", lb_trace))
+            lb_traces = [(k, length_vars[k].trace_add("write", _lb_note)) for k in ("hold_end", "cut_end")]
+            lb_note.bind("<Destroy>", lambda _e: [length_vars[k].trace_remove("write", tr) for k, tr in lb_traces])
             _lb_note()
             if not data.get("uncut"):
                 ttk.Label(bar4, text="(this view: Make again to see changes)", foreground="#8b97a5").pack(
