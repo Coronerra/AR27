@@ -16,6 +16,8 @@ ready-to-install Open Animation Replacer mod for male and female characters (XP3
   view up, down or sideways, like NifSkope
 - **Cut and hold:** shorten the result without tracking again (or from the 3D view's timeline), and hold the first
   or last pose for as long as you like, breathing gently (a cuddle held while the camera pans out)
+- **Sway** rings: one drag makes a bone swing gently back and forth (a head turning while nuzzling, a nod, a
+  foot tap); the mouse wheel nudges any ring or arrow 1 step at a time
 - **Which way is up?** asked at every Make: from the feet, as the camera filmed it (lying down, getting up), or
   sitting up straight
 - **Body tracking** from ordinary video (FAB) and **finger tracking** (FAH)

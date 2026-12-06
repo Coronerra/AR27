@@ -25,6 +25,9 @@ Everything else is for later: more people, OStim scenes, beasts, fine-tuning. St
   hold the **middle mouse button** to slide the view.
 - **Edits apply to** the whole clip or a time range made right in the 3D view.
 - **Cut and hold**, live in the 3D view: forgot to trim? Cut it there. Hold the last pose for a camera pan.
+- **Sway** rings: make a bone swing gently back and forth (a head turning a little while nuzzling, a nod, a foot
+  tap) with one drag. The **mouse wheel** over a ring or arrow nudges it 1 at a time, and rings seen at a slant drag
+  in a straight line.
 - **Which way is up?** is asked at every Make (feet, camera, or sitting up straight).
 - **Seated stay put** (OStim): people sitting on the ground no longer slide when they lean on each other.
 - **New project** button: start clean between projects.
@@ -732,6 +735,10 @@ turns gold) and drag along it; the body follows as you drag, and the number goes
 - **Click a bone** and the rings move to it: they turn just that bone (its own row; a twist bone uses its arm's row,
   a finger opens *Show fingers*). With *Mirror L / R* on, the other side follows.
 - **Click empty space** to put the rings back around the body. Untick **Rings** to hide them.
+- **Fine steps: the mouse wheel.** Point at a ring and roll the wheel: 1 degree per notch (hold **Shift** for 5).
+  Away from the rings, the wheel zooms as before. It works on the arrows too (1 cm per notch).
+- **A ring seen at a slant** (nearly edge-on, a thin oval) no longer needs to be dragged around: drag **along it
+  where you grabbed it**, like a slider. Back the other way turns it back.
 - The turn goes into the adjustment chosen in the Studio's **Adjustment** box: the whole clip, or the selected time
   range. Dragging a ring also ticks *Use the Studio*.
 - Dragging anywhere else still turns the view.
@@ -756,6 +763,20 @@ into the Studio.
   thicker body in the game: lift his knee (or lower hers) a few cm until they just touch. Everyone's bodies differ,
   so check it on yours in the 3D preview with **Meshes** on.
 - Like the rings, the move goes into the adjustment chosen in **Adjustment** (the whole clip or a time range).
+
+**Sway: a bone swinging back and forth.** For small repeating motions: her head turning a little from side to
+side while she nuzzles in, a nod, a foot tapping, a gentle rock of the whole body. Tick **Sway** (this unticks
+*Rings* and *Arrows*). The rings come back **dashed**: drag one, or roll the wheel over it, and the number is **how
+far the bone swings each way**, in degrees (4 = 4 degrees one way, then 4 the other). A row under the view sets the
+rhythm:
+- **every ___ s**: how long one swing there and back takes (3 s if you leave it).
+- **offset ___ s**: start the swing later, so two people (or a head and a hand) don't move in step.
+Click a bone to put the sway rings on it, as with the rings (fingers don't sway). Sway goes into the adjustment
+chosen in **Edits apply to**, so it can run over just part of the animation. For Russ's couple: cut before she sits
+back up, hold the last pose 5 s, then **+ New range from here** at the start of the hold, Sway on her head, blue
+ring 3 or 4, every 2-3 s. Inside a range the swing starts from zero at the range's start and fades in and out with
+the range, so there's no jump. The values are in the Studio too (tick **Show sways**: the *(sway)* rows, and *Sway
+timing*: X = every, Y = offset).
 
 **Selecting: whole people or bones, one or several.** The **Select** switch under the view says what a click picks:
 - **Bones** (the start): a click picks the bone under the mouse; the rings or arrows sit on it.
@@ -835,6 +856,9 @@ isn't a number, the old value comes back.
 | | Edits apply to / + New range from here / Start here / End here / Fade / Remove | What the rings and arrows change: the whole clip or a time range (the Studio's Adjustment list) |
 | | Length: Cut start here / Cut end here / Uncut, Hold first / last, breathe | Cut and hold, shown live in the view (the same settings as *Cut* / *Hold* under Loop blend) |
 | | Arrows | Show the move arrows instead: drag to move the whole body or a clicked knee, foot, elbow, hand, shoulder or head (cm) |
+| | Sway / every ___ s / offset ___ s | Dashed rings: drag = how far the bone swings back and forth (degrees each way); every = one swing there and back (3 s if empty); offset = start it later |
+| | Mouse wheel over a ring or arrow | Nudge it: 1 degree (or 1 cm) per notch, Shift + wheel 5. Elsewhere the wheel zooms |
+| Studio | Show sways | Also list the sway rows (*(sway)*, degrees each way) and *Sway timing* (X every s, Y offset s) |
 | Studio | Show moves (cm) | Also list the move rows (*(move)*): a knee, foot, elbow, hand, shoulder or head moved in cm (X right, Y forward, Z up) |
 | 1. Video and output | Video / Browse / drop zone | The source video (hidden for OStim packs made from .hkx files) |
 | | Output folder | Where the mod folder and its `<mod name>.zip` are written (plus a `_vid2hkx_work` folder with intermediate files) |
