@@ -51,6 +51,8 @@ Top to bottom, left to right:
 says what it does. When *4. Manual adjustment* doesn't fit on your screen, it gets a scroll bar (or use the mouse
 wheel over it).
 
+**New in 0.1.1:** the installer's downloads now trust the Windows certificate store, so step 6 no longer stops with a "certificate verify failed" error. If a download is still blocked, the installer now says why and what to do (see *If something goes wrong* in `README_INSTALL.md`). Nothing else changed.
+
 **New in 0.1.0** (details in [section 8](#8-making-it-look-better) and the [reference](#9-reference-every-control-in-the-window)):
 - **Edit animation** tab: change an animation you already have, no video needed.
 - **New from scratch** and **pose keys**: no video, no file. Start standing, from the game's T-pose or from a pose in
