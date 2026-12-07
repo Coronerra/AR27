@@ -178,6 +178,15 @@ animation.
   60 (the same result, much faster). Some video generators make a clip at a low frame rate and save it at a
   higher one by **repeating frames**, which makes motion step: AR27 spots the repeated frames and fills them in
   from the real ones, so it flows (the log says so).
+- **Don't interpolate a video to a higher frame rate first** (e.g. 24 -> 120 fps with frame interpolation): give
+  AR27 the video as it was made. Interpolated frames are guesses, worst exactly mid-swing where limbs smear, and the
+  tracker follows them. Tested on a 24 fps swing interpolated to 120: twice the processing time and a rougher
+  result (worst jump 20.7 deg/frame instead of 14.3). AR27 already fills in between frames itself, on the skeleton.
+
+  What was tested (2026-12-07, the same 6 s swing): 16, 24, 48 and 120 fps copies all give the same animation as
+  the 24 fps original, within about 1 degree (median); the 16 fps one misses some detail of the fast hand (up to
+  5 cm). Video saved with repeated frames: smooth again after the fill-in (worst jump 13.5-19.3 deg/frame instead of
+  28.7-43.8).
 - Sitting, kneeling or lying on the ground works too. AR27 keeps the hips on the ground at the game's own sitting
   height. When you press Make, it asks **Which way is up?** (see section 3, step 5): for lying down or getting up
   from the floor, pick *Camera (as filmed)*.
