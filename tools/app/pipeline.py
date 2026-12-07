@@ -38,7 +38,11 @@ DEFAULT_JOB = {
     "source_anim": "",           # Edit animation tab (output "edit"): the animation to edit (.hkx / .xml; animfile.py)
     "glb_animation": "",         # Edit animation tab, a .glb with several animations (Blender actions): which one
     "glb_export": "",            # Edit animation tab, "Export .glb...": write the edited animation to this .glb only
-    "edit_as": "animation",      # Edit animation tab: save as plain .hkx files (animation) or an OAR mod (oar)
+    "edit_as": "animation",      # Edit animation tab: save as plain .hkx files (animation), an OAR mod (oar) or an
+                                 # OStim scene (ostim: the characters below, people only)
+    "edit_actors": [],           # Edit animation tab, Import .glb... with several files: the characters, each
+                                 # {body, skeleton (custom), meshes (custom), files [{path, anim}]}; a character's
+                                 # files play one after the other (animfile.join). Empty: the File box (source_anim)
     "output_dir": "",            # where the mod folder is written
     "mod_name": "",              # default: from the video name
     "anim_name": "",             # internal animation name, default: anim_<8 hex> (never the video's name)
@@ -555,7 +559,14 @@ class Job:
     def run(self):
         j = self.job
         edit = j.get("output") == "edit"
-        if edit:
+        if edit and j.get("edit_actors"):            # Import .glb... with characters: every file must be there
+            for act in j["edit_actors"]:
+                for f in act.get("files") or []:
+                    if not os.path.exists(f.get("path", "")):
+                        raise ValueError(f"{f.get('path')} isn't there any more: import it again.")
+            if not j.get("source_anim"):             # names the work folder and the animation
+                j = self.job = dict(j, source_anim=j["edit_actors"][0]["files"][0]["path"])
+        elif edit:
             if not j.get("source_anim") or not os.path.exists(j["source_anim"]):
                 raise ValueError("Pick the animation file to edit first.")
         elif not j.get("video") or not os.path.exists(j["video"]):
@@ -1100,6 +1111,13 @@ class Job:
         -> plain .hkx files or an OAR mod, exactly as a video's animation from the retarget step on. No tracking."""
         import animfile
         import skeletons
+        if not j.get("edit_actors") and j.get("edit_as") == "ostim":     # one file as a one-actor OStim scene
+            if skeletons.is_beast(j):
+                raise ValueError("An OStim scene is for people: pick the Human skeleton (or save as .hkx files).")
+            j = dict(j, edit_actors=[{"body": (j.get("bodies") or ["male"])[0],
+                                      "files": [{"path": j["source_anim"], "anim": j.get("glb_animation") or ""}]}])
+        if j.get("edit_actors"):
+            return self._edit_actors(j, rt, out_mod, work, mod, anim, t0)
         self._step(3)
         skel_xml = self._skeleton_xml(j)
         a = animfile.read(j["source_anim"], skel_xml, self.cfg["hkxc"], work, anim_name=j.get("glb_animation") or None)
@@ -1159,6 +1177,177 @@ class Job:
                 raise ValueError("Pick the game animation the OAR mod replaces (Replaces).")
             return self._finish_oar(j, built, out_mod, work, mod, anim, t0)
         return self._finish_plain(j, built, out_mod, work, mod, anim, t0)
+
+    def _edit_actors(self, j, rt, out_mod, work, mod, anim, t0):
+        """Edit animation tab with characters (Import .glb... with several files; request, 2026-12-07: "We need to be
+        able to input multiple glb files ... If it is the same, it chains the animations. If it is different, it
+        loads another body"): each character's files joined into one animation on its own skeleton, then Cut / Hold,
+        the Studio (characters 1 and 2), loop blend and chain as for one file; saved as .hkx files (one per
+        character), an OAR mod (one character), an OStim scene (people only), or .glb files (Export .glb...)."""
+        import adjust
+        import animfile
+        import skeletons
+        actors = j["edit_actors"]
+        self._step(3)
+        skels, reads = [], []
+        for ai, act in enumerate(actors):
+            aj = animfile.actor_job(act)
+            if aj["skeleton"]["profile"] == "custom" and not aj["skeleton"]["path"]:
+                raise ValueError(f"Character {ai + 1}: pick its skeleton (Import .glb..., Other).")
+            sk = self._skeleton_xml(dict(j, **aj))
+            a = animfile.read_actor(act, sk, self.cfg["hkxc"], work, blend=float(j.get("chain_blend") or 0.5))
+            skels.append(sk)
+            reads.append(a)
+            self.log(f"{animfile.actor_label(ai, act)}: {a['frames']} frames, {a['duration']:.2f} s "
+                     f"({a['fps']:.0f} fps), {a['tracks']} bone tracks, {len(a['annotations'])} events"
+                     + (f", {a['joined']} files joined" if a.get("joined") else ""))
+            if a["note"]:
+                self.log(f"   NOTE: {a['note']}")
+        fps = reads[0]["fps"]
+        reads = [animfile._resample(a, fps) for a in reads]
+        j = dict(j, fps=fps)
+        T = max(a["t"].shape[0] for a in reads)
+        if len(reads) > 1 and any(a["t"].shape[0] != T for a in reads):
+            self.log(f"the characters' lengths differ: the shorter ones hold their last pose to {(T - 1) / fps:.2f} s")
+        acts = [animfile.hold_to(a, T) if len(reads) > 1 else (a["t"], list(a["q"])) for a in reads]
+        same = all(s == skels[0] for s in skels)
+        shown = acts if same else acts[:1]
+        self._save_preview(work, reads[0]["names"], reads[0]["parents"], fps,
+                           [(t.copy(), list(q), animfile.actor_sex(actors[i]), 0.5) for i, (t, q) in enumerate(shown)],
+                           "scene" if len(shown) > 1 else "bodies", skels[0], animfile.actor_profile(actors[0]),
+                           uncut=True)
+        ch = []
+        for which, last in (("from", True), ("into", False)):    # one chain file per character, on its skeleton
+            ps = []
+            for i, p in enumerate(adjust.chain_files(j, which)):
+                if not os.path.exists(p):
+                    raise ValueError(f"Chain: {p} isn't there any more. Pick it again, or Clear the chain.")
+                ps.append(animfile.pose_of(p, skels[min(i, len(skels) - 1)], self.cfg["hkxc"],
+                                           os.path.join(work, "chain"), last=last))
+            ch.append(ps)
+        done = []
+        for ai, (a, (out_t, out_q)) in enumerate(zip(reads, acts)):
+            self._step(3, ai / len(acts))
+            names, parents, notes = a["names"], a["parents"], a["annotations"]
+            out_t, out_q = out_t.copy(), list(out_q)
+            if adjust.length_on(j):
+                out_t, out_q, notes = adjust.apply_length(rt, names, parents, out_t, out_q, fps, j,
+                                                          rest=rt.load_skeleton_rest(skels[ai])[2:],
+                                                          annotations=notes, log=self.log if ai == 0 else None)
+            n_out, p_out, out_t, out_q = self._studio(j, rt, names, parents, out_t, out_q, ai, {}, skeleton=skels[ai])
+            lb = adjust.loop_frames(j, fps)
+            if (lb > 0 and j.get("back_to_start") or not lb and j.get("loop_blend")) and ai == 0:
+                self.log(adjust.loop_off_note(j))
+            if lb > 0:
+                out_q, out_t = rt.blend_to_start(out_q, out_t, lb)
+            if ch[0] or ch[1]:
+                one = [(out_t, out_q)]
+                adjust.apply_chain(rt, n_out, p_out, one, fps, j, ch[0][ai:ai + 1] or [None],
+                                   ch[1][ai:ai + 1] or [None], log=self.log if ai == 0 else None)
+                out_t, out_q = one[0]
+            done.append((n_out, p_out, out_t, out_q, notes))
+        self._pose_file(j, rt, work, anim, [(f"character {ai + 1}", d[0], d[1], d[2], d[3])
+                                            for ai, d in enumerate(done)], fps)
+        if j.get("glb_export"):
+            return self._edit_actors_glb(j, rt, skels, out_mod, work, done, fps, t0)
+        many = len(actors) > 1
+        built, keys = {}, []
+        for ai, (n_out, p_out, out_t, out_q, notes) in enumerate(done):
+            sex = animfile.actor_sex(actors[ai])
+            key = f"{ai + 1}_{actors[ai].get('body') or sex}" if many else sex
+            xml = os.path.join(work, f"{anim}_{key}.xml")
+            rt.write_anim(xml, out_t, out_q, fps, annotations=notes)
+            chk = rt.check(n_out, p_out, out_t, out_q, fps)
+            self._step(4)
+            self.log(f"character {ai + 1} ({actors[ai].get('body')}): {len(out_t)} frames, "
+                     f"{(len(out_t) - 1) / fps:.2f} s | max step {chk['max_step_deg']:.1f} deg/frame "
+                     f"({chk['max_step_bone']})")
+            if chk["max_step_deg"] > j.get("max_step_warn", 25.0):
+                self.log(f"   WARNING: fast motion ({chk['max_step_deg']:.0f} deg/frame on {chk['max_step_bone']}). "
+                         "Fine for spins and the original's own fast moves; check it in the 3D preview.")
+            built[key] = (xml, {}, chk)
+            keys.append(key)
+        self._step(5)
+        how = j.get("edit_as", "animation")
+        if how == "ostim":
+            return self._edit_actors_ostim(j, actors, built, keys, out_mod, work, mod, anim,
+                                           (max(len(d[2]) for d in done) - 1) / fps, t0)
+        if how == "oar" and many:
+            raise ValueError("An OAR mod replaces one game animation for everyone: with several characters, save as "
+                             ".hkx files or an OStim scene.")
+        if many and j.get("vanilla_replace"):
+            self.log("NOTE: vanilla replacement is for one character: not placed")
+            j = dict(j, vanilla_replace=False)
+        j = dict(j, **animfile.actor_job(actors[0]))
+        if how == "oar":
+            if not j.get("target_file"):
+                raise ValueError("Pick the game animation the OAR mod replaces (Replaces).")
+            return self._finish_oar(j, built, out_mod, work, mod, anim, t0)
+        return self._finish_plain(j, built, out_mod, work, mod, anim, t0)
+
+    def _edit_actors_glb(self, j, rt, skels, out_mod, work, done, fps, t0):
+        """Export .glb... with characters: one .glb per character (<name>_1.glb, <name>_2.glb ...; one character:
+        the name picked)."""
+        import gltfanim
+        dst = os.path.abspath(j["glb_export"])
+        if not dst.lower().endswith(gltfanim.EXTS):
+            dst += ".glb"
+        stem, ext = os.path.splitext(dst)
+        outs = []
+        for ai, (n_out, p_out, out_t, out_q, notes) in enumerate(done):
+            path = dst if len(done) == 1 else f"{stem}_{ai + 1}{ext}"
+            _n, _p, rest_t, rest_q = rt.load_skeleton_rest(skels[ai], full=len(n_out) > rt.N_TRACKS)
+            gltfanim.write_glb(path, n_out, p_out, out_t, out_q, fps, rest_t, rest_q, notes,
+                               os.path.splitext(os.path.basename(path))[0])
+            self.log(f"Blender file: {path} ({len(out_t)} frames, {len(notes)} events)")
+            outs.append(path)
+        self.log(f"In Blender: set Frame Rate to {fps:.0f}, then File > Import > glTF 2.0 (tick Disable Bone Shape), "
+                 "once per file.")
+        try:
+            os.rmdir(out_mod)                    # the (empty) mod folder: an export makes no mod
+        except OSError:
+            pass
+        self._progress_cb(len(STEPS), "done", 1.0)
+        self.result.update(glb=outs[0], glbs=outs, mod_dir=os.path.dirname(dst), work_dir=work,
+                           seconds=round(time.time() - t0))
+        self.log(f"=== DONE in {self.result['seconds']} s: " + ", ".join(os.path.basename(p) for p in outs))
+        return self.result
+
+    def _edit_actors_ostim(self, j, actors, built, keys, out_mod, work, mod, anim, length, t0):
+        """Edit animation tab saved as an OStim scene: the characters as its actors, in their order (people only)."""
+        import animfile
+        import ostim_pack
+        if any(animfile.actor_sex(a) == "beast" for a in actors):
+            raise ValueError("An OStim scene is for people: every character must be Male or Female (save beasts as "
+                             ".hkx files).")
+        if len(actors) > 4:
+            raise ValueError("An OStim scene has 1 to 4 actors.")
+        pack = safe_name(f"AR27_{anim}")
+        hkx_files = []
+        for key in keys:
+            xml = built[key][0]
+            hkx = os.path.join(work, f"{pack}_{key}.hkx")
+            self._run([self.cfg["hkxc"], "convert", "-i", xml, "-o", hkx, "-v", "amd64"], self._env(), "convert")
+            hkx_files.append(hkx)
+        self._step(6)
+        sexes = [animfile.actor_sex(a) for a in actors]
+        title = j.get("scene_name") or f"AR27 {anim}"
+        res = ostim_pack.write_pack(
+            out_mod, pack, title, hkx_files, sexes, length,
+            lambda x, h: self._run([self.cfg["hkxc"], "convert", "-i", x, "-o", h, "-v", "amd64"], self._env(),
+                                   "convert"),
+            work, "made with AR27", intent=j.get("ostim_intent", "platonic"),
+            description=j.get("ostim_description", ""))
+        self.result.update(hkx=res["hkx"], ostim_hub=res["ostim_hub"])
+        if j.get("blender_le"):
+            self._blender_export(j, out_mod, hkx_files, work)
+        self._step(7)
+        self.result["zip"] = ostim_pack.make_mod_zip(out_mod, self.log)
+        self._progress_cb(len(STEPS), "done", 1.0)
+        self.result.update(mod_dir=out_mod, work_dir=work, seconds=round(time.time() - t0), ostim_scene=pack)
+        self.log(f"=== DONE in {self.result['seconds']} s: OStim scene '{pack}'. Install {mod}.zip with your mod "
+                 f"manager, then RUN PANDORA.")
+        return self.result
 
     def _edit_glb(self, j, rt, skel_xml, out_mod, work, anim, names, parents, out_t, out_q, fps, notes, t0):
         """Edit animation tab, "Export .glb...": the edited animation (Studio, Cut / Hold, loop blend, chain: what

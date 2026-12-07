@@ -175,3 +175,124 @@ def pose_of(path, skel_xml, hkxc, work, last=True):
         if len(_POSES) > 16:
             _POSES.pop(next(iter(_POSES)))
     return _POSES[key]
+
+
+# Several files, several characters (request, 2026-12-07: "We need to be able to input multiple glb files ... If it is
+# the same, it chains the animations. If it is different, it loads another body"): the Edit animation tab's
+# characters (job key edit_actors). One character = dict(body, skeleton (custom only), meshes (custom only),
+# files [dict(path, anim)]): its files play one after the other as one animation (join()).
+BODIES = ("male", "female", "werewolf", "vampirelord", "custom")
+BODY_LABELS = {"male": "Male", "female": "Female", "werewolf": "Werewolf / werebear", "vampirelord": "Vampire lord",
+               "custom": "Other (own skeleton)"}
+
+
+def actor_profile(actor):
+    """The skeleton profile (skeletons.PROFILES) of a character: human for male / female."""
+    b = actor.get("body") or "male"
+    return "human" if b in ("male", "female") else b
+
+
+def actor_job(actor):
+    """A job fragment with the character's skeleton (for skeletons.skeleton_xml / anim_dir)."""
+    return {"skeleton": {"profile": actor_profile(actor), "path": actor.get("skeleton") or ""}}
+
+
+def actor_sex(actor):
+    """male / female, or beast (one file, the beast's own body)."""
+    b = actor.get("body") or "male"
+    return b if b in ("male", "female") else "beast"
+
+
+def actor_label(i, actor):
+    files = actor.get("files") or []
+    return (f"Character {i + 1} ({BODY_LABELS.get(actor.get('body'), actor.get('body'))}): "
+            + " + ".join(os.path.basename(f["path"]) for f in files))
+
+
+def _resample(a, fps):
+    """The animation at another frame rate (linear positions, slerp turns); unchanged when it already is."""
+    if abs(a["fps"] - fps) < 0.01:
+        return a
+    from scipy.spatial.transform import Slerp
+    T = a["t"].shape[0]
+    src = np.arange(T) / a["fps"]
+    n = max(2, int(round(src[-1] * fps)) + 1)
+    dst = np.minimum(np.arange(n) / fps, src[-1])
+    t = np.stack([np.stack([np.interp(dst, src, a["t"][:, b, k]) for k in range(3)], -1)
+                  for b in range(a["t"].shape[1])], 1)
+    q = [Slerp(src, r)(dst) for r in a["q"]]
+    return dict(a, t=t, q=q, fps=float(fps), frames=n, duration=float(dst[-1]))
+
+
+def _widen(a, names, parents, rest_t, rest_q):
+    """The animation on a longer bone list (a 99-track file joined to a 116-track one): missing bones at rest."""
+    if list(a["names"]) == list(names):
+        return a
+    T, B = a["t"].shape[0], len(names)
+    t = np.repeat(np.asarray(rest_t, float)[None], T, 0)
+    q = np.repeat(np.stack([rest_q[b].as_quat() for b in range(B)])[None], T, 0)
+    at = {n: i for i, n in enumerate(a["names"])}
+    for b, n in enumerate(names):
+        if n in at:
+            t[:, b] = a["t"][:, at[n]]
+            q[:, b] = a["q"][at[n]].as_quat()
+    return dict(a, names=list(names), parents=list(parents), t=t, q=[R.from_quat(q[:, b]) for b in range(B)])
+
+
+def join(parts, skel_xml, blend=0.5):
+    """One character's files played one after the other, as one animation (read()'s form). Each next file is moved
+    and turned on the floor to start where the one before ends, and eases from that exact pose over `blend` s
+    (adjust.apply_chain, as a chained clip), then continues; its events move along. note: what was done."""
+    import adjust
+    import retarget as rt
+    if len(parts) == 1:
+        return parts[0]
+    fps = parts[0]["fps"]
+    notes = []
+    if any(abs(p["fps"] - fps) >= 0.01 for p in parts):
+        notes.append(f"files at another frame rate resampled to {fps:.0f} fps")
+    parts = [_resample(p, fps) for p in parts]
+    widest = max(parts, key=lambda p: len(p["names"]))
+    if any(len(p["names"]) != len(widest["names"]) for p in parts):
+        _n, _p, rest_t, rest_q = rt.load_skeleton_rest(skel_xml, full=True)
+        parts = [_widen(p, widest["names"], widest["parents"], rest_t, rest_q) for p in parts]
+    names, parents = list(widest["names"]), list(widest["parents"])
+    t, q, ann = parts[0]["t"].copy(), [r for r in parts[0]["q"]], list(parts[0]["annotations"])
+    for p in parts[1:]:
+        B = len(names)
+        pose = dict(name="", names=names, t=np.asarray(t[-1], float).copy(),
+                    q=np.stack([q[b][-1].as_quat() for b in range(B)]))
+        acts = [(p["t"].copy(), list(p["q"]))]
+        for line in adjust.apply_chain(rt, names, parents, acts, fps, {"chain_blend": blend}, [pose], None):
+            if line.startswith("chain: the scene"):          # (the per-actor seam line names no file here)
+                notes.append(line.replace("chain: the scene moved", "file " + str(len(notes) + 2) + " moved")
+                             .replace(" to start where the clip before ends", " to start where the one before ends"))
+        t2, q2 = acts[0]
+        dur = (t.shape[0] - 1) / fps
+        t = np.concatenate([t, t2[1:]], 0)                       # its first frame is the seam (= the last one)
+        q = [R.from_quat(np.concatenate([q[b].as_quat(), q2[b].as_quat()[1:]], 0)) for b in range(B)]
+        ann += [(round(s + dur, 4), txt) for s, txt in p["annotations"]]
+    T = t.shape[0]
+    note = "; ".join([x["note"] for x in parts if x.get("note")] + notes)
+    return dict(names=names, parents=[int(x) for x in parents], t=t, q=q, fps=float(fps),
+                duration=(T - 1) / fps, annotations=sorted(ann), tracks=max(p["tracks"] for p in parts), note=note,
+                frames=T, joined=len(parts))
+
+
+def read_actor(actor, skel_xml, hkxc, work, blend=0.5):
+    """A character of the Edit animation tab: its files read on its skeleton and joined (join())."""
+    files = actor.get("files") or []
+    if not files:
+        raise ValueError("A character has no file.")
+    parts = [read(f["path"], skel_xml, hkxc, work, anim_name=f.get("anim") or None) for f in files]
+    return join(parts, skel_xml, blend)
+
+
+def hold_to(a, T):
+    """(t, q) of an animation lengthened to T frames by holding its last frame (characters of different lengths)."""
+    n = a["t"].shape[0]
+    if n >= T:
+        return a["t"], list(a["q"])
+    t = np.concatenate([a["t"], np.repeat(a["t"][-1:], T - n, 0)], 0)
+    q = [R.from_quat(np.concatenate([r.as_quat(), np.repeat(r.as_quat()[-1:], T - n, 0)], 0)) for r in a["q"]]
+    return t, q

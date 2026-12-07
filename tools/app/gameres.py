@@ -97,6 +97,9 @@ class GameResources:
 
     def find(self, rel):
         """(bytes, where it came from) for a game path like 'textures\\actors\\...dds', or (None, '')."""
+        if os.path.isabs(rel) and os.path.isfile(rel):     # a full path (a custom race's meshes picked on import)
+            with open(rel, "rb") as f:
+                return f.read(), "your file"
         rel = rel.replace("/", "\\").lstrip("\\")
         if rel.lower().startswith("data\\"):
             rel = rel[5:]

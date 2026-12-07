@@ -51,7 +51,7 @@ def main(argv=None):
     ap.add_argument("--edit", metavar="FILE", help="edit an animation you already have (.hkx / .xml) instead of "
                                                     "making one from a video: the Studio settings of the job, then "
                                                     "--edit-as animation (plain .hkx, default) or oar")
-    ap.add_argument("--edit-as", choices=["animation", "oar"])
+    ap.add_argument("--edit-as", choices=["animation", "oar", "ostim"])
     ap.add_argument("--output", choices=["animation", "oar", "ostim", "builder", "edit"],
                     help="animation = plain .hkx files; oar = OAR mod (default); ostim = OStim scene; builder = "
                          "OStim pack from finished scene packs (the plan is the job's 'builder' entry; use --job)")
@@ -165,7 +165,8 @@ def main(argv=None):
         except Exception as e:  # noqa: BLE001
             print(f"FAILED: {e}")
             return 1
-    if not (job.get("video") or (job.get("output") == "edit" and job.get("source_anim"))) or not job.get("output_dir"):
+    if not (job.get("video") or (job.get("output") == "edit" and (job.get("source_anim") or job.get("edit_actors")))) \
+            or not job.get("output_dir"):
         ap.print_usage()
         print("error: --video (or --edit) and --out (or --job) are required")
         return 2

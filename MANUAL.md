@@ -51,7 +51,7 @@ Top to bottom, left to right:
 says what it does. When *4. Manual adjustment* doesn't fit on your screen, it gets a scroll bar (or use the mouse
 wheel over it).
 
-**New in 0.1.2:** AR27 gives the same result for any video frame rate (its clean-up works in seconds, not frames; videos over 60 fps are tracked at 60, under 20 fps get a note, repeated frames are filled in). *Also export for Blender* now saves a `.glb` that Blender opens by itself (no add-on), and the Edit animation tab has **Import .glb...** and **Export .glb...** buttons for a round trip with Blender: see [Fine-tune in Blender](#fine-tune-in-blender).
+**New in 0.1.2:** AR27 gives the same result for any video frame rate (its clean-up works in seconds, not frames; videos over 60 fps are tracked at 60, under 20 fps get a note, repeated frames are filled in). *Also export for Blender* now saves a `.glb` that Blender opens by itself (no add-on), and the Edit animation tab has **Import .glb...** (several files: characters and joined parts, e.g. both actors of an OStim scene) and **Export .glb...** buttons for a round trip with Blender: see [Fine-tune in Blender](#fine-tune-in-blender).
 
 **New in 0.1.1:** the installer's downloads now trust the Windows certificate store, so step 6 no longer stops with a "certificate verify failed" error. If a download is still blocked, the installer now says why and what to do (see *If something goes wrong* in `README_INSTALL.md`). Nothing else changed.
 
@@ -1045,10 +1045,32 @@ no add-on, any recent Blender (tested with 5.3). Two ways:
 4. *File > Export > glTF 2.0*, format *glTF Binary (.glb)*. Under *Include*, tick **Custom Properties**: it keeps the
    events (footsteps, hits) and the frame rate.
 5. In AR27, press **Import .glb...** (Edit animation tab, next to *New from scratch...*; it opens that tab from any
-   other), or drop the `.glb` on the drop zone, and press *Save edited animation*: the game `.hkx` files,
+   other), pick the file(s) and answer who is in each (below), or drop one `.glb` on the drop zone, and press *Save
+   edited animation*: the game `.hkx` files,
    with the usual checks. Set *Loop blend* to 0 if the end shouldn't ease back to the start. Install, run Pandora.
 
 A round trip with no edits gives back the same animation (tested: under 0.001 cm and 0.001 degrees on every bone).
+
+#### Several files: scenes and longer animations
+
+*Import .glb...* takes one or more files at once (Ctrl-click or Shift-click them in the file box). For each file AR27
+asks two things:
+- **Who is it?** Male, Female, Werewolf / werebear, Vampire lord, or **Other (own skeleton)**: then pick that race's
+  `skeleton.hkx` and, if you like, its body meshes (`.nif`, only for the 3D view).
+- **Same character or a different one?** (from the second file on). **Same character:** the file plays right after
+  that character's files, joined into one longer animation (AR27 lines it up on the floor where the one before ends
+  and smooths the seam over *Chain* blend s). **A different character:** another body, e.g. the second actor of an
+  OStim scene.
+
+AR27 suggests the answers from the file names: its own OStim exports end in `_1M` / `_2F` (actor 1 male, actor 2
+female), so importing both gives the right two characters. The line under the drop zone lists the characters;
+*Clear characters* goes back to one file.
+
+Then edit and save as usual. The 3D view plays the characters together (the shorter ones hold their last pose); the
+Studio edits characters 1 and 2. *Save as*: **.hkx files** (one per character, `<name>_1_male.hkx` ...), or **an
+OStim scene** (people only, 1 to 4 actors, in import order: the same zip the OStim pack tab makes). *Export .glb...*
+saves one `.glb` per character (`<name>_1.glb`, `<name>_2.glb` ...). An OAR mod is for one character.
+If the characters have different skeletons (a person and a werewolf), the 3D view shows character 1; Save makes all.
 
 What else is handled:
 - **Moving the whole character** (the armature in Object mode) is kept: it becomes the character's travel in game.
@@ -1074,11 +1096,12 @@ isn't a number, the old value comes back.
 | Tabs | Edit animation / Animation / OAR mod / OStim pack ... | What you're making. Each tab shows its own settings (2.) next to the shared options (3.) |
 | 2. Edit animation (tab) | File / Browse / drop zone | The animation to edit (`.hkx` SE or LE, `.xml`, or a `.glb` back from Blender). A `.glb` with several animations shows an *Animation* list to pick one. The line under it: length, frames, bone tracks, events |
 | | Bodies, Skeleton | Which skeleton the animation is for (picked for you when the file tells), and the bodies to save it for |
-| | Save as | *.hkx files* in the mod folder, or *an OAR mod, replacing* a game animation |
+| | Save as | *.hkx files* in the mod folder, *an OAR mod, replacing* a game animation, or *an OStim scene* (each imported character is an actor; one file: a one-actor scene) |
 | | Loop blend | 0 = the animation exactly as it is |
 | | Edit it in the Studio + 3D view | Opens the Studio and the 3D view on this animation (rings) |
-| | Import .glb... | Opens a `.glb` (back from Blender, or one AR27 exported) in this tab, from any tab. Its bones must keep the game's names |
-| | Export .glb... | Saves the animation in the File box as one `.glb` for Blender, where you choose, with Studio changes, Cut / Hold, loop blend and chain applied. Makes no mod |
+| | Import .glb... | Opens one or more `.glb` files (back from Blender, or ones AR27 exported) in this tab, from any tab. Asks for each who it is (male, female, werewolf, vampire lord, other: own skeleton + meshes) and whether it is the same character (joined, plays after) or another one. Bones must keep the game's names |
+| | Clear characters | Forgets the imported characters: back to one file |
+| | Export .glb... | Saves the animation (or one `.glb` per imported character) for Blender, where you choose, with Studio changes, Cut / Hold, loop blend and chain applied. Makes no mod |
 | | New from scratch... | A new animation with no video or file: Standing, the game's T-pose, or a pose from a file (first / last frame), held for the length you give; opens in the Studio + 3D view |
 | Studio | Whole body (turn) | Turns the whole body about the hips, degrees (X + forward, Y + to the actor's left, Z + to the left) |
 | 3D preview | Mouse | Drag: turn the view. **Middle-drag** (or right-drag): slide the scene up, down or sideways. Wheel: zoom. Click: pick a bone or person |

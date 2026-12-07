@@ -902,6 +902,7 @@ class App(gui_builder.BuilderTab):
         self.var["glb_animation"] = tk.StringVar()
         self.var["edit_as"] = tk.StringVar(value="animation")
         self.var["edit_loop_blend"] = tk.DoubleVar(value=0.0)
+        self.edit_actors = []                    # Import .glb...: the characters (pipeline job key edit_actors)
         an = ttk.LabelFrame(mid, text="2. The animation to edit", padding=6)
         an.pack(side="left", fill="both", expand=True)
         an.columnconfigure(1, weight=1)
@@ -914,8 +915,11 @@ class App(gui_builder.BuilderTab):
         nb.grid(row=0, column=4, **pad)
         ib = ttk.Button(an, text="Import .glb...", command=self._glb_import)
         ib.grid(row=0, column=5, **pad)
-        Tooltip(ib, "Open a .glb from Blender (or one AR27 exported) to edit and save as game files. Its bones must "
-                    "keep the game's names.")
+        Tooltip(ib, "Open one or more .glb files from Blender (or ones AR27 exported) to edit and save as game files. "
+                    "For each file AR27 asks who it is (male, female, werewolf, vampire lord, or your own skeleton) "
+                    "and whether it is the same character as one already imported (its files then play one after "
+                    "the other as one animation) or another character (e.g. the second actor of an OStim scene). "
+                    "Bones must keep the game's names.")
         Tooltip(nb, "No video and no file: start from a standing pose, the game's T-pose, or a pose from a file you "
                     "pick, held for a few seconds. Then pose keys in the 3D view make it move (+ Pose key here, "
                     "Ease in from...).")
@@ -939,6 +943,10 @@ class App(gui_builder.BuilderTab):
                 target.dnd_bind("<<Drop>>", self._edit_drop)
         self.edit_info = ttk.Label(an, style="Dim.TLabel", wraplength=640, justify="left", text=self.EDIT_INFO_START)
         self.edit_info.grid(row=2, column=0, columnspan=4, sticky="w", **pad)
+        self.actors_clear = ttk.Button(an, text="Clear characters", command=self._actors_clear)
+        self.actors_clear.grid(row=2, column=4, sticky="nw", **pad)
+        Tooltip(self.actors_clear, "Forget the imported characters: back to one file (File box, Bodies, Skeleton).")
+        self.actors_clear.grid_remove()
         self._bodies_row(an, 3, creature=False)
         ttk.Label(an, text="Animation name:").grid(row=4, column=0, sticky="w", **pad)
         ttk.Entry(an, textvariable=self.var["anim_name"], width=24).grid(row=4, column=1, sticky="w", **pad)
@@ -954,6 +962,10 @@ class App(gui_builder.BuilderTab):
         Tooltip(r2, "A ready-to-install Open Animation Replacer mod (zip) that replaces this game animation, with the "
                     "highest priority, for everyone.")
         self._target_combo(sv).pack(side="left")
+        r3 = ttk.Radiobutton(sv, text="an OStim scene", value="ostim", variable=self.var["edit_as"])
+        r3.pack(side="left", padx=(12, 0))
+        Tooltip(r3, "An OStim NG scene (zip, like the OStim pack tab makes): each imported character is one actor, in "
+                    "import order (people only, 1 to 4). One file without characters: a one-actor scene.")
         ex = ttk.Frame(an)
         ex.grid(row=6, column=0, columnspan=4, sticky="w", **pad)
         ttk.Checkbutton(ex, text="Also make a zip (.hkx files)", variable=self.var["make_zip"]).pack(side="left")
@@ -985,17 +997,246 @@ class App(gui_builder.BuilderTab):
             "the whole animation or a time range.  3. Press 'Save edited animation'. Nothing else in the animation changes.")).grid(
             row=11, column=0, columnspan=4, sticky="w", padx=6, pady=(2, 0))
 
-    def _glb_import(self):
-        """Import .glb...: a .glb back from Blender into the Edit animation tab."""
+    def _glb_import(self, paths=None):
+        """Import .glb...: one or more .glb files back from Blender into the Edit animation tab (request, 2026-12-07:
+        "We need to be able to input multiple glb files. Each time you import one it asks if it is male, female,
+        werewolf, vampire lord, or other ... It also asks if this is the same character or a different
+        character."). Each file: who it is and which character (_glb_ask). Returns the characters."""
         import gltfanim
-        p = filedialog.askopenfilename(title="Import a .glb animation (from Blender)",
-                                       filetypes=gltfanim.TYPES + [("All files", "*.*")])
-        if not p:
-            return
+        if paths is None:
+            paths = filedialog.askopenfilenames(title="Import .glb animations (from Blender): one or more",
+                                                filetypes=gltfanim.TYPES + [("All files", "*.*")])
+        paths = list(paths or [])
+        if not paths:
+            return None
         self.tabs.select([m[0] for m in MODES].index("edit"))
-        self.var["glb_animation"].set("")
-        self.var["source_anim"].set(p)
+        self.root.update()
+        actors = [dict(a, files=list(a["files"])) for a in self.edit_actors]
+        if actors and not messagebox.askyesno(
+                "AR27", f"{len(actors)} character(s) are already imported.\n\nYes = add these files to them.\n"
+                        "No = start over with these files."):
+            actors = []
+        for k, p in enumerate(paths):
+            ans = self._glb_ask(p, k, len(paths), actors)
+            if ans is None:                       # Cancel: stop here, keep what was answered
+                break
+            if ans.get("skip"):
+                continue
+            f = {"path": os.path.abspath(p), "anim": ""}
+            if ans.get("same") is not None:
+                actors[ans["same"]]["files"].append(f)
+            else:
+                actors.append({"body": ans["body"], "skeleton": ans.get("skeleton", ""),
+                               "meshes": ans.get("meshes") or [], "files": [f]})
+        if actors:
+            self._actors_set(actors)
+        return actors
+
+    @staticmethod
+    def _glb_tag(path):
+        """An actor tag in a file name: AR27's OStim files end in _1M / _2F (or _A0 / _A1): (index, M/F or "")."""
+        import re
+        m = re.search(r"_(\d+)([MF])$", os.path.splitext(os.path.basename(path))[0], re.I) or \
+            re.search(r"_A(\d+)()$", os.path.splitext(os.path.basename(path))[0], re.I)
+        return (int(m.group(1)), m.group(2).upper()) if m else None
+
+    def _glb_guess(self, path, actors):
+        """(body, same character index or None) suggested for a file."""
+        tag = self._glb_tag(path)
+        low = os.path.basename(path).lower()
+        body = None
+        if tag and tag[1]:
+            body = "female" if tag[1] == "F" else "male"
+        elif "female" in low:
+            body = "female"
+        elif "male" in low:
+            body = "male"
+        elif "werewolf" in low or "werebear" in low:
+            body = "werewolf"
+        elif "vampire" in low:
+            body = "vampirelord"
+        if body is None:
+            try:
+                import animfile
+                n = animfile.track_count(path, pipeline.load_config()["hkxc"], os.path.join(APP_DIR, "cache", "edit"))
+                fits = [k for k, c in (getattr(self, "_skel_counts", None) or {}).items() if c == n and k != "human"]
+                body = fits[0] if len(fits) == 1 else None
+            except Exception:  # noqa: BLE001
+                pass
+        if body is None:
+            people = [a["body"] for a in actors if a["body"] in ("male", "female")]
+            body = "female" if people and people[-1] == "male" else "male"
+        same = None
+        if actors:
+            last = actors[-1]
+            tags = {self._glb_tag(f["path"]) for f in last["files"]}
+            if tag is None and None in tags:
+                same = len(actors) - 1                # untagged files after untagged ones: the next part
+            elif tag is not None:
+                same = next((i for i, a in enumerate(actors)
+                             if any((self._glb_tag(f["path"]) or (None,))[0] == tag[0] for f in a["files"])), None)
+        return body, same
+
+    def _glb_ask(self, path, k, n, actors):
+        """The question for one imported file: who it is (body) and which character. Returns dict(body, skeleton,
+        meshes, same) / dict(skip=True) / None (Cancel). Tests replace it."""
+        import animfile
+        body0, same0 = self._glb_guess(path, actors)
+        dlg = tk.Toplevel(self.root)
+        dlg.title(f"Import .glb ({k + 1} of {n})")
+        dlg.transient(self.root)
+        dlg.configure(bg=C["bg"])
+        f = ttk.Frame(dlg, padding=12)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text=os.path.basename(path), foreground=C["gold"]).grid(row=0, column=0, columnspan=3, sticky="w")
+        row = 1
+        who = tk.StringVar(value="new" if same0 is None else str(same0))
+        if actors:
+            ttk.Label(f, text="Is this the same character as one already imported?").grid(
+                row=row, column=0, columnspan=3, sticky="w", pady=(8, 2))
+            row += 1
+            for i, a in enumerate(actors):
+                ttk.Radiobutton(f, text=f"Same character: {animfile.actor_label(i, a)}  (plays after it, joined into "
+                                        "one animation)", value=str(i), variable=who,
+                                command=lambda: state()).grid(row=row, column=0, columnspan=3, sticky="w",
+                                                              padx=(12, 0))
+                row += 1
+            ttk.Radiobutton(f, text="A different character (another body)", value="new", variable=who,
+                            command=lambda: state()).grid(row=row, column=0, columnspan=3, sticky="w", padx=(12, 0))
+            row += 1
+        ttk.Label(f, text="Who is it?").grid(row=row, column=0, columnspan=3, sticky="w", pady=(8, 2))
+        row += 1
+        body = tk.StringVar(value=body0)
+        radios = []
+        rb = ttk.Frame(f)
+        rb.grid(row=row, column=0, columnspan=3, sticky="w", padx=(12, 0))
+        row += 1
+        for b in animfile.BODIES:
+            r = ttk.Radiobutton(rb, text=animfile.BODY_LABELS[b], value=b, variable=body, command=lambda: state())
+            r.pack(side="left", padx=(0, 8))
+            radios.append(r)
+        skel, mesh = tk.StringVar(), tk.StringVar()
+        other = ttk.Frame(f)
+        other.grid(row=row, column=0, columnspan=3, sticky="ew", padx=(12, 0), pady=(4, 0))
+        row += 1
+        ttk.Label(other, text="Skeleton:").grid(row=0, column=0, sticky="w")
+        ttk.Entry(other, textvariable=skel, width=48).grid(row=0, column=1, padx=4)
+
+        def pick_skel():
+            p = filedialog.askopenfilename(parent=dlg, title="Its skeleton (character assets\\skeleton.hkx)",
+                                           filetypes=[("Skeleton", "*.hkx *.xml"), ("All files", "*.*")])
+            if p:
+                skel.set(p)
+        ttk.Button(other, text="Browse...", command=pick_skel).grid(row=0, column=2)
+        ttk.Label(other, text="Meshes:").grid(row=1, column=0, sticky="w")
+        ttk.Entry(other, textvariable=mesh, width=48).grid(row=1, column=1, padx=4)
+
+        def pick_mesh():
+            ps = filedialog.askopenfilenames(parent=dlg, title="Its body meshes (.nif), for the 3D view",
+                                             filetypes=[("Meshes", "*.nif"), ("All files", "*.*")])
+            if ps:
+                mesh.set("|".join(ps))
+        ttk.Button(other, text="Browse...", command=pick_mesh).grid(row=1, column=2)
+        ttk.Label(other, style="Dim.TLabel", text="Meshes are optional: the 3D view shows them (else the skeleton "
+                                                  "only).").grid(row=2, column=1, sticky="w")
+        done = {}
+
+        def state():
+            same = who.get() != "new"
+            if same:
+                body.set(actors[int(who.get())]["body"])
+            for r in radios:
+                r.configure(state="disabled" if same else "normal")
+            if body.get() == "custom" and not same:
+                other.grid()
+            else:
+                other.grid_remove()
+
+        def ok():
+            if who.get() != "new":
+                done.update(same=int(who.get()))
+            elif body.get() == "custom" and not os.path.exists(skel.get().strip().strip('"')):
+                messagebox.showinfo("AR27", "Other: pick its skeleton (.hkx or .xml) with Browse...", parent=dlg)
+                return
+            else:
+                done.update(body=body.get(), same=None, skeleton=skel.get().strip().strip('"') if body.get() ==
+                            "custom" else "", meshes=[m for m in mesh.get().split("|") if m.strip()]
+                            if body.get() == "custom" else [])
+            dlg.destroy()
+
+        def skip():
+            done.update(skip=True)
+            dlg.destroy()
+        state()
+        b = ttk.Frame(f)
+        b.grid(row=row, column=0, columnspan=3, sticky="e", pady=(12, 0))
+        ttk.Button(b, text="Import", style="Accent.TButton", command=ok).pack(side="left", padx=4)
+        ttk.Button(b, text="Skip this file", command=skip).pack(side="left", padx=4)
+        ttk.Button(b, text="Cancel", command=dlg.destroy).pack(side="left")
+        dlg.grab_set()
+        self.root.wait_window(dlg)
+        return done or None
+
+    def _actors_set(self, actors):
+        """The Edit tab's characters (Import .glb...): shown under the drop zone; Bodies / Skeleton then don't
+        apply. [] = back to one file."""
+        import animfile
+        self.edit_actors = actors
+        self._edit_cache = None
+        on = bool(actors)
+        for cb in getattr(self, "body_checks", []):
+            if str(cb.winfo_toplevel()) == str(self.root):
+                cb.configure(state="disabled" if on else ("disabled" if self._skel_profile() != "human" else
+                                                          "normal"))
+        if on:
+            self.var["glb_animation"].set("")
+            self.var["source_anim"].set(actors[0]["files"][0]["path"])
+            self.glb_row.grid_remove()
+            self.actors_clear.grid()
+            lines = []
+            for i, a in enumerate(actors):
+                try:
+                    r, _s = self._actor_read(i)
+                    lines.append(f"{animfile.actor_label(i, a)}: {r['frames']} frames, {r['duration']:.2f} s, "
+                                 f"{len(r['annotations'])} events" + (f" (note: {r['note']})" if r.get("note") else ""))
+                except Exception as e:  # noqa: BLE001
+                    lines.append(f"{animfile.actor_label(i, a)}: can't be read: {e}")
+            many = len(actors) > 1
+            self.edit_info.config(text="\n".join(lines) + (
+                "\nSave as .hkx files (one per character) or an OStim scene; the Studio edits characters 1 and 2."
+                if many else "\nBodies / Skeleton above don't apply: the character's own body is used."))
+        else:
+            self.actors_clear.grid_remove()
+            self.edit_info.config(text=self.EDIT_INFO_START)
+        self._preview_dirty()
+
+    def _actors_clear(self):
+        self._actors_set([])
         self._edit_file_changed()
+
+    def _actor_read(self, i):
+        """(character i read and joined (animfile.read_actor), its skeleton XML), read once per version."""
+        import animfile
+        import skeletons
+        a = self.edit_actors[i]
+        cfg = pipeline.load_config()
+        j = animfile.actor_job(a)
+        skel = skeletons.skeleton_xml(j, cfg, self._game_res() if skeletons.is_beast(j) and
+                                      skeletons.profile(j) != "custom" else None)
+        key = (json.dumps(a, sort_keys=True), tuple(os.path.getmtime(f["path"]) for f in a["files"]), skel,
+               float(self.var["chain_blend"].get() or 0.5) if "chain_blend" in self.var else 0.5)
+        cache = getattr(self, "_actor_cache", None) or {}
+        if key not in cache:
+            cache[key] = animfile.read_actor(a, skel, cfg["hkxc"], os.path.join(APP_DIR, "cache", "edit"),
+                                             blend=key[3])
+            if len(cache) > 8:
+                cache.pop(next(iter(cache)))
+        self._actor_cache = cache
+        return cache[key], skel
+
+    def _two_actors(self):
+        """The Studio edits two actors: OStim, camera angles, or the Edit tab with two or more characters."""
+        return self._out_mode in ("ostim", "angle2") or (self._out_mode == "edit" and len(self.edit_actors) > 1)
 
     def _glb_export(self):
         """Export .glb...: the Edit tab's animation, edits included, as a .glb for Blender."""
@@ -1019,10 +1260,14 @@ class App(gui_builder.BuilderTab):
         import animfile
         p = filedialog.askopenfilename(title="Choose the animation to edit", filetypes=animfile.TYPES)
         if p:
+            if self.edit_actors:
+                self._actors_set([])
             self.var["source_anim"].set(p)
             self._edit_file_changed()
 
     def _edit_drop(self, event):
+        if self.edit_actors:
+            self._actors_set([])
         self.var["source_anim"].set(self.root.tk.splitlist(event.data)[0])
         self._edit_file_changed()
 
@@ -1038,6 +1283,8 @@ class App(gui_builder.BuilderTab):
         """(the animation being edited (animfile.read), its skeleton XML), read once per file + skeleton."""
         import animfile
         import skeletons
+        if self.edit_actors:                          # imported characters: character 1 (joined)
+            return self._actor_read(0)
         p = self.var["source_anim"].get().strip().strip('"')
         if not p or not os.path.exists(p):
             raise ValueError("Pick the animation to edit first (Edit animation tab).")
@@ -1057,6 +1304,10 @@ class App(gui_builder.BuilderTab):
         p = self.var["source_anim"].get().strip().strip('"')
         if not p:
             return
+        if self.edit_actors:
+            if os.path.abspath(p) == self.edit_actors[0]["files"][0]["path"]:
+                return                            # the characters' summary stays
+            self._actors_set([])                  # another file typed in: one file again
         if not os.path.exists(p):
             self.edit_info.config(text="File not found.")
             return
@@ -1211,6 +1462,8 @@ class App(gui_builder.BuilderTab):
             return None
         self.tabs.select([m[0] for m in MODES].index("edit"))
         self.root.update()                                # the Edit tab becomes the job's output
+        if self.edit_actors:
+            self._actors_set([])
         self.var["source_anim"].set(out)
         if not self.var["anim_name"].get().strip():
             self.var["anim_name"].set("new_animation")
@@ -1230,6 +1483,36 @@ class App(gui_builder.BuilderTab):
         self.tabs.select([m[0] for m in MODES].index("studio"))
         self.root.update()
         self._open_preview3d()
+
+    def _actors_view_data(self):
+        """The 3D view's data for the imported characters: all of them when they share a skeleton (a scene, played
+        together; the shorter ones hold their last pose), else character 1 only (the 3D view draws one skeleton).
+        Returns (data, rest, note)."""
+        import animfile
+        import retarget as rt
+        reads = [self._actor_read(i) for i in range(len(self.edit_actors))]
+        skel = reads[0][1]
+        same = all(s == skel for _a, s in reads)
+        use = list(range(len(reads))) if same else [0]
+        fps = reads[0][0]["fps"]
+        rs = [animfile._resample(reads[i][0], fps) for i in use]
+        T = max(r["t"].shape[0] for r in rs)
+        acts = [animfile.hold_to(r, T) if len(rs) > 1 else (r["t"].copy(), list(r["q"])) for r in rs]
+        a0 = self.edit_actors[0]
+        names = max((r["names"] for r in rs), key=len)
+        if any(len(r["names"]) != len(names) for r in rs):
+            _n, _p, rt_, rq_ = rt.load_skeleton_rest(skel, full=True)
+            wid = [animfile._widen(dict(r, t=t, q=q), names, max(rs, key=lambda x: len(x["names"]))["parents"], rt_, rq_)
+                   for r, (t, q) in zip(rs, acts)]
+            acts = [(w["t"], w["q"]) for w in wid]
+        parents = max(rs, key=lambda x: len(x["names"]))["parents"]
+        data = dict(names=list(names), parents=list(parents), fps=fps, actors=acts,
+                    sexes=[animfile.actor_sex(self.edit_actors[i]) for i in use], ua=[0.5] * len(use),
+                    kind="scene" if len(use) > 1 else "bodies", skeleton=skel, profile=animfile.actor_profile(a0),
+                    uncut=True, authored=True, meshes=[self.edit_actors[i].get("meshes") or [] for i in use])
+        note = "" if same else ("The characters have different skeletons: the 3D view shows character 1; Save makes "
+                                "all of them.")
+        return data, rt.load_skeleton_rest(skel, full=len(names) > rt.N_TRACKS), note
 
     def _studio_rotate(self, ai, row, k, total, phase):
         """The 3D view's rings and arrows (request, 2026-12-05): a drag turns `row` (a bone or the whole body) about
@@ -1711,7 +1994,7 @@ class App(gui_builder.BuilderTab):
         g = self.studio_grid
         for w in g.winfo_children():
             w.destroy()
-        two = self._out_mode in ("ostim", "angle2")
+        two = self._two_actors()
         for a, col in ((0, 1), (1, 7)):
             lab = ttk.Label(g, text=f"Actor {a + 1}" + ("" if two or a == 0 else "  (OStim only)"),
                             foreground=C["gold"] if (two or a == 0) else C["dim"])
@@ -1814,7 +2097,7 @@ class App(gui_builder.BuilderTab):
         if box is not None and str(box.cget("state")) != "disabled":
             box.focus_force()
             box.select_range(0, "end")
-        two = self._out_mode in ("ostim", "angle2")
+        two = self._two_actors()
         note = "" if (two or actor == 0) else " (actor 2 is for OStim scenes only)"
         self.step_lbl.config(text=f"3D preview: {b}, actor {actor + 1}{note}"
                                   + (f" (you clicked {bone})" if b != bone else "") + ". Type a value or drag.")
@@ -1851,14 +2134,29 @@ class App(gui_builder.BuilderTab):
             want = ((j.get("skeleton") or {}).get("profile", "human") if out in ("animation", "oar", "edit")
                     else "human", "scene" if out == "ostim" else "bodies")
             same_src = getattr(self, "_p3d_src", None) == (out, j.get("source_anim") if out == "edit" else j.get("video"),
-                                                           tuple(j.get("bodies") or []))
+                                                           tuple(j.get("bodies") or []),
+                                                           json.dumps(j.get("edit_actors") or []))
             if (self.p3d.data.get("profile", "human"), self.p3d.data.get("kind")) == want and same_src:
                 self.p3d.top.lift()
                 return
             self.p3d.top.destroy()           # it shows another skeleton / kind: check and reopen below
             self.p3d = None
         self._p3d_src = (j.get("output"), j.get("source_anim") if j.get("output") == "edit" else j.get("video"),
-                         tuple(j.get("bodies") or []))
+                         tuple(j.get("bodies") or []), json.dumps(j.get("edit_actors") or []))
+        if j.get("output") == "edit" and self.edit_actors:
+            try:
+                data, rest, note = self._actors_view_data()
+                self.p3d = preview3d.PreviewWindow(self.root, data, rest, j,
+                                                   title=f"{APP_NAME}: edit {len(self.edit_actors)} character(s)",
+                                                   on_pick=self._studio_pick, on_rotate=self._studio_rotate,
+                                                   on_adjust=self._p3d_adjust, length_vars=self._length_vars(),
+                                                   chain_poses=self._chain_view_poses)
+                if note:
+                    self.p3d.status.config(text=note)
+                self._studio_refresh_combo()
+            except Exception as e:  # noqa: BLE001
+                messagebox.showerror("AR27", f"The 3D view could not open: {e}")
+            return
         if j.get("output") == "edit":
             try:
                 import animfile
@@ -2168,7 +2466,7 @@ class App(gui_builder.BuilderTab):
             msg = "Chain cleared: this animation stands on its own again."
         else:
             import animfile
-            scene = self._job_mode() == "ostim"
+            scene = self._job_mode() == "ostim" or (self._job_mode() == "edit" and len(self.edit_actors) > 1)
             title = ("The animation that plays BEFORE this one" if which == "from" else
                      "The animation that plays AFTER this one") + (" (one file per actor)" if scene else "")
             parent = self.p3d.top if getattr(self, "p3d", None) is not None and self.p3d.alive() else self.root
@@ -2504,8 +2802,7 @@ class App(gui_builder.BuilderTab):
         if key == "studio":
             self.act.pack(in_=pg, fill="x", pady=(6, 2), after=mid)
             title = next(m[1] for m in MODES if m[0] == self._out_mode)
-            self.studio_for.config(text=f"For: {title} tab" + ("" if self._out_mode in ("ostim", "angle2") else
-                                                                "  (one actor)"))
+            self.studio_for.config(text=f"For: {title} tab" + ("" if self._two_actors() else "  (one actor)"))
             self._studio_rows()
         elif key == "edit":                     # no video: the file is in the tab; output folder + mod name
             self._out_mode = key
@@ -3127,6 +3424,13 @@ class App(gui_builder.BuilderTab):
         self.tabs.select(keys.index(out) if out in keys else keys.index("oar"))
         self.var["source_anim"].set(j.get("source_anim") or "")
         self.var["glb_animation"].set(j.get("glb_animation") or "")
+        self.edit_actors = [dict(a, files=list(a.get("files") or [])) for a in (j.get("edit_actors") or [])
+                            if a.get("files")]
+        if hasattr(self, "actors_clear"):
+            try:
+                self._actors_set(self.edit_actors)
+            except Exception:  # noqa: BLE001  (files gone: the summary says so when read)
+                pass
         self.var["edit_as"].set(j.get("edit_as") or "animation")
         self.var["edit_loop_blend"].set(float(j.get("loop_blend", 0.0)) if out == "edit" else 0.0)
         self.var["ostim_source"].set(j.get("ostim_source") or "video")
@@ -3225,6 +3529,8 @@ class App(gui_builder.BuilderTab):
         j["source_anim"] = self.var["source_anim"].get().strip().strip('"')
         j["glb_animation"] = self.var["glb_animation"].get()
         j["edit_as"] = self.var["edit_as"].get() or "animation"
+        j["edit_actors"] = [dict(a, files=[dict(f) for f in a["files"]]) for a in self.edit_actors] \
+            if j["output"] == "edit" else []
         if j["output"] == "edit":                    # an animation you have: no loop blend unless asked
             j["loop_blend"] = round(float(self.var["edit_loop_blend"].get()), 2)
         return j
@@ -3430,6 +3736,10 @@ class App(gui_builder.BuilderTab):
             if not j["source_anim"] or not os.path.exists(j["source_anim"]):
                 messagebox.showerror("AR27", "Pick the animation to edit first (Edit animation tab).")
                 return
+            if j["edit_as"] == "oar" and len(j.get("edit_actors") or []) > 1 and not extra.get("glb_export"):
+                messagebox.showerror("AR27", "An OAR mod replaces one game animation for everyone: with several "
+                                             "characters, save as .hkx files or an OStim scene.")
+                return
             if j["edit_as"] == "oar" and not j["target_file"] and not extra.get("glb_export"):
                 messagebox.showerror("AR27", "Pick the game animation the OAR mod replaces (Save as: an OAR mod, "
                                              "replacing).")
@@ -3593,9 +3903,10 @@ class App(gui_builder.BuilderTab):
                                    "Install the mod folder with your mod manager, then RUN PANDORA (or Nemesis) "
                                    "before playing.")
                         if data.get("glb"):
+                            gl = data.get("glbs") or [data["glb"]]
                             self.step_lbl.config(text=f"Done in {data.get('seconds', '?')} s: "
-                                                      f"{os.path.basename(data['glb'])}")
-                            messagebox.showinfo("AR27", f"Saved for Blender:\n{data['glb']}\n\nIn Blender: Output "
+                                                      + ", ".join(os.path.basename(p) for p in gl))
+                            messagebox.showinfo("AR27", "Saved for Blender:\n" + "\n".join(gl) + "\n\nIn Blender: Output "
                                                 "Properties > Frame Rate 30, then File > Import > glTF 2.0 (tick "
                                                 "Disable Bone Shape). After editing: File > Export > glTF 2.0 (.glb), "
                                                 "tick Include > Custom Properties, then Import .glb... here.")

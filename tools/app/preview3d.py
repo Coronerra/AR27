@@ -61,7 +61,7 @@ def compute(data, job, rest, chain=None):
     import adjust
     if data.get("uncut") and adjust.length_on(job):
         acts = [adjust.apply_length(rt, names, parents, t, q, fps, job, rest=(rest_t, rest_q))[:2] for t, q in acts]
-    if data["kind"] == "scene" and len(acts) > 1:
+    if data["kind"] == "scene" and len(acts) > 1 and not data.get("authored"):   # (imported characters: as made)
         adjust.apply_partner(rt, names, parents, acts, fps, job)
         if job.get("partner_spacing", True):
             rt.partner_spacing(names, parents, acts, fps)
@@ -873,11 +873,12 @@ class PreviewWindow:
         rest = skinning.rest_world(names, parents, rest_t, rest_q)
         self.meshes, said = [], []
         import skeletons
-        for sx in self.data["sexes"]:
+        for ai, sx in enumerate(self.data["sexes"]):
             sex = "female" if sx == "female" else "male"
             files = None
+            own = (self.data.get("meshes") or [])[ai:ai + 1]
             if sx == "beast":
-                files = skeletons.mesh_files(self.data.get("profile", "human"), self.variant.get())
+                files = (own[0] if own and own[0] else None) or                     skeletons.mesh_files(self.data.get("profile", "human"), self.variant.get())
                 if not files:
                     said.append("custom race: no body mesh to show (skeleton only)")
                     self.meshes.append(None)
