@@ -78,6 +78,9 @@ Back into the game
      footsteps / hit events and the frame rate; without it they're dropped). Other defaults are fine.
   2. In AR27: Edit animation tab, pick (or drop) that .glb, pick the skeleton, Save edited animation. AR27 writes
      the game .hkx (male / female), with the usual checks. Install it and RUN PANDORA.
+     Several actions in the file: pick one in the Animation list next to the drop zone (default: your edited copy).
+     Moving the whole armature in Object mode is kept (the character travels in game).
+     Forgot Custom Properties? AR27 takes the events from its own copy (same PC) and says so.
 
 Older route (the blender-hkx add-on, Blender 3.2): import *_LE.hkx with skeleton_LE.hkx, export 64-bit (SE).
 """

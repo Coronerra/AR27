@@ -36,6 +36,7 @@ DEFAULT_CONFIG = {
 DEFAULT_JOB = {
     "video": "",                 # input video (any path; spaces are fine)
     "source_anim": "",           # Edit animation tab (output "edit"): the animation to edit (.hkx / .xml; animfile.py)
+    "glb_animation": "",         # Edit animation tab, a .glb with several animations (Blender actions): which one
     "edit_as": "animation",      # Edit animation tab: save as plain .hkx files (animation) or an OAR mod (oar)
     "output_dir": "",            # where the mod folder is written
     "mod_name": "",              # default: from the video name
@@ -1035,7 +1036,7 @@ class Job:
         import skeletons
         self._step(3)
         skel_xml = self._skeleton_xml(j)
-        a = animfile.read(j["source_anim"], skel_xml, self.cfg["hkxc"], work)
+        a = animfile.read(j["source_anim"], skel_xml, self.cfg["hkxc"], work, anim_name=j.get("glb_animation") or None)
         names, parents, fps = a["names"], a["parents"], a["fps"]
         j = dict(j, fps=fps)                       # the file's own frame rate: Studio ranges, loop blend, export
         self.log(f"editing: {os.path.basename(j['source_anim'])}: {a['frames']} frames, {a['duration']:.2f} s "

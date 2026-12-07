@@ -1029,6 +1029,15 @@ For detailed work, tick *Also export for Blender*. AR27 then also saves each ani
    with the usual checks. Set *Loop blend* to 0 if the end shouldn't ease back to the start. Install, run Pandora.
 
 A round trip with no edits gives back the same animation (tested: under 0.001 cm and 0.001 degrees on every bone).
+
+What else is handled:
+- **Moving the whole character** (the armature in Object mode) is kept: it becomes the character's travel in game.
+- **Several actions in the file** (Blender exports every action: the original and your copies): an *Animation*
+  list appears next to the drop zone. AR27 picks your edited copy by default; pick another there.
+- **Custom Properties forgotten on export:** AR27 takes the events and frame rate from its own copy, made when it
+  exported the `.glb` (same PC), and says so.
+- **Renamed or deleted bones, scaled bones, another frame rate:** the line under the file says what happened
+  (renamed bones keep their rest pose; the game's bones don't scale).
 The folder also has a how-to, and 32-bit `_LE.hkx` copies for the older blender-hkx add-on (Blender 3.2).
 
 ## 9. Reference: every control in the window
@@ -1043,7 +1052,7 @@ isn't a number, the old value comes back.
 | Section | Control | What it does |
 |---|---|---|
 | Tabs | Edit animation / Animation / OAR mod / OStim pack ... | What you're making. Each tab shows its own settings (2.) next to the shared options (3.) |
-| 2. Edit animation (tab) | File / Browse / drop zone | The animation to edit (`.hkx` SE or LE, `.xml`, or a `.glb` back from Blender). The line under it: length, frames, bone tracks, events |
+| 2. Edit animation (tab) | File / Browse / drop zone | The animation to edit (`.hkx` SE or LE, `.xml`, or a `.glb` back from Blender). A `.glb` with several animations shows an *Animation* list to pick one. The line under it: length, frames, bone tracks, events |
 | | Bodies, Skeleton | Which skeleton the animation is for (picked for you when the file tells), and the bodies to save it for |
 | | Save as | *.hkx files* in the mod folder, or *an OAR mod, replacing* a game animation |
 | | Loop blend | 0 = the animation exactly as it is |

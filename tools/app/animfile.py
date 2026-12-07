@@ -76,7 +76,7 @@ def read_tracks(xml):
     return frames, float(par["duration"].text), t2b, notes
 
 
-def read(path, skel_xml, hkxc, work):
+def read(path, skel_xml, hkxc, work, anim_name=None):
     """The animation on the skeleton skel_xml: dict(names, parents, t (T, B, 3), q [B Rotation stacks], fps,
     duration, annotations, tracks, note). note: a warning when the file doesn't fit this skeleton."""
     import retarget as rt
@@ -84,7 +84,7 @@ def read(path, skel_xml, hkxc, work):
         raise ValueError("Pick the animation file to edit (a .hkx, or its .xml).")
     import gltfanim
     if gltfanim.is_gltf(path):                      # back from Blender (.glb / .gltf)
-        return gltfanim.read(path, skel_xml)
+        return gltfanim.read(path, skel_xml, anim_name)
     frames, duration, t2b, notes = read_tracks(to_xml(path, hkxc, work))
     if not frames or not frames[0]:
         raise ValueError(f"{os.path.basename(path)} has no frames.")

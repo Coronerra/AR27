@@ -103,7 +103,7 @@ def write_glb(path, names, parents, t, q, fps, rest_t, rest_q, annotations=None,
             samplers.append({"input": times, "output": add(data, typ), "interpolation": "LINEAR"})
             channels.append({"sampler": len(samplers) - 1, "target": {"node": b, "path": path_}})
     # as JSON text: Blender keeps a text property exactly (a nested list would come back as Python's repr)
-    extras = {"ar27": json.dumps({"fps": float(fps), "units_per_metre": UNITS_PER_M,
+    extras = {"ar27": json.dumps({"name": name, "fps": float(fps), "units_per_metre": UNITS_PER_M,
                                   "events": [[float(tm), str(tx)] for tm, tx in (annotations or [])]})}
     doc = {"asset": {"version": "2.0", "generator": "AR27"},
            "scene": 0, "scenes": [{"name": name, "nodes": roots, "extras": extras}],
@@ -119,6 +119,7 @@ def write_glb(path, names, parents, t, q, fps, rest_t, rest_q, annotations=None,
         f.write(struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(blob)))
         f.write(struct.pack("<II", len(js), 0x4E4F534A) + js)
         f.write(struct.pack("<II", len(blob), 0x004E4942) + bytes(blob))
+    remember(name, fps, annotations)
     return path
 
 
@@ -211,8 +212,65 @@ def joint_count(path):
     return max((len(s.get("joints", [])) for s in skins), default=0)
 
 
-def read(path, skel_xml):
-    """The animation in a .glb / .gltf on the skeleton skel_xml: the dict animfile.read() returns."""
+CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache", "blender")
+
+
+def remember(name, fps, annotations):
+    """Keep the frame rate and events of an animation AR27 exported, by its name: if Blender's export drops them
+    (Custom Properties unticked), read() takes them from here (same PC)."""
+    try:
+        os.makedirs(CACHE, exist_ok=True)
+        with open(os.path.join(CACHE, _safe(name) + ".json"), "w", encoding="utf-8") as f:
+            json.dump({"name": name, "fps": float(fps),
+                       "events": [[float(tm), str(tx)] for tm, tx in (annotations or [])]}, f)
+    except OSError:
+        pass
+
+
+def _recall(name):
+    try:
+        with open(os.path.join(CACHE, _safe(name) + ".json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _safe(name):
+    return "".join(c if c.isalnum() or c in "-_." else "_" for c in str(name))[:120] or "animation"
+
+
+def animations(path):
+    """The names of the animations in a .glb / .gltf (Blender exports every action: the original and edited
+    copies), and the one read() picks by default."""
+    doc, _ = load(path)
+    return [a.get("name") or f"animation {i + 1}" for i, a in enumerate(doc.get("animations") or [])], _pick(doc)[1]
+
+
+def _pick(doc, want=None):
+    """(index, name) of the animation to use: the one named `want`; else the only one; else the one(s) not named like
+    AR27's original (the user's edited copy), the last of them."""
+    anims = doc.get("animations") or []
+    names = [a.get("name") or f"animation {i + 1}" for i, a in enumerate(anims)]
+    if not anims:
+        return None, None
+    if want in names:
+        return names.index(want), want
+    if len(anims) == 1:
+        return 0, names[0]
+    orig = None
+    for src in (*anims, *(doc.get("scenes") or [])):
+        e = _extras((src.get("extras") or {}).get("ar27"))
+        if e.get("name"):
+            orig = e["name"]
+            break
+    edited = [i for i, n in enumerate(names) if n != orig] if orig in names else []
+    i = edited[-1] if edited else len(anims) - 1
+    return i, names[i]
+
+
+def read(path, skel_xml, anim_name=None):
+    """The animation in a .glb / .gltf on the skeleton skel_xml: the dict animfile.read() returns (+ anim_name, the
+    animation used, and animations, all of them). anim_name: which animation, when the file has several."""
     import retarget as rt
     doc, bufs = load(path)
     names, parents, rest_t, rest_q = rt.load_skeleton_rest(skel_xml, full=joint_count(path) > rt.N_TRACKS)
@@ -230,32 +288,26 @@ def read(path, skel_xml):
     for i, nd in enumerate(gnodes):
         for c in nd.get("children", []):
             parent_of[c] = i
-    anims = doc.get("animations") or []
-    ours = set(x for x in node_of if x is not None)
-    anim = max(anims, key=lambda a: sum(ch["target"].get("node") in ours for ch in a.get("channels", [])),
-               default=None)
+    all_names = [a.get("name") or f"animation {i + 1}" for i, a in enumerate(doc.get("animations") or [])]
+    ai, used = _pick(doc, anim_name)
+    anim = doc["animations"][ai] if ai is not None else {}
     extras = {}
-    for src in (anim or {}, *(doc.get("scenes") or [])):
+    for src in (anim, *(doc.get("scenes") or [])):
         e = _extras((src.get("extras") or {}).get("ar27"))
         if e:
             extras = e
             break
+    recalled = False
+    if not extras and used:
+        extras = _recall(used)
+        recalled = bool(extras)
 
-    # what sits above the top bone (Blender adds the armature object's node): fold its transform in
-    def above(i):
-        m = np.eye(4)
-        p = parent_of.get(i)
-        while p is not None:
-            m = _node_mat(gnodes[p]) @ m
-            p = parent_of.get(p)
-        return m
-
-    # keys per joint
+    # every channel of the chosen animation, by (node, path)
     chans = {}
     t0, t1 = None, None
-    for ch in (anim or {}).get("channels", []):
+    for ch in anim.get("channels", []):
         nd, pth = ch["target"].get("node"), ch["target"].get("path")
-        if nd not in ours or pth not in ("translation", "rotation"):
+        if nd is None or pth not in ("translation", "rotation", "scale"):
             continue
         smp = anim["samplers"][ch["sampler"]]
         tm = accessor(doc, bufs, smp["input"])[:, 0]
@@ -267,64 +319,89 @@ def read(path, skel_xml):
         t1 = tm[-1] if t1 is None else max(t1, tm[-1])
     if t0 is None:
         t0, t1 = 0.0, 0.0
-    fps = float(extras.get("fps") or 0.0) or _key_rate(chans)
+    bone_chans = {k: v for k, v in chans.items() if k[0] in set(x for x in node_of if x is not None)}
+    rate = _key_rate(bone_chans)
+    fps = float(extras.get("fps") or 0.0) or rate
     T = max(1, int(round((t1 - t0) * fps)) + 1)
     when = t0 + np.arange(T) / fps
+
+    def trs_at(nd):
+        """(T, 3) translation, (T, 4) rotation, (T, 3) scale of a node over the frames (its keys, else its pose)."""
+        st, sq = _trs(gnodes[nd])
+        sc = np.array(gnodes[nd].get("scale", [1, 1, 1]), float) if "matrix" not in gnodes[nd] else \
+            np.linalg.norm(_node_mat(gnodes[nd])[:3, :3], axis=0)
+        tr, qu, sl = np.repeat(st[None], T, 0), np.repeat(sq[None], T, 0), np.repeat(sc[None], T, 0)
+        if (nd, "translation") in chans:
+            tr = _sample_lin(*chans[(nd, "translation")][:2], when, chans[(nd, "translation")][2])
+        if (nd, "rotation") in chans:
+            qu = _sample_rot(*chans[(nd, "rotation")][:2], when, chans[(nd, "rotation")][2])
+        if (nd, "scale") in chans:
+            sl = _sample_lin(*chans[(nd, "scale")][:2], when, chans[(nd, "scale")][2])
+        return tr, qu, sl
+
+    def above(nd):
+        """(T, 4, 4): what sits above the top bone (Blender's armature object, moved or not), per frame."""
+        m = np.repeat(np.eye(4)[None], T, 0)
+        p = parent_of.get(nd)
+        while p is not None:
+            tr, qu, sl = trs_at(p)
+            mp = np.repeat(np.eye(4)[None], T, 0)
+            mp[:, :3, :3] = R.from_quat(qu).as_matrix() * sl[:, None, :]
+            mp[:, :3, 3] = tr
+            m = mp @ m
+            p = parent_of.get(p)
+        return m
 
     s = UNITS_PER_M
     t = np.repeat(np.asarray(rest_t, float)[None], T, 0)
     q = np.repeat(np.stack([rest_q[b].as_quat() for b in range(B)])[None], T, 0)
+    scaled, sc_all = False, None
     for b, nd in enumerate(node_of):
         if nd is None:
             continue
-        st, sq = _trs(gnodes[nd])
-        tr = np.repeat(st[None], T, 0)
-        qu = np.repeat(sq[None], T, 0)
-        if (nd, "translation") in chans:
-            tm, val, how = chans[(nd, "translation")]
-            tr = _sample_lin(tm, val, when, how)
-        if (nd, "rotation") in chans:
-            tm, val, how = chans[(nd, "rotation")]
-            qu = _sample_rot(tm, val, when, how)
-        top = parents[b] < 0 or node_of[parents[b]] is None
-        if top:                                     # world of the top bone, then back to Skyrim's axes and units
+        tr, qu, sl = trs_at(nd)
+        scaled |= bool(np.abs(sl - 1.0).max() > 1e-3)
+        if parents[b] < 0 or node_of[parents[b]] is None:   # top bone: its world, then Skyrim's axes and units
             A = above(nd)
-            sc = float(np.cbrt(abs(np.linalg.det(A[:3, :3])))) or 1.0
-            RA = R.from_matrix(A[:3, :3] / sc)
-            tr = (tr @ (A[:3, :3]).T) + A[:3, 3]
-            qu = (RA * R.from_quat(qu)).as_quat()
-            tr = tr @ C                              # C is orthogonal: C.T @ x == x @ C
+            sc = np.cbrt(np.abs(np.linalg.det(A[:, :3, :3])))
+            sc[sc == 0] = 1.0
+            if sc_all is None:
+                sc_all = sc
+            tr = np.einsum("tij,tj->ti", A[:, :3, :3], tr) + A[:, :3, 3]
+            qu = (R.from_matrix(A[:, :3, :3] / sc[:, None, None]) * R.from_quat(qu)).as_quat()
+            tr = tr @ C                                       # C is orthogonal: C.T @ x == x @ C
             qu = (RC.inv() * R.from_quat(qu)).as_quat()
-
         t[:, b] = tr * s
         q[:, b] = qu
-    # bones below the top keep the armature object's scale too
-    sc_all = None
-    for b, nd in enumerate(node_of):
-        if nd is not None and (parents[b] < 0 or node_of[parents[b]] is None):
-            A = above(nd)
-            sc_all = float(np.cbrt(abs(np.linalg.det(A[:3, :3])))) or 1.0
-            break
-    if sc_all and abs(sc_all - 1.0) > 1e-6:
+    if sc_all is not None and np.abs(sc_all - 1.0).max() > 1e-6:   # a scaled armature object scales every bone
         for b, nd in enumerate(node_of):
             if nd is not None and not (parents[b] < 0 or node_of[parents[b]] is None):
-                t[:, b] *= sc_all
+                t[:, b] *= sc_all[:, None]
     q /= np.linalg.norm(q, axis=-1, keepdims=True)
     events = [(float(tm), str(tx)) for tm, tx in (extras.get("events") or [])]
     duration = (T - 1) / fps
-    note = ""
-    rate = _key_rate(chans)
-    if chans and abs(rate - fps) > 0.5:
-        note = (f"Blender's scene was at {rate:.0f} fps, the animation at {fps:.0f}: it was resampled (set Output > "
-                f"Frame Rate to {fps:.0f} in Blender before importing, for an exact round trip)")
-    elif found < B * 0.9:
-        note = f"only {found} of this skeleton's {B} bones are in the file: was it made for another skeleton?"
-    elif not events and not extras:
-        note = ("no AR27 events in the file (tick Include > Custom Properties when exporting from Blender to keep "
-                "footsteps / hits)")
+    notes = []
+    if len(all_names) > 1:
+        notes.append(f"the file has {len(all_names)} animations ({', '.join(all_names)}): using '{used}'")
+    if bone_chans and abs(rate - fps) > 0.5:
+        notes.append(f"Blender's scene was at {rate:.0f} fps, the animation at {fps:.0f}: it was resampled (set "
+                     f"Output > Frame Rate to {fps:.0f} in Blender before importing, for an exact round trip)")
+    if found < B:
+        miss = [n for n, x in zip(names, node_of) if x is None]
+        notes.append(f"{len(miss)} of the skeleton's {B} bones aren't in the file (renamed or deleted? they keep "
+                     f"their rest pose): {', '.join(miss[:4])}{' ...' if len(miss) > 4 else ''}")
+    if scaled:
+        notes.append("some bones are scaled in Blender: the game's bones don't scale, so that's dropped")
+    if recalled:
+        notes.append("events and frame rate taken from AR27's copy (the file had none: tick Include > Custom "
+                     "Properties when exporting from Blender)")
+    elif not extras:
+        notes.append("no AR27 events in the file (tick Include > Custom Properties when exporting from Blender to "
+                     "keep footsteps / hits)")
     return dict(names=list(names), parents=[int(x) for x in parents], t=t,
                 q=[R.from_quat(q[:, b]) for b in range(B)], fps=fps, duration=float(duration),
-                annotations=sorted(events), tracks=found, note=note, frames=T)
+                annotations=sorted(events), tracks=found, note="; ".join(notes), frames=T,
+                anim_name=used, animations=all_names)
 
 
 def _extras(e):

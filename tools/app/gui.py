@@ -899,6 +899,7 @@ class App(gui_builder.BuilderTab):
         """Edit animation tab (request, 2026-12-05: "make this an animation studio first"): an animation you already
         have -> the Studio and the 3D view (rings) -> saved as plain .hkx files or an OAR mod (pipeline Job._edit)."""
         self.var["source_anim"] = tk.StringVar()
+        self.var["glb_animation"] = tk.StringVar()
         self.var["edit_as"] = tk.StringVar(value="animation")
         self.var["edit_loop_blend"] = tk.DoubleVar(value=0.0)
         an = ttk.LabelFrame(mid, text="2. The animation to edit", padding=6)
@@ -914,10 +915,20 @@ class App(gui_builder.BuilderTab):
         Tooltip(nb, "No video and no file: start from a standing pose, the game's T-pose, or a pose from a file you "
                     "pick, held for a few seconds. Then pose keys in the 3D view make it move (+ Pose key here, "
                     "Ease in from...).")
-        drop = tk.Label(an, text="Drop a .hkx animation here" if HAVE_DND else "Pick a .hkx (or .xml) animation with "
-                        "Browse...", height=1, pady=4, bg=C["field"], fg=C["accent"], relief="flat",
+        drop = tk.Label(an, text="Drop a .hkx or .glb animation here" if HAVE_DND else "Pick a .hkx, .xml or .glb "
+                        "animation with Browse...", height=1, pady=4, bg=C["field"], fg=C["accent"], relief="flat",
                         highlightthickness=1, highlightbackground=C["accent_dark"], font=("Segoe UI", 10, "italic"))
         drop.grid(row=1, column=0, columnspan=4, sticky="ew", **pad)
+        # a .glb back from Blender with several animations (Blender exports every action): pick one
+        self.glb_row = ttk.Frame(an)
+        ttk.Label(self.glb_row, text="Animation:").pack(side="left")
+        self.glb_combo = ttk.Combobox(self.glb_row, textvariable=self.var["glb_animation"], state="readonly", width=18)
+        self.glb_combo.pack(side="left", padx=4)
+        self.glb_combo.bind("<<ComboboxSelected>>", lambda _e: self._edit_file_changed())
+        Tooltip(self.glb_combo, "This .glb has several animations (Blender exports every action in the file: the "
+                                "original and your edited copies). Pick the one to use.")
+        self.glb_row.grid(row=1, column=4, sticky="w", **pad)
+        self.glb_row.grid_remove()
         if HAVE_DND:
             for target in (drop, e):
                 target.drop_target_register(DND_FILES)
@@ -994,11 +1005,12 @@ class App(gui_builder.BuilderTab):
         cfg = pipeline.load_config()
         j = {"skeleton": self._skeleton_job()}
         skel = skeletons.skeleton_xml(j, cfg, self._game_res() if skeletons.is_beast(j) else None)
-        key = (os.path.abspath(p), os.path.getmtime(p), skel)
+        want = self.var["glb_animation"].get() or None
+        key = (os.path.abspath(p), os.path.getmtime(p), skel, want)
         cache = getattr(self, "_edit_cache", None)
         if cache and cache[0] == key:
             return cache[1], skel
-        a = animfile.read(p, skel, cfg["hkxc"], os.path.join(APP_DIR, "cache", "edit"))
+        a = animfile.read(p, skel, cfg["hkxc"], os.path.join(APP_DIR, "cache", "edit"), anim_name=want)
         self._edit_cache = (key, a)
         return a, skel
 
@@ -1013,7 +1025,21 @@ class App(gui_builder.BuilderTab):
         self.root.update_idletasks()
         try:
             switched = self._edit_guess_skeleton(p)
+            import gltfanim
+            if gltfanim.is_gltf(p):
+                names, _default = gltfanim.animations(p)
+                if self.var["glb_animation"].get() not in names:
+                    self.var["glb_animation"].set("")
+                self.glb_combo.configure(values=names)
+            else:
+                names = []
+                self.var["glb_animation"].set("")
             a, _skel = self._edit_anim()
+            if len(names) > 1:
+                self.var["glb_animation"].set(a.get("anim_name") or "")
+                self.glb_row.grid()
+            else:
+                self.glb_row.grid_remove()
             self.edit_info.config(text=(
                 f"{os.path.basename(p)}: {a['frames']} frames, {a['duration']:.2f} s ({a['fps']:.0f} fps), "
                 f"{a['tracks']} bone tracks, {len(a['annotations'])} events (kept)."
@@ -3061,6 +3087,7 @@ class App(gui_builder.BuilderTab):
         self._out_mode = out if out in keys else "oar"
         self.tabs.select(keys.index(out) if out in keys else keys.index("oar"))
         self.var["source_anim"].set(j.get("source_anim") or "")
+        self.var["glb_animation"].set(j.get("glb_animation") or "")
         self.var["edit_as"].set(j.get("edit_as") or "animation")
         self.var["edit_loop_blend"].set(float(j.get("loop_blend", 0.0)) if out == "edit" else 0.0)
         self.var["ostim_source"].set(j.get("ostim_source") or "video")
@@ -3157,6 +3184,7 @@ class App(gui_builder.BuilderTab):
         j["ostim_description"] = self.var["ostim_description"].get().strip()
         j["builder"] = self._b_job()
         j["source_anim"] = self.var["source_anim"].get().strip().strip('"')
+        j["glb_animation"] = self.var["glb_animation"].get()
         j["edit_as"] = self.var["edit_as"].get() or "animation"
         if j["output"] == "edit":                    # an animation you have: no loop blend unless asked
             j["loop_blend"] = round(float(self.var["edit_loop_blend"].get()), 2)
