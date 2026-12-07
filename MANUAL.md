@@ -1019,8 +1019,9 @@ For detailed work, tick *Also export for Blender*. AR27 then also saves each ani
 
 1. In Blender: a new file, then *Output Properties > Format > Frame Rate*: **30** (Blender starts at 24; that works
    too, but the keys are then resampled and the result is no longer exact).
-2. *File > Import > glTF 2.0*, pick the `.glb`. You get an armature named "skeleton" with the game's bones and the
-   animation on it.
+2. *File > Import > glTF 2.0*, pick the `.glb`. In the import options, under *Bones & Skin*, tick **Disable Bone
+   Shape** (otherwise Blender draws every bone as a ball). You get an armature named "skeleton" with the game's
+   bones and the animation on it.
 3. Edit it (pose mode, keyframes, the Graph Editor). Keep the bones' names; don't add or delete bones.
 4. *File > Export > glTF 2.0*, format *glTF Binary (.glb)*. Under *Include*, tick **Custom Properties**: it keeps the
    events (footsteps, hits) and the frame rate.

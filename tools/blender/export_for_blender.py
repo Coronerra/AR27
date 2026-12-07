@@ -66,7 +66,8 @@ Files here
 Into Blender (any recent Blender, tested with 5.3)
   1. New file. Output Properties > Format > Frame Rate: 30 (the animation's rate; Blender starts at 24, which
      still works, but then the keys are resampled and the round trip is no longer exact).
-  2. File > Import > glTF 2.0 (.glb/.gltf), pick the .glb. Defaults are fine. You get an armature named
+  2. File > Import > glTF 2.0 (.glb/.gltf), pick the .glb. In the import options (right side), under Bones &
+     Skin, tick "Disable Bone Shape": otherwise Blender draws every bone as a ball. You get an armature named
      "skeleton" with the game's bones (NPC Root, NPC Spine [Spn0], ...) and the animation on it.
 
 Edit
