@@ -8,7 +8,7 @@ Run it with the FAB venv's Python (D:\\vid2hkx\\.venv\\Scripts\\python.exe); vid
 Exit code 0 = done, 1 = failed (reason on the last line), 2 = bad arguments, 3 = a choice is needed: several
 people in the video (pick one with --person ID), or an OStim scene without each person's sex (--sex 0=male,1=female).
 The run lists the ids and saves a labelled picture; the re-run reuses the tracking.
-OStim scene (1-4 people; more than 2 not advised):  --output ostim --sex 0=male,1=female[,2=skip]
+OStim scene (1-5 people; more than 2 not advised):  --output ostim --sex 0=male,1=female[,2=skip]
   [--actors 0=1,1=2] [--scene-name "Ballroom dance"]. Files are named <scene>_1M.hkx, _2F.hkx ...
 OStim test pack from animations you already have (no video; SE or LE .hkx, one per actor):
   python vid2hkx_cli.py --hkx him.hkx --hkx her.hkx --hkx-sex male,female --scene-name "My dance" --out D:\\mods

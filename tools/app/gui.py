@@ -71,7 +71,7 @@ MODES = [  # (job "output", tab title, what the tab makes, Process button text)
                                "or your own mods.", "Make animation"),
     ("oar", "OAR mod", "Video -> an Open Animation Replacer mod that replaces a game animation (male and female "
                        "files, priority, who it plays for).", "Make OAR mod"),
-    ("ostim", "OStim pack", "Video (1-4 people) or .hkx files you already have -> an AR27 OStim test pack: AR27 menu "
+    ("ostim", "OStim pack", "Video (1-5 people) or .hkx files you already have -> an AR27 OStim test pack: AR27 menu "
                             "icon, clothes stay on, ready for Pandora.", "Make OStim pack"),
     ("angle2", "Camera angles", "Two to five videos of the same scene from different camera angles -> one OStim "
                                 "pack. The other views fill in what the first can't see (experimental).",
@@ -119,7 +119,7 @@ MAIN_TIPS = {
                                "animation tab to make the game file. The how-to is in the folder.",
     "Also write loose (non-OAR) files": "Also copy the file to the game's own path. It is only used when no OAR "
                                         "replacer wins.",
-    "the video (1-4 people)": "Make the scene from the video above (1 to 4 people).",
+    "the video (1-5 people)": "Make the scene from the video above (1 to 5 people).",
     ".hkx files I already have": "Make an OStim test pack from animation files you already have (one per actor): "
                                  "no video needed.",
     "+ Add actor": "Add a row for one more actor (up to 5).",
@@ -1726,7 +1726,7 @@ class App(gui_builder.BuilderTab):
         sr = ttk.Frame(an)
         sr.grid(row=0, column=0, columnspan=2, sticky="w")
         ttk.Label(sr, text="From:").pack(side="left")
-        for val, lab in (("video", "the video (1-4 people)"), ("hkx", ".hkx files I already have")):
+        for val, lab in (("video", "the video (1-5 people)"), ("hkx", ".hkx files I already have")):
             ttk.Radiobutton(sr, text=lab, value=val, variable=self.var["ostim_source"],
                             command=self._ostim_source_changed).pack(side="left", padx=4)
         ttk.Label(an, text="Scene name:").grid(row=1, column=0, sticky="w", **pad)
@@ -1990,7 +1990,7 @@ class App(gui_builder.BuilderTab):
         self._studio_select(-1)
 
     def _n_actors(self):
-        """How many people the Studio poses: the Edit tab's characters, an OStim scene's actors (up to 4 from a video),
+        """How many people the Studio poses: the Edit tab's characters, an OStim scene's actors (up to 5 from a video),
         else one."""
         if self._out_mode == "edit":
             return max(1, min(STUDIO_ACTORS, len(self.edit_actors)))
@@ -3358,7 +3358,7 @@ class App(gui_builder.BuilderTab):
                 order, need, problem = self._cast()
                 label = {p["id"]: p["label"] for p in ps}
                 if need:
-                    msg = ("OStim scene: mark each person M or F, or - to leave them out (1 to 4 people; more "
+                    msg = ("OStim scene: mark each person M or F, or - to leave them out (1 to 5 people; more "
                            "than 2 is not advised).")
                 elif problem:
                     msg = problem

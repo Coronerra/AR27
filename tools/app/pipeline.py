@@ -93,7 +93,7 @@ DEFAULT_JOB = {
         "female": {"floor": None, "ratio": None, "ua_cancel": None, "hinge_max_deg": None},
     },
     "person": None,              # multi-person clips: which person (FAB track id, see people.json); None = the only one
-    "output": "oar",             # animation = plain .hkx files | oar = OAR mod | ostim = OStim scene (1-4 people)
+    "output": "oar",             # animation = plain .hkx files | oar = OAR mod | ostim = OStim scene (1-5 people)
                                  # | edit = edit an animation you already have (source_anim; no video)
     "person_sex": {},            # {"<track id>": "male" | "female" | "skip"}: OStim actor sex + body preset
     "person_actor": {},          # {"<track id>": 1-based OStim actor number} (default: men first, left to right)
@@ -237,7 +237,8 @@ def match_b(people_a, order, people_b, match):
     return pairs, [], None
 
 
-MAX_OSTIM_ACTORS = 4          # from video; more than 2 works but tracking overlaps more (not advised)
+MAX_OSTIM_ACTORS = 5          # from video (request, 2026-12-07; FAB itself has no limit); more than 2 works but tracking
+                              # overlaps more, and OStim has 5-person standing poses only for MMMMF and MFFFF
 MAX_CHARACTERS = 6            # Edit animation tab: imported characters (and the Studio's actors, adjust.STUDIO_ACTORS)
 
 
@@ -1083,7 +1084,7 @@ class Job:
 
     # ---------- OStim couple scene ----------
     def _ostim_cast(self, j, people, people_json, people_png):
-        """Who plays which OStim actor (see ostim_cast): 1-4 people marked M/F, the rest left out."""
+        """Who plays which OStim actor (see ostim_cast): 1-5 people marked M/F, the rest left out."""
         sex = {int(k): v for k, v in (j.get("person_sex") or {}).items()}
         actor = {int(k): int(v) for k, v in (j.get("person_actor") or {}).items()}
         order, missing, problem = ostim_cast(people, sex, actor)

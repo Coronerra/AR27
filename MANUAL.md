@@ -26,7 +26,7 @@ Everything else is for later: more people, OStim scenes, beasts, fine-tuning. St
 | Get just the animation file from a video | **Animation** | [Section 3](#3-your-first-animation-an-idle-replacer) (step 1) |
 | Change an animation I already have (no video) | **Edit animation** | [Edit an animation](#edit-an-animation-you-already-have) |
 | Make an animation with no video and no file (pose it by hand) | **Edit animation**, *New from scratch...* | [From scratch](#make-a-new-animation-from-scratch-pose-keys) |
-| Make a scene for two (or up to four) people from a video | **OStim pack** | [Section 5](#5-ostim-scenes-1-to-4-people) |
+| Make a scene for two (or up to four) people from a video | **OStim pack** | [Section 5](#5-ostim-scenes-1-to-5-people) |
 | Make two scenes that follow each other smoothly | Any tab, *Chain* | [Chain animations](#chain-animations-start-exactly-where-another-one-ends) |
 | Fix one bone, a lean, or someone sliding | **Studio** + *3D preview...* | [The Studio](#the-studio-bone-by-bone) |
 | Put my scenes into my own OStim pack with a menu | **Pack builder** | [Pack builder](#building-a-real-ostim-pack-the-pack-builder) |
@@ -51,7 +51,7 @@ Top to bottom, left to right:
 says what it does. When *4. Manual adjustment* doesn't fit on your screen, it gets a scroll bar (or use the mouse
 wheel over it).
 
-**New in 0.1.3:** the Edit animation tab has **Import .glb...** and **Export .glb...** buttons for a round trip with Blender. Import takes several files at once and asks who is in each (male, female, werewolf, vampire lord, or your own skeleton and meshes) and whether it is the same character (joined into one longer animation) or another one, e.g. both actors of an OStim scene. The 3D view shows every character with its own body, on its own skeleton (a person and a werewolf together); the Studio poses up to 6 people (group scenes); *Save as* can now also make **an OStim scene**. See [Fine-tune in Blender](#fine-tune-in-blender) and [Several files](#several-files-scenes-and-longer-animations).
+**New in 0.1.3:** OStim scenes from a video take up to **5 people** (was 4). The Edit animation tab has **Import .glb...** and **Export .glb...** buttons for a round trip with Blender. Import takes several files at once and asks who is in each (male, female, werewolf, vampire lord, or your own skeleton and meshes) and whether it is the same character (joined into one longer animation) or another one, e.g. both actors of an OStim scene. The 3D view shows every character with its own body, on its own skeleton (a person and a werewolf together); the Studio poses up to 6 people (group scenes); *Save as* can now also make **an OStim scene**. See [Fine-tune in Blender](#fine-tune-in-blender) and [Several files](#several-files-scenes-and-longer-animations).
 
 **New in 0.1.2:** AR27 gives the same result for any video frame rate (its clean-up works in seconds, not frames; videos over 60 fps are tracked at 60, under 20 fps get a note, repeated frames are filled in). *Also export for Blender* now saves a `.glb` that Blender opens by itself (no add-on), and the Edit animation tab opens the `.glb` you export back from Blender.
 
@@ -122,7 +122,7 @@ wheel over it).
 2. [Recording or choosing a good video](#2-recording-or-choosing-a-good-video)
 3. [Your first animation: an idle replacer](#3-your-first-animation-an-idle-replacer)
 4. [Videos with several people](#4-videos-with-several-people)
-5. [OStim scenes (1 to 4 people)](#5-ostim-scenes-1-to-4-people)
+5. [OStim scenes (1 to 5 people)](#5-ostim-scenes-1-to-5-people)
 6. [OStim test packs from animations you already have](#6-ostim-test-packs-from-animations-you-already-have)
 7. [Putting it in the game](#7-putting-it-in-the-game)
 8. [Making it look better](#8-making-it-look-better)
@@ -143,7 +143,7 @@ shows everything that job needs, so pick the tab and fill it in from top to bott
 | **Edit animation** | An animation you already have (`.hkx` from your game, a mod, the web, or AR27), **no video** | The same animation with your changes, made in the Studio and the 3D view (drag the rings to turn, the arrows to move): `.hkx` files or an OAR mod ([Edit an animation](#edit-an-animation-you-already-have)) | Same as Animation or OAR mod |
 | **Animation** | A video of one person (or one person picked from several) | Plain `.hkx` animation files, male and/or female: for a vanilla replacer, Blender, or your own mods. Optionally also placed as a vanilla replacement, and fitted to the game's own version (runs, walks, attacks: see [Match the game's animation](#new-runs-walks-and-fighting-animations-match-the-games-animation)) | XPMSSE; Pandora or Nemesis for the vanilla replacement |
 | **OAR mod** | A video of one person (or one picked from several) | A mod that replaces a game animation (the standing idle, a run, an attack...), with separate male and female files, optionally fitted to the game's own version | XPMSSE, Open Animation Replacer, Pandora or Nemesis |
-| **OStim pack** *(experimental)* | A video of 1 to 4 people (2 recommended), **or** `.hkx` animations you already have | An AR27 OStim test pack: one animation per actor, placed together | XPMSSE, OStim Standalone, Pandora or Nemesis |
+| **OStim pack** *(experimental)* | A video of 1 to 5 people (2 recommended), **or** `.hkx` animations you already have | An AR27 OStim test pack: one animation per actor, placed together | XPMSSE, OStim Standalone, Pandora or Nemesis |
 | **Camera angles** *(experimental)* | Two to five videos of the same scene from different camera angles | The same OStim test pack, with what one camera can't see filled in from the others ([Camera angle](#second-angle-two-camera-angles)) | As OStim pack |
 | **Pack builder** | Finished AR27 scene packs (from the OStim pack or Camera angles tab) | **A real OStim pack**: your own name, hub and icons, scenes in series with Next / Back buttons ([Pack builder](#building-a-real-ostim-pack-the-pack-builder)) | XPMSSE, OStim Standalone, Pandora or Nemesis |
 | **Studio** | The animation or pack you just made (any tab) | The same output with your own bone-by-bone fixes: a shoulder angle, knees together for a thinner horse ([The Studio](#the-studio)) | Same as that tab |
@@ -473,12 +473,16 @@ Your options:
 - mark the hidden person **–** (left out) and convert the others;
 - add **more camera angles** that show them (see [Camera angles](#camera-angles-two-to-five-cameras)).
 
-## 5. OStim scenes (1 to 4 people)
+## 5. OStim scenes (1 to 5 people)
 
 *Experimental: built and checked outside the game; in-game testing is under way.*
 
 1. Load a video with the people you want. **Two is recommended.** Three or four work, but overlapping bodies
-   confuse the trackers more, so expect more deformation.
+   confuse the trackers more, so expect more deformation. Up to **five** work: OStim's menus for five people
+   exist only for **four men and a woman** or **a man and four women**, so another mix of five (say three men and
+   two women) is made but gets no menu entry. Tick **any sex** on one person to make the mix fit one of those two.
+   Hands close to a neighbour's can be joined into a hand hold by mistake in a group; if you see that, untick
+   **Join hands that nearly meet** on the OStim pack tab.
 2. Open the **OStim pack** tab and leave **From** on *the video*. *Scene name* is optional and becomes the name
    shown in OStim's menu.
 3. Press **Make OStim pack**. After body tracking, AR27 stops and asks you to mark each person.
@@ -1144,7 +1148,7 @@ isn't a number, the old value comes back.
 | 2. Animation / OAR mod (tabs) | Skeleton | Human (XPMSSE), Werewolf / werebear, Vampire lord, or Custom skeleton... (a race's skeleton.hkx). Beasts: one file in their own animations folder |
 | | Match the game's animation, In place, Face forward | Fit the clip to the game's own version of the animation it replaces (length, attack hit time, footsteps) |
 | | From / To / Impact (▸) / Hit in game | The part of the clip to use, the impact moment (s; ▸ takes the video's current time), the game's hit time if not found |
-| 2. OStim scene (tab) | From | *the video (1-4 people)* or *.hkx files I already have* |
+| 2. OStim scene (tab) | From | *the video (1-5 people)* or *.hkx files I already have* |
 | | Scene name | The OStim scene name (blank = `AR27 <animation name>`; in the Pack builder, the first file's name) |
 | | OStimNet intent | Intent tag(s) for OStimNet, free text, default *platonic* (section 5) |
 | | Scene description | What happens, for OStimNet / SkyrimNet (blank = automatic) |
