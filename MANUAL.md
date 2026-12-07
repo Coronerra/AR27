@@ -51,7 +51,7 @@ Top to bottom, left to right:
 says what it does. When *4. Manual adjustment* doesn't fit on your screen, it gets a scroll bar (or use the mouse
 wheel over it).
 
-**New in 0.1.2:** AR27 gives the same result for any video frame rate (its clean-up works in seconds, not frames; videos over 60 fps are tracked at 60, under 20 fps get a note, repeated frames are filled in). *Also export for Blender* now saves a `.glb` that Blender opens by itself (no add-on), and the Edit animation tab opens the `.glb` you export back from Blender: see [Fine-tune in Blender](#fine-tune-in-blender).
+**New in 0.1.2:** AR27 gives the same result for any video frame rate (its clean-up works in seconds, not frames; videos over 60 fps are tracked at 60, under 20 fps get a note, repeated frames are filled in). *Also export for Blender* now saves a `.glb` that Blender opens by itself (no add-on), and the Edit animation tab has **Import .glb...** and **Export .glb...** buttons for a round trip with Blender: see [Fine-tune in Blender](#fine-tune-in-blender).
 
 **New in 0.1.1:** the installer's downloads now trust the Windows certificate store, so step 6 no longer stops with a "certificate verify failed" error. If a download is still blocked, the installer now says why and what to do (see *If something goes wrong* in `README_INSTALL.md`). Nothing else changed.
 
@@ -1028,9 +1028,13 @@ can't do, use Blender (below).
 
 ### Fine-tune in Blender
 
-For detailed work, tick *Also export for Blender*. AR27 then also saves each animation as a `.glb` (glTF, the open
-3D format) in the mod folder's `_for_blender` folder. Blender opens it by itself: no add-on, any recent Blender
-(tested with 5.3).
+For detailed work, send the animation to Blender as a `.glb` (glTF, the open 3D format). Blender opens it by itself:
+no add-on, any recent Blender (tested with 5.3). Two ways:
+- **Export .glb...** (Edit animation tab, next to *Also export for Blender*): saves the animation in the File box as
+  one `.glb`, where you choose, with your Studio changes, Cut / Hold, loop blend and chain applied (what *Save edited
+  animation* would make). No mod is made. Works for any `.hkx` you have, from AR27 or another mod.
+- **Also export for Blender** (every tab): each animation the job makes is also saved as a `.glb` in the mod folder's
+  `_for_blender` folder.
 
 1. In Blender: a new file, then *Output Properties > Format > Frame Rate*: **30** (Blender starts at 24; that works
    too, but the keys are then resampled and the result is no longer exact).
@@ -1040,7 +1044,8 @@ For detailed work, tick *Also export for Blender*. AR27 then also saves each ani
 3. Edit it (pose mode, keyframes, the Graph Editor). Keep the bones' names; don't add or delete bones.
 4. *File > Export > glTF 2.0*, format *glTF Binary (.glb)*. Under *Include*, tick **Custom Properties**: it keeps the
    events (footsteps, hits) and the frame rate.
-5. In AR27, open that `.glb` in the **Edit animation** tab and press *Save edited animation*: the game `.hkx` files,
+5. In AR27, press **Import .glb...** (Edit animation tab, next to *New from scratch...*; it opens that tab from any
+   other), or drop the `.glb` on the drop zone, and press *Save edited animation*: the game `.hkx` files,
    with the usual checks. Set *Loop blend* to 0 if the end shouldn't ease back to the start. Install, run Pandora.
 
 A round trip with no edits gives back the same animation (tested: under 0.001 cm and 0.001 degrees on every bone).
@@ -1072,6 +1077,8 @@ isn't a number, the old value comes back.
 | | Save as | *.hkx files* in the mod folder, or *an OAR mod, replacing* a game animation |
 | | Loop blend | 0 = the animation exactly as it is |
 | | Edit it in the Studio + 3D view | Opens the Studio and the 3D view on this animation (rings) |
+| | Import .glb... | Opens a `.glb` (back from Blender, or one AR27 exported) in this tab, from any tab. Its bones must keep the game's names |
+| | Export .glb... | Saves the animation in the File box as one `.glb` for Blender, where you choose, with Studio changes, Cut / Hold, loop blend and chain applied. Makes no mod |
 | | New from scratch... | A new animation with no video or file: Standing, the game's T-pose, or a pose from a file (first / last frame), held for the length you give; opens in the Studio + 3D view |
 | Studio | Whole body (turn) | Turns the whole body about the hips, degrees (X + forward, Y + to the actor's left, Z + to the left) |
 | 3D preview | Mouse | Drag: turn the view. **Middle-drag** (or right-drag): slide the scene up, down or sideways. Wheel: zoom. Click: pick a bone or person |

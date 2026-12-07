@@ -37,6 +37,7 @@ DEFAULT_JOB = {
     "video": "",                 # input video (any path; spaces are fine)
     "source_anim": "",           # Edit animation tab (output "edit"): the animation to edit (.hkx / .xml; animfile.py)
     "glb_animation": "",         # Edit animation tab, a .glb with several animations (Blender actions): which one
+    "glb_export": "",            # Edit animation tab, "Export .glb...": write the edited animation to this .glb only
     "edit_as": "animation",      # Edit animation tab: save as plain .hkx files (animation) or an OAR mod (oar)
     "output_dir": "",            # where the mod folder is written
     "mod_name": "",              # default: from the video name
@@ -1138,6 +1139,8 @@ class Job:
                                    log=self.log if bi == 0 else None)
                 out_t, out_q = acts1[0]
             reports.append((body, n_out, p_out, out_t, out_q))
+            if j.get("glb_export"):              # Export .glb: one file (what Save would make, as glTF)
+                return self._edit_glb(j, rt, skel_xml, out_mod, work, anim, n_out, p_out, out_t, out_q, fps, notes, t0)
             xml = os.path.join(work, f"{anim}_{body}.xml")
             rt.write_anim(xml, out_t, out_q, fps, annotations=notes)
             chk = rt.check(n_out, p_out, out_t, out_q, fps)
@@ -1156,6 +1159,31 @@ class Job:
                 raise ValueError("Pick the game animation the OAR mod replaces (Replaces).")
             return self._finish_oar(j, built, out_mod, work, mod, anim, t0)
         return self._finish_plain(j, built, out_mod, work, mod, anim, t0)
+
+    def _edit_glb(self, j, rt, skel_xml, out_mod, work, anim, names, parents, out_t, out_q, fps, notes, t0):
+        """Edit animation tab, "Export .glb...": the edited animation (Studio, Cut / Hold, loop blend, chain: what
+        Save edited animation would write) as one .glb for Blender, nothing else (request, 2026-12-07: "a button for
+        importing and exporting .glb files. This is big for creators.")."""
+        import gltfanim
+        _n, _p, rest_t, rest_q = rt.load_skeleton_rest(skel_xml, full=len(names) > rt.N_TRACKS)
+        dst = os.path.abspath(j["glb_export"])
+        if not dst.lower().endswith(gltfanim.EXTS):
+            dst += ".glb"
+        chk = rt.check(names, parents, out_t, out_q, fps)
+        self.log(f"{len(out_t)} frames, {(len(out_t) - 1) / fps:.2f} s | max step {chk['max_step_deg']:.1f} deg/frame "
+                 f"({chk['max_step_bone']})")
+        gltfanim.write_glb(dst, names, parents, out_t, out_q, fps, rest_t, rest_q, notes,
+                           os.path.splitext(os.path.basename(dst))[0])
+        self.log(f"Blender file: {dst} ({len(notes)} events). In Blender: set Frame Rate to {fps:.0f}, then File > "
+                 "Import > glTF 2.0 (tick Disable Bone Shape).")
+        try:
+            os.rmdir(out_mod)                    # the (empty) mod folder: an export makes no mod
+        except OSError:
+            pass
+        self._progress_cb(len(STEPS), "done", 1.0)
+        self.result.update(glb=dst, mod_dir=os.path.dirname(dst), work_dir=work, seconds=round(time.time() - t0))
+        self.log(f"=== DONE in {self.result['seconds']} s: {os.path.basename(dst)}")
+        return self.result
 
     def _finish_oar(self, j, built, out_mod, work, mod, anim, t0):
         """OAR mod tab (and Edit animation saved as an OAR mod): convert, place in the OAR submod, configs, README,

@@ -912,6 +912,10 @@ class App(gui_builder.BuilderTab):
         ttk.Button(an, text="Browse...", command=self._edit_browse).grid(row=0, column=3, **pad)
         nb = ttk.Button(an, text="New from scratch...", command=self._new_from_scratch)
         nb.grid(row=0, column=4, **pad)
+        ib = ttk.Button(an, text="Import .glb...", command=self._glb_import)
+        ib.grid(row=0, column=5, **pad)
+        Tooltip(ib, "Open a .glb from Blender (or one AR27 exported) to edit and save as game files. Its bones must "
+                    "keep the game's names.")
         Tooltip(nb, "No video and no file: start from a standing pose, the game's T-pose, or a pose from a file you "
                     "pick, held for a few seconds. Then pose keys in the 3D view make it move (+ Pose key here, "
                     "Ease in from...).")
@@ -955,6 +959,11 @@ class App(gui_builder.BuilderTab):
         ttk.Checkbutton(ex, text="Also make a zip (.hkx files)", variable=self.var["make_zip"]).pack(side="left")
         ttk.Checkbutton(ex, text="Also export for Blender", variable=self.var["blender_le"]).pack(
             side="left", padx=(12, 0))
+        eb = ttk.Button(ex, text="Export .glb...", command=self._glb_export)
+        eb.pack(side="left", padx=(12, 0))
+        Tooltip(eb, "Save this animation as a .glb for Blender now, with your Studio changes, Cut / Hold and loop "
+                    "blend (what Save edited animation would make). In Blender: Frame Rate 30, then File > Import > "
+                    "glTF 2.0.")
         lr = ttk.Frame(an)
         lr.grid(row=7, column=0, columnspan=4, sticky="w", **pad)
         ttk.Label(lr, text="Loop blend:").pack(side="left")
@@ -975,6 +984,36 @@ class App(gui_builder.BuilderTab):
             "green and blue rings around the body (or a bone you click) to turn it, or tick Arrows to move it, for "
             "the whole animation or a time range.  3. Press 'Save edited animation'. Nothing else in the animation changes.")).grid(
             row=11, column=0, columnspan=4, sticky="w", padx=6, pady=(2, 0))
+
+    def _glb_import(self):
+        """Import .glb...: a .glb back from Blender into the Edit animation tab."""
+        import gltfanim
+        p = filedialog.askopenfilename(title="Import a .glb animation (from Blender)",
+                                       filetypes=gltfanim.TYPES + [("All files", "*.*")])
+        if not p:
+            return
+        self.tabs.select([m[0] for m in MODES].index("edit"))
+        self.var["glb_animation"].set("")
+        self.var["source_anim"].set(p)
+        self._edit_file_changed()
+
+    def _glb_export(self):
+        """Export .glb...: the Edit tab's animation, edits included, as a .glb for Blender."""
+        p = self.var["source_anim"].get().strip().strip('"')
+        if not p or not os.path.exists(p):
+            messagebox.showerror("AR27", "Pick the animation to export first (File, Browse or Import .glb).")
+            return
+        name = self.var["anim_name"].get().strip() or os.path.splitext(os.path.basename(p))[0]
+        folder = self.var["output_dir"].get().strip() or os.path.dirname(p)
+        dst = filedialog.asksaveasfilename(title="Export as .glb (for Blender)", defaultextension=".glb",
+                                           initialdir=folder, initialfile=name + ".glb",
+                                           filetypes=[("Blender / glTF", "*.glb")])
+        if not dst:
+            return
+        self._job_extra = {"glb_export": dst}
+        if not self.var["output_dir"].get().strip():
+            self._job_extra["output_dir"] = os.path.dirname(dst)
+        self._start()
 
     def _edit_browse(self):
         import animfile
@@ -3373,6 +3412,9 @@ class App(gui_builder.BuilderTab):
 
     def _start(self, ask_level=True):
         j = self._form_to_job()
+        extra, self._job_extra = getattr(self, "_job_extra", None) or {}, {}
+        if extra.get("output_dir"):
+            j["output_dir"] = extra["output_dir"]
         if self._from_hkx():
             return self._start_hkx_pack(j)
         if j["output"] == "builder":
@@ -3388,7 +3430,7 @@ class App(gui_builder.BuilderTab):
             if not j["source_anim"] or not os.path.exists(j["source_anim"]):
                 messagebox.showerror("AR27", "Pick the animation to edit first (Edit animation tab).")
                 return
-            if j["edit_as"] == "oar" and not j["target_file"]:
+            if j["edit_as"] == "oar" and not j["target_file"] and not extra.get("glb_export"):
                 messagebox.showerror("AR27", "Pick the game animation the OAR mod replaces (Save as: an OAR mod, "
                                              "replacing).")
                 return
@@ -3420,6 +3462,8 @@ class App(gui_builder.BuilderTab):
             self.level_choice = j["level"] = choice
         with open(LAST_JOB, "w", encoding="utf-8") as f:
             json.dump(j, f, indent=2)
+        if extra.get("glb_export") and j["output"] == "edit":
+            j["glb_export"] = extra["glb_export"]
         self.logbox.delete("1.0", "end")
         self.prog["value"] = 0
         self.btn_go.config(state="disabled")
@@ -3548,6 +3592,14 @@ class App(gui_builder.BuilderTab):
                                    "it in), then RUN PANDORA (or Nemesis) before playing." if data.get("zip") else
                                    "Install the mod folder with your mod manager, then RUN PANDORA (or Nemesis) "
                                    "before playing.")
+                        if data.get("glb"):
+                            self.step_lbl.config(text=f"Done in {data.get('seconds', '?')} s: "
+                                                      f"{os.path.basename(data['glb'])}")
+                            messagebox.showinfo("AR27", f"Saved for Blender:\n{data['glb']}\n\nIn Blender: Output "
+                                                "Properties > Frame Rate 30, then File > Import > glTF 2.0 (tick "
+                                                "Disable Bone Shape). After editing: File > Export > glTF 2.0 (.glb), "
+                                                "tick Include > Custom Properties, then Import .glb... here.")
+                            continue
                         if data.get("builder"):
                             msg = (f"Done!\n\n{install}\n\nYour pack: {data['series']} series, {data['scenes']} "
                                    f"scenes, {data['icons']} icons.\nIn game: start an OStim scene with these actors, "
