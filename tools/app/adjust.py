@@ -413,10 +413,14 @@ def uses_full(rt, job):
     return False
 
 
+STUDIO_ACTORS = 6      # the Studio poses up to 6 people (request, 2026-12-07: "How else are we to do group hugs or
+                        # anything like that? Limit to 6.")
+
+
 def apply_studio(rt, names, parents, t, q, rest_t, rest_q, job, actor, ua, fps, log=None):
-    """The Studio for one actor (0 / 1): whole clip, then every range. t, q changed in place."""
+    """The Studio for one actor (0-5): whole clip, then every range. t, q changed in place."""
     st = job.get("studio") or {}
-    if not st.get("on") or actor > 1:
+    if not st.get("on") or actor >= STUDIO_ACTORS:
         return
     whole = (st.get("actors") or [{}, {}])
     if actor < len(whole) and whole[actor]:

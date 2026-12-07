@@ -238,6 +238,7 @@ def match_b(people_a, order, people_b, match):
 
 
 MAX_OSTIM_ACTORS = 4          # from video; more than 2 works but tracking overlaps more (not advised)
+MAX_CHARACTERS = 6            # Edit animation tab: imported characters (and the Studio's actors, adjust.STUDIO_ACTORS)
 
 
 def ostim_cast(people, sex, actor=None):
@@ -1188,6 +1189,8 @@ class Job:
         import animfile
         import skeletons
         actors = j["edit_actors"]
+        if len(actors) > MAX_CHARACTERS:
+            raise ValueError(f"Up to {MAX_CHARACTERS} characters (this has {len(actors)}).")
         self._step(3)
         skels, reads = [], []
         for ai, act in enumerate(actors):
@@ -1320,8 +1323,9 @@ class Job:
         if any(animfile.actor_sex(a) == "beast" for a in actors):
             raise ValueError("An OStim scene is for people: every character must be Male or Female (save beasts as "
                              ".hkx files).")
-        if len(actors) > 4:
-            raise ValueError("An OStim scene has 1 to 4 actors.")
+        if len(actors) > ostim_pack.MAX_ACTORS:
+            raise ValueError(f"An OStim scene has 1 to {ostim_pack.MAX_ACTORS} actors (OStim's own menus go up to "
+                             f"{ostim_pack.MAX_ACTORS}): save {len(actors)} characters as .hkx files.")
         pack = safe_name(f"AR27_{anim}")
         hkx_files = []
         for key in keys:

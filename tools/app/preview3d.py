@@ -1330,7 +1330,7 @@ class PreviewWindow:
             items = list(self.sel)
         geoms, seen = [], set()
         for ai, clicked in items:
-            if self.data["kind"] == "scene" and ai > 1:
+            if self.data["kind"] == "scene" and ai >= 6:          # the Studio's actors (adjust.STUDIO_ACTORS)
                 continue
             g = self._item_geom(ai, clicked, arrows)
             if g is not None and (g["ai"], g["row"]) not in seen:

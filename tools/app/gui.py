@@ -47,6 +47,9 @@ LEVEL_CHOICES = {
                 "sitting or kneeling up straight, filmed from above. It can lift the knees of people who lean "
                 "forward."),
 }
+STUDIO_ACTORS = 6               # the Studio poses up to 6 people (adjust.STUDIO_ACTORS)
+
+
 def studio_limit(row):
     """Slider range of a Studio row: cm for the whole body and the move rows, degrees for the turns."""
     import retarget as rt
@@ -965,7 +968,7 @@ class App(gui_builder.BuilderTab):
         r3 = ttk.Radiobutton(sv, text="an OStim scene", value="ostim", variable=self.var["edit_as"])
         r3.pack(side="left", padx=(12, 0))
         Tooltip(r3, "An OStim NG scene (zip, like the OStim pack tab makes): each imported character is one actor, in "
-                    "import order (people only, 1 to 4). One file without characters: a one-actor scene.")
+                    "import order (people only, 1 to 5). One file without characters: a one-actor scene.")
         ex = ttk.Frame(an)
         ex.grid(row=6, column=0, columnspan=4, sticky="w", **pad)
         ttk.Checkbutton(ex, text="Also make a zip (.hkx files)", variable=self.var["make_zip"]).pack(side="left")
@@ -1025,6 +1028,9 @@ class App(gui_builder.BuilderTab):
             f = {"path": os.path.abspath(p), "anim": ""}
             if ans.get("same") is not None:
                 actors[ans["same"]]["files"].append(f)
+            elif len(actors) >= pipeline.MAX_CHARACTERS:
+                messagebox.showinfo("AR27", f"Up to {pipeline.MAX_CHARACTERS} characters: "
+                                            f"{os.path.basename(p)} wasn't added (pick Same character to join it).")
             else:
                 actors.append({"body": ans["body"], "skeleton": ans.get("skeleton", ""),
                                "meshes": ans.get("meshes") or [], "files": [f]})
@@ -1521,8 +1527,8 @@ class App(gui_builder.BuilderTab):
         import retarget as rt
         data = self.p3d.data if self.p3d is not None else {}
         actor = ai if data.get("kind") == "scene" else 0
-        if actor > 1:
-            self.step_lbl.config(text="The Studio covers actors 1 and 2; move actors 3 and 4 with the Partners tab.")
+        if actor >= STUDIO_ACTORS:
+            self.step_lbl.config(text=f"The Studio covers up to {STUDIO_ACTORS} people.")
             return None
         key = (actor, row, k)
         if key not in self.studio_vars:
@@ -1950,18 +1956,14 @@ class App(gui_builder.BuilderTab):
             Tooltip(ub, tip)
         ttk.Label(plant, text="Plant on the ground:").pack(side="left")
         self.plant_vars = {}
-        for a in (0, 1):
-            ttk.Label(plant, text=f"actor {a + 1}", style="Dim.TLabel").pack(side="left", padx=(12, 2))
-            for side, lab in (("L", "left foot"), ("R", "right foot")):
+        for a in range(STUDIO_ACTORS):
+            for side in ("L", "R"):
                 v = tk.BooleanVar(value=False)
                 v.trace_add("write", lambda *_x: self._studio_plant_changed())
                 self.plant_vars[(a, side)] = v
-                cb = ttk.Checkbutton(plant, text=lab, variable=v)
-                cb.pack(side="left", padx=2)
-                Tooltip(cb, "Put this foot flat on the floor and keep it still where it stood (on average), for "
-                            "the adjustment chosen above: the whole clip, or a range with its fades. The hip and "
-                            "knee bend to reach it. For a leg the video only half shows (a far leg sticking out). "
-                            "Not mirrored: plant one foot or both.")
+        self.plant_box = ttk.Frame(plant)            # the shown columns' actors (_studio_rows)
+        self.plant_box.pack(side="left")
+        self.studio_cols = [0, 1]                    # the actors in the grid's two columns (up to 6 people)
         box = ttk.Frame(mid)
         box.pack(fill="both", expand=True)
         self.studio_cv = tk.Canvas(box, height=270, bg=C["bg"], highlightthickness=0)
@@ -1976,7 +1978,7 @@ class App(gui_builder.BuilderTab):
         self.studio_cv.bind("<Enter>", lambda _e: self.studio_cv.bind_all(
             "<MouseWheel>", lambda e: self.studio_cv.yview_scroll(int(-e.delta / 120), "units")))
         self.studio_cv.bind("<Leave>", lambda _e: self.studio_cv.unbind_all("<MouseWheel>"))
-        for a in (0, 1):
+        for a in range(STUDIO_ACTORS):
             for b in (rt.STUDIO_BONES + rt.STUDIO_FINGERS + rt.STUDIO_MOVES + rt.STUDIO_EXTRA + rt.STUDIO_SWAYS
                       + [rt.SWAY_TIMING]):
                 for k in range(3):
@@ -1987,17 +1989,55 @@ class App(gui_builder.BuilderTab):
         self._studio_refresh_combo()
         self._studio_select(-1)
 
+    def _n_actors(self):
+        """How many people the Studio poses: the Edit tab's characters, an OStim scene's actors (up to 4 from a video),
+        else one."""
+        if self._out_mode == "edit":
+            return max(1, min(STUDIO_ACTORS, len(self.edit_actors)))
+        if self._out_mode in ("ostim", "angle2"):
+            return pipeline.MAX_OSTIM_ACTORS
+        return 1
+
+    def _studio_show_actor(self, actor):
+        """Bring an actor into the grid (a click on actor 5 in the 3D view): the second column, unless it's shown."""
+        if actor in self.studio_cols or actor >= self._n_actors():
+            return
+        self.studio_cols[1 if self.studio_cols[0] != actor else 0] = actor
+        self._studio_rows()
+
+    def _studio_col_chosen(self, ci, label):
+        a = int(label.split()[-1]) - 1
+        if a == self.studio_cols[1 - ci]:                 # the other column showed it: swap
+            self.studio_cols[1 - ci] = self.studio_cols[ci]
+        self.studio_cols[ci] = a
+        self._studio_rows()
+
     def _studio_rows(self):
-        """(Re)build the grid: one row per bone, X / Y / Z sliders for actor 1 and actor 2."""
+        """(Re)build the grid: one row per bone, X / Y / Z sliders for two actors (picked above each column: any of up
+        to 6 people)."""
         import retarget as rt
         g = self.studio_grid
         for w in g.winfo_children():
             w.destroy()
         two = self._two_actors()
-        for a, col in ((0, 1), (1, 7)):
-            lab = ttk.Label(g, text=f"Actor {a + 1}" + ("" if two or a == 0 else "  (OStim only)"),
-                            foreground=C["gold"] if (two or a == 0) else C["dim"])
-            lab.grid(row=0, column=col, columnspan=6, pady=(0, 2))
+        n = self._n_actors()
+        self.studio_cols = [a if a < max(2, n) else i for i, a in enumerate(self.studio_cols)]
+        if self.studio_cols[0] == self.studio_cols[1]:
+            self.studio_cols = [0, 1]
+        for ci, col in ((0, 1), (1, 7)):
+            a = self.studio_cols[ci]
+            if n > 2:                                     # three or more people: each column picks its actor
+                cv = tk.StringVar(value=f"Actor {a + 1}")
+                cb = ttk.Combobox(g, textvariable=cv, state="readonly", width=9,
+                                  values=[f"Actor {i + 1}" for i in range(n)])
+                cb.grid(row=0, column=col, columnspan=6, pady=(0, 2))
+                cb.bind("<<ComboboxSelected>>", lambda _e, ci=ci, cv=cv: self._studio_col_chosen(ci, cv.get()))
+                Tooltip(cb, "Which person this column edits (up to 6). Clicking someone in the 3D view brings them "
+                            "into a column too.")
+            else:
+                lab = ttk.Label(g, text=f"Actor {a + 1}" + ("" if two or ci == 0 else "  (OStim only)"),
+                                foreground=C["gold"] if (two or ci == 0) else C["dim"])
+                lab.grid(row=0, column=col, columnspan=6, pady=(0, 2))
             for k, ax in enumerate(STUDIO_AXES):
                 ttk.Label(g, text=ax, style="Dim.TLabel").grid(row=1, column=col + 2 * k, columnspan=2)
         bones = (rt.STUDIO_BONES + (rt.STUDIO_FINGERS if self.var["studio_fingers"].get() else [])
@@ -2016,12 +2056,13 @@ class App(gui_builder.BuilderTab):
             nm = ttk.Label(g, text=("Sway timing (X every s, Y offset s)" if b == rt.SWAY_TIMING else
                                     b + ("  (cm)" if moving else "")), width=30)
             nm.grid(row=r, column=0, sticky="w", padx=(0, 6))
-            self._studio_row[b] = (nm, {0: [], 1: []})
+            self._studio_row[b] = (nm, {a: [] for a in self.studio_cols})
             lim = studio_limit(b)
             if getattr(self, "_studio_key_mode", False) and lim == STUDIO_ROT:
                 lim = KEY_ROT                              # editing a pose key: bones turn up to 180 deg
-            for a, col in ((0, 1), (1, 7)):
-                on = two or a == 0
+            for ci, col in ((0, 1), (1, 7)):
+                a = self.studio_cols[ci]
+                on = two or ci == 0
                 for k in range(3):
                     v = self.studio_vars[(a, b, k)]
                     sc = tk.Scale(g, from_=-lim, to=lim, resolution=1, orient="horizontal", variable=v, length=82,
@@ -2035,6 +2076,21 @@ class App(gui_builder.BuilderTab):
                     self._studio_traces.append((v, tid))
                     self._studio_row[b][1][a].append(val)
         self.studio_cv.yview_moveto(0)
+        pb = getattr(self, "plant_box", None)
+        if pb is not None:                                # Plant on the ground: the shown actors
+            for w in pb.winfo_children():
+                w.destroy()
+            for ci, a in enumerate(self.studio_cols):
+                if not (two or ci == 0):
+                    continue
+                ttk.Label(pb, text=f"actor {a + 1}", style="Dim.TLabel").pack(side="left", padx=(12, 2))
+                for side, lab in (("L", "left foot"), ("R", "right foot")):
+                    cb = ttk.Checkbutton(pb, text=lab, variable=self.plant_vars[(a, side)])
+                    cb.pack(side="left", padx=2)
+                    Tooltip(cb, "Put this foot flat on the floor and keep it still where it stood (on average), for "
+                                "the adjustment chosen above: the whole clip, or a range with its fades. The hip and "
+                                "knee bend to reach it. For a leg the video only half shows (a far leg sticking "
+                                "out). Not mirrored: plant one foot or both.")
 
     def _studio_pick(self, ai, bone):
         """A bone was clicked in the 3D preview (request, 2026-12-04): open the Studio at its row, highlight it and put
@@ -2071,10 +2127,11 @@ class App(gui_builder.BuilderTab):
         if b is None:
             self.step_lbl.config(text=f"3D preview: {bone} has no Studio row.")
             return
-        if actor > 1:
-            self.step_lbl.config(text=f"3D preview: actor {actor + 1}'s {b}. The Studio covers actors 1 and 2; "
-                                      "move actor 3 or 4 with the Partners (OStim) tab.")
+        if actor >= STUDIO_ACTORS:
+            self.step_lbl.config(text=f"3D preview: actor {actor + 1}'s {b}. The Studio covers up to "
+                                      f"{STUDIO_ACTORS} people.")
             return
+        self._studio_show_actor(actor)
         if b in rt.STUDIO_FINGERS and not self.var["studio_fingers"].get():
             self.var["studio_fingers"].set(True)
             self._studio_rows()
@@ -2094,7 +2151,7 @@ class App(gui_builder.BuilderTab):
         self.root.update_idletasks()
         h = max(1, self.studio_grid.winfo_height())
         self.studio_cv.yview_moveto(max(0.0, (lab.winfo_y() - 60) / h))
-        box = boxes[actor][0] if boxes[actor] else None
+        box = boxes[actor][0] if boxes.get(actor) else None
         if box is not None and str(box.cget("state")) != "disabled":
             box.focus_force()
             box.select_range(0, "end")
@@ -2349,11 +2406,13 @@ class App(gui_builder.BuilderTab):
             self._mirroring = False
 
     def _studio_read_vars(self):
-        acts = [{}, {}]
+        acts = [{} for _ in range(STUDIO_ACTORS)]
         for (a, b, k), v in self.studio_vars.items():
             if v.get():
                 acts[a].setdefault(b, [0.0, 0.0, 0.0])[k] = round(float(v.get()), 1)
-        for a in (0, 1):
+        while len(acts) > 2 and not acts[-1]:               # (saved jobs stay short: trailing empty actors dropped)
+            acts.pop()
+        for a in range(len(acts)):
             sides = [sd for sd in ("L", "R") if self.plant_vars[(a, sd)].get()] if hasattr(self, "plant_vars") else []
             if sides:
                 acts[a]["plant"] = sides
@@ -2377,11 +2436,13 @@ class App(gui_builder.BuilderTab):
             self._mirroring = False
         import retarget as rt
         if ("studio_moves" in self.var and not self.var["studio_moves"].get() and hasattr(self, "studio_grid")
-                and any(self.studio_vars[(a, b, k)].get() for a in (0, 1) for b in rt.STUDIO_MOVES for k in range(3))):
+                and any(self.studio_vars[(a, b, k)].get() for a in range(STUDIO_ACTORS) for b in rt.STUDIO_MOVES
+                        for k in range(3))):
             self.var["studio_moves"].set(True)           # values in move rows: show them
             self._studio_rows()
         if ("studio_sways" in self.var and not self.var["studio_sways"].get() and hasattr(self, "studio_grid")
-                and any(self.studio_vars[(a, b, k)].get() for a in (0, 1) for b in rt.STUDIO_SWAYS for k in range(3))):
+                and any(self.studio_vars[(a, b, k)].get() for a in range(STUDIO_ACTORS) for b in rt.STUDIO_SWAYS
+                        for k in range(3))):
             self.var["studio_sways"].set(True)           # values in sway rows: show them
             self._studio_rows()
         ex = set(rt.STUDIO_EXTRA)
@@ -3378,8 +3439,8 @@ class App(gui_builder.BuilderTab):
         self.var["studio_on"].set(bool(st.get("on")))
         self.var["studio_mirror"].set(bool(st.get("mirror", True)))
         import copy
-        acts = [dict(x or {}) for x in (st.get("actors") or [{}, {}])[:2]]
-        self.studio_whole = acts + [{}] * (2 - len(acts))
+        acts = [dict(x or {}) for x in (st.get("actors") or [{}, {}])[:STUDIO_ACTORS]]
+        self.studio_whole = acts + [{} for _ in range(2 - len(acts))]
         self.studio_ranges = copy.deepcopy(st.get("ranges") or [])
         self._studio_loading = True
         try:

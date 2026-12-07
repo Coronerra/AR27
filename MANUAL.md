@@ -804,8 +804,10 @@ then jump to what you need:
 2. Open the **Studio** tab. It shows **"For: <tab>"**, the tab you came from. Tick **Use the Studio** (in the button
    bar of every tab).
 3. Every main bone has a row, named as the skeleton calls it (`NPC L Thigh [LThg]`, ...), with **X / Y / Z** sliders
-   for **actor 1** and **actor 2**. Actor 2 is for OStim scenes only; for Animation and OAR mods its columns are
-   greyed out, and actor 1's values go on both the male and the female file.
+   for two actors side by side. Actor 2 is for scenes only (OStim, or several imported characters); for Animation
+   and OAR mods its columns are greyed out, and actor 1's values go on both the male and the female file. With three
+   or more people (up to 6, e.g. a group hug), a list above each column picks which actor it shows; clicking someone
+   in the 3D view brings them into a column.
 4. Press **Make again**: it re-runs the tab you came from, in seconds (the tracking is reused).
 
 **What the sliders do** (whole clip, degrees). They are measured in the body's own axes where the bone joins its
@@ -1000,7 +1002,7 @@ If the slide builds up slowly, set a longer **Fade** (for example 1.5 s) so the 
 **Click a bone** (one of the white dots; a click without dragging) and the Studio jumps to it: the bone turns gold
 in the preview, its row in the Studio is highlighted, and the cursor waits in that actor's **X** box, ready to type
 or drag. Bones without a row of their own go to the nearest one (a twist bone to its forearm or upper arm), a
-finger opens *Show fingers*, and actors 3 and 4 are moved with the Partners (OStim) tab instead.
+finger opens *Show fingers*. A click on actor 3 to 6 brings that actor into the Studio's second column.
 
 **Show: Skeleton / Meshes / Textures.** Switch freely between the bare skeletons, the bodies, and the bodies with
 their skin textures (or bodies with the skeleton drawn on top). The bodies are **your own**, read from your game
@@ -1067,8 +1069,8 @@ female), so importing both gives the right two characters. The line under the dr
 *Clear characters* goes back to one file.
 
 Then edit and save as usual. The 3D view plays the characters together (the shorter ones hold their last pose); the
-Studio edits characters 1 and 2. *Save as*: **.hkx files** (one per character, `<name>_1_male.hkx` ...), or **an
-OStim scene** (people only, 1 to 4 actors, in import order: the same zip the OStim pack tab makes). *Export .glb...*
+Studio poses every character (up to 6). *Save as*: **.hkx files** (one per character, `<name>_1_male.hkx` ...), or
+**an OStim scene** (people only, 1 to 5 actors: OStim's own menus go up to 5, in import order: the same zip the OStim pack tab makes). *Export .glb...*
 saves one `.glb` per character (`<name>_1.glb`, `<name>_2.glb` ...). An OAR mod is for one character.
 Characters on different skeletons (a person and a werewolf, or your own race) are shown together too, each on its
 own skeleton and with its own body (*Meshes*; an Other race shows the `.nif` files you picked, else its skeleton).
