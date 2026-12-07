@@ -2,8 +2,7 @@
 
 The add-on runs a small server inside Blender on localhost:9876 that executes the Python code it is sent and answers
 with JSON. This is the client for it: no MCP server or other install needed on our side, just this file (standard
-library only). Used by Claude to work in Russ's open Blender (request, 2026-12-07: "Aren't there tools out there for
-you to control my blender?").
+library only). Lets an assistant drive a running Blender session.
 
   python bridge.py "result = {'version': bpy.app.version_string}"
   python bridge.py --file script.py
