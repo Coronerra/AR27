@@ -5,8 +5,8 @@ time. You don't need to know anything about programming.
 
 **In short:** unzip one folder, double-click `install.bat`, wait, then do three free sign-ups. That's it.
 
-Everything AR27 needs goes into **one folder**. Nothing is installed anywhere else on your PC, and you don't need
-to be an administrator. To remove AR27 later, just delete that folder.
+Everything AR27 needs goes into **one folder**. Nothing is installed anywhere else on your PC (just one small note of where AR27 is), and you don't need
+to be an administrator. To remove AR27 later, just delete that folder (and, if you like, the small `%LOCALAPPDATA%\AR27` folder that remembers where it is).
 
 ---
 
@@ -111,16 +111,27 @@ it stopped.
 
 ## Upgrading from an older version
 
-Your settings, sign-ups and downloaded models are kept. Only the program files are replaced.
+**You never need to delete AR27 or download the models again.** Your settings, sign-ups (SMPL, MANO, SAM 3D Body)
+and downloaded models are kept, so you don't need a new Hugging Face token either. Only the program files are
+replaced.
 
 1. Close AR27.
-2. Download the new `AR27_<version>.zip` and **extract it to the same place as before** (for example `D:\`), so its
-   `AR27` folder lands on top of your old one.
-3. When Windows asks, choose **Replace the files in the destination**.
-4. Double-click **`install.bat`** again. It only adds what the new version needs; usually that takes a few seconds.
+2. Download the new `AR27_<version>.zip` and extract it **anywhere** (on top of your old `AR27` folder, or a new
+   folder, it doesn't matter).
+3. Double-click **`install.bat`** in the folder you just extracted.
+   - If that is a new folder, the installer finds your earlier AR27 (for example `D:\AR27`) and asks
+     **"Update D:\AR27 ?"**. Press **Enter** (yes): the new program goes into your old folder and the installer
+     finishes there. Nothing is downloaded again. Afterwards you can delete the folder you just extracted.
+   - If you extracted on top of the old folder (choose **Replace the files in the destination** when Windows asks),
+     it simply carries on there.
+4. It only adds what the new version needs; usually that takes a minute.
 
 Your own mods and videos are somewhere else and are never touched.
-Want a completely fresh start instead? Extract into a new, empty folder and follow "Installing for the first time".
+Want a completely fresh start instead? Extract into a new, empty folder, run `install.bat` and answer **N** when it
+offers to update your earlier AR27 (or run `install.bat -Fresh`).
+
+AR27 remembers where it is installed in one small text file, `%LOCALAPPDATA%\AR27\install_folder.txt`, so the next
+version can find it. That is the only thing AR27 puts outside its own folder.
 
 ---
 

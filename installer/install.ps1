@@ -5,7 +5,11 @@
 #   install.bat              normal install / update (asks for the 3 sign-up downloads at the end)
 #   install.bat -CheckOnly   only check this PC and report what is missing
 #   install.bat -NoPrompt    never wait or ask (sign-up files only from USER_DOWNLOADS / Downloads; no desktop icon)
-param([switch]$CheckOnly, [switch]$NoPrompt)
+#   install.bat -Fresh       don't look for an earlier AR27 to update; install into this folder from scratch
+# Updating: if this folder has no AR27 set up yet but another folder on this PC has one (an earlier version), the
+# installer offers to update that one in place: it copies the new program files over it and runs the installer
+# there, so every download (models, SMPL, MANO, SAM 3D Body: no new Hugging Face token) is kept.
+param([switch]$CheckOnly, [switch]$NoPrompt, [switch]$Fresh)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'          # much faster Invoke-WebRequest
 # Two layouts: the release zip (AR27\install.bat next to app\) or the GitHub repo / Download ZIP
@@ -113,6 +117,83 @@ Write-Host '   This window shows each step. It takes a while the first time' -Fo
 Write-Host '   (about 6 GB of downloads). Leave it open until it says DONE.' -ForegroundColor Cyan
 Write-Host '  =============================================================' -ForegroundColor DarkCyan
 Say "AR27 installer - folder: $ROOT" 'Green'
+
+# ---- earlier AR27 on this PC: update it in place (keeps every download) ----
+# Users unzipped new versions into new folders and the installer downloaded everything again (~6 GB, plus a new
+# Hugging Face token for SAM 3D Body). A Python environment can't be moved to another folder, so the new program
+# files go to the old folder instead, and the installer runs there (request 2026-12-07).
+function Is-SetUp($r) { Test-Path (Join-Path $r 'cache\fab\sam-3d-body-dinov3\model_config.yaml') }
+function App-Of($r) {
+  if (Test-Path (Join-Path $r 'app\tools\app\pipeline.py')) { return (Join-Path $r 'app') }
+  if (Test-Path (Join-Path $r 'tools\app\pipeline.py')) { return $r }
+  return $null
+}
+function Find-OldInstall {
+  $c = @()
+  $mark = Join-Path $env:LOCALAPPDATA 'AR27\install_folder.txt'          # written by every install since 0.1.3
+  if (Test-Path $mark) { $c += (Get-Content $mark -TotalCount 1).Trim() }
+  try {                                                                  # the desktop shortcut (every version)
+    $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'AR27.lnk'
+    if (Test-Path $lnk) {
+      $t = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath   # <root>\venv-fab\Scripts\pythonw.exe
+      if ($t) { $c += (Split-Path (Split-Path (Split-Path $t))) }
+    }
+  } catch {}
+  foreach ($d in (Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue)) {   # X:\AR27*, X:\*\AR27*
+    if (-not $d.Root -or -not (Test-Path $d.Root)) { continue }
+    $c += @(Get-ChildItem $d.Root -Directory -Filter 'AR27*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    foreach ($s in @(Get-ChildItem $d.Root -Directory -ErrorAction SilentlyContinue)) {
+      $c += @(Get-ChildItem $s.FullName -Directory -Filter 'AR27*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    }
+  }
+  $me = [IO.Path]::GetFullPath($ROOT).TrimEnd('\'); $part = $null
+  foreach ($r in $c) {
+    if (-not $r) { continue }
+    try { $r = [IO.Path]::GetFullPath($r).TrimEnd('\') } catch { continue }
+    if ($r -eq $me) { continue }
+    if (-not (App-Of $r) -or -not (Test-Path (Join-Path $r 'venv-fab\Scripts\python.exe'))) { continue }
+    if (Is-SetUp $r) { return $r }                                       # everything there: take it
+    if (-not $part -and (Test-Path (Join-Path $r 'cache\fab\weights'))) { $part = $r }   # sign-ups not finished
+  }
+  return $part
+}
+if (-not $Fresh -and -not (Is-SetUp $ROOT)) {
+  $old = Find-OldInstall
+  if ($old) {
+    Say ''
+    $what = if (Is-SetUp $old) { 'everything already downloaded (models, SMPL, MANO, SAM 3D Body)' } else { 'the models already downloaded' }
+    Say "  Found your earlier AR27 in $old, with $what." 'Green'
+    Say '  AR27 can update that folder: the new program goes there and nothing is downloaded again (no new' 'Green'
+    Say '  Hugging Face token). Your settings, sign-ups and mods are kept.' 'Green'
+    $a = 'y'
+    if (-not $NoPrompt -and -not $CheckOnly) { $a = Read-Host "  Update $old ? (Y = yes, recommended / N = install fresh into this folder)" }
+    if ($CheckOnly) { Say "  Check only: would update $old" 'Green'; exit 0 }
+    if ($a -notmatch '^[nN]') {
+      $oldApp = App-Of $old
+      Say "  copying the new program files into $oldApp ..."
+      # robocopy: exit codes below 8 mean success. Never copied: the old folder's own settings and last job.
+      $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+      try { & robocopy $APP $oldApp /E /R:1 /W:1 /NFL /NDL /NJH /NJS /NP /XD __pycache__ cache venv-fab venv-fah python FAB FAH USER_DOWNLOADS Blender_addon uv ffmpeg /XF config.json last_job.json install_log.txt | Out-Null } finally { $ErrorActionPreference = $eap }
+      if ($LASTEXITCODE -ge 8) { Fail "could not copy the new program files into $oldApp (robocopy exit $LASTEXITCODE). Is AR27 still open there? Close it and run install.bat again." }
+      # the installer itself: next to app\ (release zip) or in installer\ (GitHub layout), on both sides
+      $srcI = if ($APP -eq $ROOT) { Join-Path $ROOT 'installer' } else { $ROOT }
+      $dstI = if ($oldApp -eq $old) { Join-Path $old 'installer' } else { $old }
+      foreach ($f in 'install.bat', 'install.ps1', 'README_INSTALL.md') { Copy-Item -LiteralPath (Join-Path $srcI $f) (Join-Path $dstI $f) -Force }
+      $oldPs = Join-Path $dstI 'install.ps1'
+      if ($env:AR27_UPDATE_NORUN) { Say "  test: program files copied to $old; not running its installer" 'Green'; exit 0 }   # tests only
+      Say "  program files updated. Now finishing the install in $old (finished steps are skipped):" 'Green'
+      $pass = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $oldPs, '-Fresh')   # -Fresh: no second search
+      if ($NoPrompt) { $pass += '-NoPrompt' }
+      & powershell @pass
+      $code = $LASTEXITCODE
+      Say ''
+      Say "  AR27 is now in $old. This folder ($ROOT) was only the download: you can delete it." 'Green'
+      exit $code
+    }
+    Say '  OK, installing fresh into this folder.' 'Yellow'
+  }
+}
+
 if ($ROOT -match ' ') { Say 'WARNING: this folder path contains spaces. Some tools dislike that; a path like D:\AR27 is safest.' 'Yellow' }
 New-Item -ItemType Directory -Force $DL, $CACHE, $TOOLS | Out-Null
 
@@ -282,6 +363,11 @@ function Make-Shortcut($lnk) {
   $s.Save()
 }
 Make-Shortcut (Join-Path $ROOT 'AR27.lnk')
+# where AR27 lives, so the next version's installer can update this folder instead of downloading everything again
+try {
+  $md = Join-Path $env:LOCALAPPDATA 'AR27'; New-Item -ItemType Directory -Force $md | Out-Null
+  Set-Content -LiteralPath (Join-Path $md 'install_folder.txt') -Value $ROOT -Encoding utf8
+} catch {}
 Say '  AR27 shortcut (with the AR27 icon) created in this folder' 'Green'
 $desk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'AR27.lnk'
 if (-not (Test-Path $desk) -and -not $NoPrompt) {
