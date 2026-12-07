@@ -51,10 +51,13 @@ def load_preview(path):
                 else "human", uncut=bool(z["uncut"]) if "uncut" in z else False)
 
 
-def compute(data, job, rest, chain=None):
+def compute(data, job, rest, chain=None, rests=None):
     """World bone positions per actor (T, B, 3), with the job's Cut / Hold (when the data is uncut), partner and
     Studio settings applied. chain: (last poses of the clips before, first poses of the clips after) per actor
-    (adjust.apply_chain), as the export lines them up."""
+    (adjust.apply_chain), as the export lines them up. data["skels"] (characters on different skeletons, e.g. a person
+    and a werewolf): [dict(names, parents)] per actor, rests their rest poses; each is computed on its own."""
+    if data.get("skels"):
+        return _compute_each(data, job, rests, chain)
     names, parents, fps = data["names"], data["parents"], data["fps"]
     acts = [(t.copy(), list(q)) for t, q in data["actors"]]
     _, _, rest_t, rest_q = rest
@@ -82,6 +85,30 @@ def compute(data, job, rest, chain=None):
                 adjust.apply_chain(rt, names, parents, one, fps, job, chain[0][:1], chain[1][:1])
                 acts[i] = one[0]
     return [rt.fk_world(names, parents, t, q) for t, q in acts]
+
+
+def _compute_each(data, job, rests, chain=None):
+    """compute() for actors on their own skeletons (imported characters: no partner corrections, as made)."""
+    import adjust
+    fps, out = data["fps"], []
+    for i, (t, q) in enumerate(data["actors"]):
+        sk = data["skels"][i]
+        names, parents = sk["names"], sk["parents"]
+        _, _, rest_t, rest_q = rests[i]
+        t, q = t.copy(), list(q)
+        if data.get("uncut") and adjust.length_on(job):
+            t, q = adjust.apply_length(rt, names, parents, t, q, fps, job, rest=(rest_t, rest_q))[:2]
+        adjust.apply_studio(rt, names, parents, t, q, rest_t, rest_q, job, i, data["ua"][i], fps)
+        lb = adjust.loop_frames(job, fps)
+        if lb > 0:
+            q, t = rt.blend_to_start(q, t, lb)
+        if chain and (chain[0] or chain[1]):
+            one = [(t, q)]
+            adjust.apply_chain(rt, names, parents, one, fps, job, chain[0][i:i + 1] or [None],
+                               chain[1][i:i + 1] or [None])
+            t, q = one[0]
+        out.append(rt.fk_world(names, parents, t, q))
+    return out
 
 
 def extra_bones(names, parents):
@@ -160,30 +187,31 @@ class _View:
                         continue
                     col = COLORS[ai % len(COLORS)]
                     P = wp[min(f, len(wp) - 1)]
+                    sk = o.sk(ai)
                     GL.glLineWidth(3.0)
                     GL.glColor3f(*col)
                     GL.glBegin(GL.GL_LINES)
-                    for i, p in o.pairs:
+                    for i, p in sk["pairs"]:
                         GL.glVertex3f(*P[p])
                         GL.glVertex3f(*P[i])
                     GL.glEnd()
                     GL.glPointSize(5.0)
                     GL.glColor3f(1, 1, 1)
                     GL.glBegin(GL.GL_POINTS)
-                    for i, _ in o.pairs:
+                    for i, _ in sk["pairs"]:
                         GL.glVertex3f(*P[i])
                     GL.glEnd()
-                    if o.all_bones.get() and o.xpairs:         # All bones: the extra bones in violet
+                    if o.all_bones.get() and sk["xpairs"]:     # All bones: the extra bones in violet
                         GL.glLineWidth(2.0)
                         GL.glColor3f(0.78, 0.55, 1.0)
                         GL.glBegin(GL.GL_LINES)
-                        for i, p in o.xpairs:
+                        for i, p in sk["xpairs"]:
                             GL.glVertex3f(*P[p])
                             GL.glVertex3f(*P[i])
                         GL.glEnd()
                         GL.glPointSize(6.0)
                         GL.glBegin(GL.GL_POINTS)
-                        for i, _ in o.xpairs:
+                        for i, _ in sk["xpairs"]:
                             GL.glVertex3f(*P[i])
                         GL.glEnd()
                 self._draw_pick(o, f)
@@ -247,9 +275,9 @@ class _View:
 
             def _draw_pick_dot(self, o, f):
                 """The bone picked with a click: a big gold dot (on top of everything)."""
-                dots = [(ai, o._idx.get(bn)) for ai, bn in o.sel if bn and ai < len(o.world)]
+                dots = [(ai, o.sk(ai)["idx"].get(bn)) for ai, bn in o.sel if bn and ai < len(o.world)]
                 if o.sel_mode.get() == "person" and len(o.sel) > 1:     # several people: a dot on each one's hips
-                    dots = [(ai, o._idx.get("NPC Pelvis [Pelv]")) for ai, _b in o.sel if ai < len(o.world)]
+                    dots = [(ai, o.sk(ai)["idx"].get("NPC Pelvis [Pelv]")) for ai, _b in o.sel if ai < len(o.world)]
                 dots = [(ai, b) for ai, b in dots if b is not None]
                 if not dots:
                     return
@@ -455,6 +483,9 @@ class PreviewWindow:
         self.world, self.frame, self.playing = None, 0, False
         self.pairs = drawn_bones(data["names"], data["parents"])
         self.xpairs = extra_bones(data["names"], data["parents"])
+        self._skels = None
+        if data.get("skels"):                  # characters on different skeletons: one each (request, 2026-12-07:
+            self._set_skels()                  # "If they can't see the characters bodies, they can't edit them.")
         self.yaw, self.pitch, self.dist = 0.0, 0.25, 320.0
         self.target, self.center, self.floor = np.zeros(3), np.zeros(3), 0.0
         self.show = tk.StringVar(value="all" if data["kind"] == "scene" else "0")
@@ -808,8 +839,49 @@ class PreviewWindow:
         self._gz_hover = None
         self.redraw()
 
+    def _set_skels(self):
+        """Each actor's skeleton (data["skels"]): names, parents, rest pose, bone index, drawn bones, rest rotations."""
+        import pipeline
+        out, rests = [], {}
+        for sk in self.data["skels"]:
+            path = sk.get("skeleton") or pipeline.load_config()["skeleton_xml"]
+            full = len(sk["names"]) > rt.N_TRACKS
+            if (path, full) not in rests:
+                rests[(path, full)] = rt.load_skeleton_rest(path, full=full)
+            rest = rests[(path, full)]
+            rn, rp, _rt, rq = rest
+            rw = [None] * len(rn)
+            for i in range(len(rn)):
+                rw[i] = rq[i] if rp[i] < 0 else rw[rp[i]] * rq[i]
+            out.append(dict(sk, rest=rest, rest_w=rw, idx={n: i for i, n in enumerate(sk["names"])},
+                            pairs=drawn_bones(sk["names"], sk["parents"]), xpairs=extra_bones(sk["names"], sk["parents"])))
+        self._skels = out
+
+    def sk(self, ai):
+        """Actor ai's skeleton: dict(names, parents, rest, rest_w, idx, pairs, xpairs) (shared unless data["skels"])."""
+        if self._skels:
+            return self._skels[min(ai, len(self._skels) - 1)]
+        return dict(names=self.data["names"], parents=self.data["parents"], rest=self.rest, rest_w=self._rest_w,
+                    idx=self._idx, pairs=self.pairs, xpairs=self.xpairs, profile=self.data.get("profile", "human"),
+                    skeleton=self.data.get("skeleton", ""))
+
     def _extend_full(self):
         """The data on 116 bones (human skeleton only; no change for others or when already there)."""
+        if self._skels:                                  # per actor: the human ones
+            import pipeline
+            acts, skels, changed = list(self.data["actors"]), [dict(s) for s in self.data["skels"]], False
+            for i, sk in enumerate(skels):
+                if "x_NPC LookNode [Look]" not in sk["names"] or len(sk["names"]) >= rt.N_TRACKS_FULL:
+                    continue
+                path = sk.get("skeleton") or pipeline.load_config()["skeleton_xml"]
+                n2, p2, t2, q2 = rt.extend_to_full(sk["names"], sk["parents"], acts[i][0], acts[i][1], path)
+                if len(n2) > len(sk["names"]):
+                    acts[i], skels[i], changed = (t2, q2), dict(sk, names=n2, parents=p2), True
+            if changed:
+                self.data = dict(self.data, actors=acts, skels=skels)
+                self._set_skels()
+                self._mats = {}
+            return
         names = list(self.data["names"])
         if "x_NPC LookNode [Look]" not in names or len(names) >= rt.N_TRACKS_FULL:
             return
@@ -832,16 +904,17 @@ class PreviewWindow:
         self.xpairs = extra_bones(n2, p2)
         self._mats = {}
 
-    def chain_of(self, bone):
+    def chain_of(self, bone, ai=0):
         """A bone and every bone below it that has a Studio row (Select: Chain)."""
-        names, parents = self.data["names"], self.data["parents"]
-        b = self._idx.get(bone)
+        sk = self.sk(ai)
+        names, parents = sk["names"], sk["parents"]
+        b = sk["idx"].get(bone)
         if b is None:
             return [bone]
         out, todo = [], [b]
         while todo:
             i = todo.pop(0)
-            if self.ring_row(names[i]) == names[i]:
+            if self.ring_row(names[i], ai) == names[i]:
                 out.append(names[i])
             todo += [c for c in range(len(names)) if int(parents[c]) == i]
         return out or [bone]
@@ -868,22 +941,25 @@ class PreviewWindow:
         self.status.config(text="Loading your bodies...")
         self.top.update_idletasks()
         res = gameres.GameResources(prefs["game_data"], prefs.get("mo2_mods", ""), prefs.get("mo2_profile", ""))
-        names, parents = self.data["names"], self.data["parents"]
-        _, _, rest_t, rest_q = self.rest
-        rest = skinning.rest_world(names, parents, rest_t, rest_q)
         self.meshes, said = [], []
         import skeletons
         for ai, sx in enumerate(self.data["sexes"]):
+            sk = self.sk(ai)
+            names, parents = sk["names"], sk["parents"]
+            _, _, rest_t, rest_q = sk["rest"]
+            rest = skinning.rest_world(names, parents, rest_t, rest_q)
+            prof = sk.get("profile") or self.data.get("profile", "human")
             sex = "female" if sx == "female" else "male"
             files = None
             own = (self.data.get("meshes") or [])[ai:ai + 1]
             if sx == "beast":
-                files = (own[0] if own and own[0] else None) or                     skeletons.mesh_files(self.data.get("profile", "human"), self.variant.get())
+                variant = self.variant.get() if prof == self.data.get("profile") else ""
+                files = (own[0] if own and own[0] else None) or skeletons.mesh_files(prof, variant)
                 if not files:
                     said.append("custom race: no body mesh to show (skeleton only)")
                     self.meshes.append(None)
                     continue
-                sex = self.variant.get() or self.data.get("profile", "beast")
+                sex = variant or prof
             am = skinning.load_actor(res, sex, names, rest, files=files)
             if am is not None:
                 for part in am.parts:
@@ -942,7 +1018,7 @@ class PreviewWindow:
         key = (ai, f)
         if key not in self._mats:
             wp, wq = self.world[ai], self.rots[ai]
-            names = self.data["names"]
+            names = self.sk(ai)["names"]
             self._mats[key] = {n: _mat(wq[b][f], wp[f, b]) for b, n in enumerate(names)}
             if len(self._mats) > 600:
                 self._mats.clear()
@@ -1063,7 +1139,7 @@ class PreviewWindow:
                 chain = self.chain_poses(job)
             except Exception as e:  # noqa: BLE001  (a missing / unreadable file: show it, keep the view)
                 self.status.config(text=f"Chain: {e}")
-        res = compute(self.data, job, self.rest, chain)
+        res = compute(self.data, job, self.rest, chain, rests=[s["rest"] for s in self._skels or []])
         self.world, self.rots = [r[0] for r in res], [r[1] for r in res]
         T = self.length()                              # a live Cut / Hold changes the length
         self.scale.configure(to=max(1, T - 1))
@@ -1072,9 +1148,8 @@ class PreviewWindow:
             self.scale.set(self.frame)
         self._mats = {}
         if recenter:
-            idx = {n: i for i, n in enumerate(self.data["names"])}
-            pel = idx.get("NPC Pelvis [Pelv]", 0)
-            allp = np.concatenate([w[:, pel] for w in self.world])
+            allp = np.concatenate([w[:, self.sk(ai)["idx"].get("NPC Pelvis [Pelv]", 0)]
+                                   for ai, w in enumerate(self.world)])
             self.center = allp.mean(0)
             self.target = self.center.copy()
             self.floor = float(min(w[..., 2].min() for w in self.world))
@@ -1105,18 +1180,19 @@ class PreviewWindow:
         if self.picked is not None and self.picked[1] is not None:
             ai, b = self.picked
         else:
-            ai, b = self.gz[0], self._idx.get("NPC Pelvis [Pelv]")
+            ai, b = self.gz[0], self.sk(self.gz[0])["idx"].get("NPC Pelvis [Pelv]")
         if b is None or ai >= len(self.world):
             lbl.config(text="")
             return
         x, y, z = self.world[ai][f, b] * rt.CM_PER_UNIT
         who = (f"actor {ai + 1}" if self.data["kind"] == "scene" else self.data["sexes"][ai]
                if ai < len(self.data.get("sexes") or []) else "")
-        name = self.data["names"][b]
+        idx = self.sk(ai)["idx"]
+        name = self.sk(ai)["names"][b]
         name = name.split(" [")[0].replace("NPC ", "")
         txt = f"{who}, {name}: X {x:+.1f}  Y {y:+.1f}  Z {z:+.1f} cm"
-        if self.picked is None and all(s in self._idx for s in adjust.CHAIN_SIDE):
-            txt += f", facing {int(round(adjust.facing_deg(self.world[ai][f], self._idx))):+d} deg"
+        if self.picked is None and all(s in idx for s in adjust.CHAIN_SIDE):
+            txt += f", facing {int(round(adjust.facing_deg(self.world[ai][f], idx))):+d} deg"
         lbl.config(text=txt)
 
     def goto(self, f):
@@ -1185,13 +1261,14 @@ class PreviewWindow:
         self.status.config(text=f"Sway: one back-and-forth every {every:g} s, offset {off:g} s "
                                 "(for the selected people, in the adjustment being edited).")
 
-    def move_row(self, bone):
+    def move_row(self, bone, ai=0):
         """The Studio move row for a clicked bone: the bone itself or its nearest parent that can be moved (knee,
         foot, elbow, hand, shoulder, head), else None (= the whole body)."""
-        names, parents = self.data["names"], self.data["parents"]
+        sk = self.sk(ai)
+        names, parents = sk["names"], sk["parents"]
         if bone == "NPC Neck [Neck]":
             bone = "NPC Head [Head]"                     # a click on the neck means the head
-        i = self._idx.get(bone, -1) if bone else -1
+        i = sk["idx"].get(bone, -1) if bone else -1
         while i >= 0 and names[i] not in rt.STUDIO_MOVE_BONES:
             i = int(parents[i])
         return names[i] + rt.MOVE_SUFFIX if i >= 0 else None
@@ -1224,13 +1301,14 @@ class PreviewWindow:
         self._gz_hover = None
         self.redraw()
 
-    def ring_row(self, bone):
+    def ring_row(self, bone, ai=0):
         """The Studio row a clicked bone is edited with: the bone itself or its nearest parent with a row (twist
         bones -> the arm); the hips (NPC COM) or anything above them -> the whole body (None)."""
         listed = set(rt.STUDIO_BONES) | set(rt.STUDIO_FINGERS) | (set(rt.STUDIO_EXTRA) if self.all_bones.get() else
                                                                     set())
-        names, parents = self.data["names"], self.data["parents"]
-        i = self._idx.get(bone, -1)
+        sk = self.sk(ai)
+        names, parents = sk["names"], sk["parents"]
+        i = sk["idx"].get(bone, -1)
         while i >= 0 and names[i] not in listed:
             i = int(parents[i])
         if i < 0 or names[i] in (rt.STUDIO_POSITION, rt.STUDIO_TURN):
@@ -1271,25 +1349,26 @@ class PreviewWindow:
 
     def _item_geom(self, ai, clicked, arrows):
         """The rings / arrows of one selected item (actor, clicked bone or None)."""
+        sk = self.sk(ai)
         if arrows:
-            mrow = self.move_row(clicked)
+            mrow = self.move_row(clicked, ai)
             bone = mrow[:-len(rt.MOVE_SUFFIX)] if mrow else rt.STUDIO_POSITION
-            b = self._idx.get(bone)
+            b = sk["idx"].get(bone)
             if b is None:
                 return None
             f = min(self.frame, len(self.world[ai]) - 1)
             return dict(mode="arrows", ai=ai, row=mrow or rt.STUDIO_POSITION, pivot=self.world[ai][f, b],
                         axes=[np.eye(3)[k] for k in range(3)], radius=BONE_ARROW if mrow else WHOLE_BODY_ARROW)
-        row = self.ring_row(clicked) if clicked else None
+        row = self.ring_row(clicked, ai) if clicked else None
         bone = row or rt.STUDIO_POSITION
-        b = self._idx.get(bone)
+        b = sk["idx"].get(bone)
         if b is None:
             return None
-        names, parents = self.data["names"], self.data["parents"]
+        names, parents = sk["names"], sk["parents"]
         f = min(self.frame, len(self.world[ai]) - 1)
         pivot = self.world[ai][f, b]
         p = int(parents[b])
-        frame = (self.rots[ai][p][f] * self._rest_w[p].inv()) if p >= 0 else R.identity()
+        frame = (self.rots[ai][p][f] * sk["rest_w"][p].inv()) if p >= 0 else R.identity()
         sign = rt.TURN_SIGN if row is None else (1.0, 1.0, 1.0)
         axes = [frame.apply(np.eye(3)[k]) * sign[k] for k in range(3)]
         if row is None:
@@ -1444,10 +1523,12 @@ class PreviewWindow:
         if (g["mode"] != "rings" or self.turn_about.get() != "group" or len(g["targets"]) < 2
                 or any(row != rt.STUDIO_TURN for _a, row in g["targets"])):
             return None
-        b = self._idx.get(rt.STUDIO_POSITION)
-        if b is None:
-            return None
-        hips = {ai: self.world[ai][:, b].mean(0) for ai, _row in g["targets"]}
+        hips = {}
+        for ai, _row in g["targets"]:
+            b = self.sk(ai)["idx"].get(rt.STUDIO_POSITION)
+            if b is None:
+                return None
+            hips[ai] = self.world[ai][:, b].mean(0)
         centre = np.mean(list(hips.values()), 0)
         axis = g["axes"][k] / np.linalg.norm(g["axes"][k])
         return {ai: (axis, p - centre) for ai, p in hips.items()}
@@ -1531,7 +1612,8 @@ class PreviewWindow:
                 self.ring_whole_body()
             return
         person = self.sel_mode.get() == "person"
-        item = (hit[0], None if person else self.data["names"][hit[1]])
+        hnames = self.sk(hit[0])["names"]
+        item = (hit[0], None if person else hnames[hit[1]])
         if ctrl:                                        # Ctrl+click: add, or take away when already selected
             sel = [it for it in self.sel if it != item] if item in self.sel and len(self.sel) > 1 else (
                 self.sel if item in self.sel else self.sel + [item])
@@ -1539,18 +1621,19 @@ class PreviewWindow:
                 sel = [it for it in sel if it[1]] or [item]    # the whole-person fallback isn't a pick
             self._select(sel)
         elif self.sel_mode.get() == "chain" and item[1]:   # Chain: the bone and everything below it
-            root = self.ring_row(item[1]) or item[1]
-            chain = [(hit[0], n) for n in self.chain_of(root) if n != root]
+            root = self.ring_row(item[1], hit[0]) or item[1]
+            chain = [(hit[0], n) for n in self.chain_of(root, hit[0]) if n != root]
             self._select(chain + [(hit[0], root)])
         else:
             self._select([item])
-        self.picked = None if person else (self.gz[0], self._idx.get(self.gz[1])) if self.gz[1] else None
-        if self.arrows.get() and not person and self.move_row(item[1]) is None:
+        self.picked = None if person else (self.gz[0], self.sk(self.gz[0])["idx"].get(self.gz[1])) if self.gz[1] \
+            else None
+        if self.arrows.get() and not person and self.move_row(item[1], hit[0]) is None:
             self.status.config(text=f"{item[1]} can't be moved on its own: the arrows move the whole person. "
                                     "Movable: head, shoulders, elbows, hands, knees, feet.")
         self.redraw()
         if self.on_pick and not person and item in self.sel:
-            self.on_pick(hit[0], self.data["names"][hit[1]])
+            self.on_pick(hit[0], hnames[hit[1]])
 
     def _eye(self):
         cy, sy, cp, sp = np.cos(self.yaw), np.sin(self.yaw), np.cos(self.pitch), np.sin(self.pitch)
@@ -1581,9 +1664,10 @@ class PreviewWindow:
             return None
         f = self.frame
         best = None
-        pairs = self.pairs + (self.xpairs if self.all_bones.get() else [])
-        joints = sorted({i for i, _ in pairs} | {p for _, p in pairs})
         for ai in self.visible():
+            sk = self.sk(ai)
+            pairs = sk["pairs"] + (sk["xpairs"] if self.all_bones.get() else [])
+            joints = sorted({i for i, _ in pairs} | {p for _, p in pairs})
             wp = self.world[ai]
             P = wp[min(f, len(wp) - 1)][joints]
             scr, depth = self.project(P)

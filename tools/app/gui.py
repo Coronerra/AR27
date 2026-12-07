@@ -1485,34 +1485,33 @@ class App(gui_builder.BuilderTab):
         self._open_preview3d()
 
     def _actors_view_data(self):
-        """The 3D view's data for the imported characters: all of them when they share a skeleton (a scene, played
-        together; the shorter ones hold their last pose), else character 1 only (the 3D view draws one skeleton).
-        Returns (data, rest, note)."""
+        """The 3D view's data for the imported characters, played together (the shorter ones hold their last pose).
+        On one skeleton: a scene as usual. On different skeletons (a person and a werewolf; request, 2026-12-07: "If
+        they can't see the characters bodies, they can't edit them"): each actor keeps its own (data["skels"]).
+        Returns (data, rest of character 1, note)."""
         import animfile
         import retarget as rt
         reads = [self._actor_read(i) for i in range(len(self.edit_actors))]
         skel = reads[0][1]
         same = all(s == skel for _a, s in reads)
-        use = list(range(len(reads))) if same else [0]
         fps = reads[0][0]["fps"]
-        rs = [animfile._resample(reads[i][0], fps) for i in use]
+        rs = [animfile._resample(r, fps) for r, _s in reads]
+        if same and any(len(r["names"]) != len(rs[0]["names"]) for r in rs):    # 99 and 116 tracks: all on 116
+            wide = max(rs, key=lambda x: len(x["names"]))
+            _n, _p, rt_, rq_ = rt.load_skeleton_rest(skel, full=True)
+            rs = [animfile._widen(r, wide["names"], wide["parents"], rt_, rq_) for r in rs]
         T = max(r["t"].shape[0] for r in rs)
         acts = [animfile.hold_to(r, T) if len(rs) > 1 else (r["t"].copy(), list(r["q"])) for r in rs]
         a0 = self.edit_actors[0]
-        names = max((r["names"] for r in rs), key=len)
-        if any(len(r["names"]) != len(names) for r in rs):
-            _n, _p, rt_, rq_ = rt.load_skeleton_rest(skel, full=True)
-            wid = [animfile._widen(dict(r, t=t, q=q), names, max(rs, key=lambda x: len(x["names"]))["parents"], rt_, rq_)
-                   for r, (t, q) in zip(rs, acts)]
-            acts = [(w["t"], w["q"]) for w in wid]
-        parents = max(rs, key=lambda x: len(x["names"]))["parents"]
-        data = dict(names=list(names), parents=list(parents), fps=fps, actors=acts,
-                    sexes=[animfile.actor_sex(self.edit_actors[i]) for i in use], ua=[0.5] * len(use),
-                    kind="scene" if len(use) > 1 else "bodies", skeleton=skel, profile=animfile.actor_profile(a0),
-                    uncut=True, authored=True, meshes=[self.edit_actors[i].get("meshes") or [] for i in use])
-        note = "" if same else ("The characters have different skeletons: the 3D view shows character 1; Save makes "
-                                "all of them.")
-        return data, rt.load_skeleton_rest(skel, full=len(names) > rt.N_TRACKS), note
+        data = dict(names=list(rs[0]["names"]), parents=list(rs[0]["parents"]), fps=fps, actors=acts,
+                    sexes=[animfile.actor_sex(a) for a in self.edit_actors], ua=[0.5] * len(rs),
+                    kind="scene" if len(rs) > 1 else "bodies", skeleton=skel, profile=animfile.actor_profile(a0),
+                    uncut=True, authored=True, meshes=[a.get("meshes") or [] for a in self.edit_actors])
+        if not same:
+            data["skels"] = [dict(names=list(r["names"]), parents=list(r["parents"]), skeleton=s,
+                                  profile=animfile.actor_profile(a))
+                             for r, (_a, s), a in zip(rs, reads, self.edit_actors)]
+        return data, rt.load_skeleton_rest(skel, full=len(rs[0]["names"]) > rt.N_TRACKS), ""
 
     def _studio_rotate(self, ai, row, k, total, phase):
         """The 3D view's rings and arrows (request, 2026-12-05): a drag turns `row` (a bone or the whole body) about
@@ -2046,6 +2045,8 @@ class App(gui_builder.BuilderTab):
         data = self.p3d.data if self.p3d is not None else {}
         actor = ai if data.get("kind") == "scene" else 0
         names, parents = data.get("names") or [], data.get("parents") or []
+        if self.p3d is not None and hasattr(self.p3d, "sk"):     # the clicked actor's own skeleton
+            names, parents = self.p3d.sk(ai)["names"], self.p3d.sk(ai)["parents"]
         listed = set(rt.STUDIO_BONES) | set(rt.STUDIO_FINGERS)
         if self.p3d is not None and getattr(self.p3d, "all_bones", None) is not None and self.p3d.all_bones.get():
             listed |= set(rt.STUDIO_EXTRA)
@@ -2063,7 +2064,7 @@ class App(gui_builder.BuilderTab):
                 self.var["studio_sways"].set(True)
                 self._studio_rows()
         if self.p3d is not None and self.p3d.arrows.get():
-            b = self.p3d.move_row(bone) or rt.STUDIO_POSITION       # Arrows: the row they move
+            b = self.p3d.move_row(bone, ai) or rt.STUDIO_POSITION   # Arrows: the row they move
             if b in rt.STUDIO_MOVES and not self.var["studio_moves"].get():
                 self.var["studio_moves"].set(True)
                 self._studio_rows()
@@ -2497,14 +2498,17 @@ class App(gui_builder.BuilderTab):
         import animfile
         cfg = pipeline.load_config()
         skel = (self.p3d.data.get("skeleton") if getattr(self, "p3d", None) is not None else None) or cfg["skeleton_xml"]
+        skels = [s.get("skeleton") or skel for s in ((self.p3d.data.get("skels") if getattr(self, "p3d", None)
+                                                      is not None else None) or [])]
         work = os.path.join(APP_DIR, "cache", "chain")
         out = []
         for which, last in (("from", True), ("into", False)):
             ps = []
-            for p in adjust.chain_files(job, which):
+            for i, p in enumerate(adjust.chain_files(job, which)):
                 if not os.path.exists(p):
                     raise ValueError(f"{os.path.basename(p)} isn't there any more (pick it again, or Clear)")
-                ps.append(animfile.pose_of(p, skel, cfg["hkxc"], work, last=last))
+                ps.append(animfile.pose_of(p, skels[min(i, len(skels) - 1)] if skels else skel, cfg["hkxc"], work,
+                                           last=last))
             out.append(ps)
         return out
 

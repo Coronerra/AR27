@@ -1070,7 +1070,10 @@ Then edit and save as usual. The 3D view plays the characters together (the shor
 Studio edits characters 1 and 2. *Save as*: **.hkx files** (one per character, `<name>_1_male.hkx` ...), or **an
 OStim scene** (people only, 1 to 4 actors, in import order: the same zip the OStim pack tab makes). *Export .glb...*
 saves one `.glb` per character (`<name>_1.glb`, `<name>_2.glb` ...). An OAR mod is for one character.
-If the characters have different skeletons (a person and a werewolf), the 3D view shows character 1; Save makes all.
+Characters on different skeletons (a person and a werewolf, or your own race) are shown together too, each on its
+own skeleton and with its own body (*Meshes*; an Other race shows the `.nif` files you picked, else its skeleton).
+Click any of them to pose it. Each file starts where it was made, so two characters can stand in one spot: move one
+with *Arrows*.
 
 What else is handled:
 - **Moving the whole character** (the armature in Object mode) is kept: it becomes the character's travel in game.
