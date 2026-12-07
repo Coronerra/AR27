@@ -55,34 +55,30 @@ def anim_signature(xml_path):
     return out
 
 
-HOWTO = """vid2hkx -> Blender (fine-tuning)
+HOWTO = """AR27 -> Blender -> AR27 (fine-tuning)
 =================================
 
 Files here
-  *_LE.hkx          the animations, in 32-bit (Oldrim/LE) Havok format: the format the Blender add-on can READ
-  skeleton_LE.hkx   the XPMSSE "Latest" skeleton (126 bones) the animations were made for
+  *.glb             the animations as glTF: Blender opens them by itself (no add-on). Use these.
+  *_LE.hkx          the same animations as 32-bit (LE) .hkx, only for the older blender-hkx add-on (see the end)
+  skeleton_LE.hkx   the skeleton for the LE files
 
-Tool you need
-  blender-hkx by jgernandt (Havok animation import/export for Blender):
-  https://github.com/jgernandt/blender-hkx   (use the Blender version its release page names)
-  It reads 32-bit .hkx only, but EXPORTS both 32-bit and 64-bit (Skyrim SE). Hence the _LE files.
+Into Blender (any recent Blender, tested with 5.3)
+  1. New file. Output Properties > Format > Frame Rate: 30 (the animation's rate; Blender starts at 24, which
+     still works, but then the keys are resampled and the round trip is no longer exact).
+  2. File > Import > glTF 2.0 (.glb/.gltf), pick the .glb. Defaults are fine. You get an armature named
+     "skeleton" with the game's bones (NPC Root, NPC Spine [Spn0], ...) and the animation on it.
 
-Import
-  1. In Blender: File > Import > Havok Animation (.hkx); pick the *_LE.hkx file.
-  2. When it asks for a skeleton, use skeleton_LE.hkx from this folder.
-  3. Import settings: scale 1 (the add-on's guides use Scale 1). Keep the default axes unless the rig comes in
-     rotated.
-  4. Our animations: 30 fps, 99 animated bones (XPMSSE bones 0-98), scale 1.0 on every bone, and 4 float tracks
-     (weapon / shield / magic visibility = 1.0).
+Edit
+  Pose mode, keyframes, the Graph Editor: anything. Keep the bones' names. Don't add or delete bones.
 
-Edit, then export back to Skyrim SE
-  File > Export > Havok Animation (.hkx), choose the 64-bit (SE) option, the same skeleton, 30 fps.
-  Put the result where the original came from (e.g. the OAR folder) and run Pandora.
+Back into the game
+  1. File > Export > glTF 2.0: Format glTF Binary (.glb). Under Include, tick Custom Properties (keeps the
+     footsteps / hit events and the frame rate; without it they're dropped). Other defaults are fine.
+  2. In AR27: Edit animation tab, pick (or drop) that .glb, pick the skeleton, Save edited animation. AR27 writes
+     the game .hkx (male / female), with the usual checks. Install it and RUN PANDORA.
 
-Known pitfalls (from the modding community)
-  * Export errors are often caused by a skeleton.hkx taken straight from the SE/AE archives. Use the skeleton
-    provided here (it matches what the animation was made for).
-  * If the rig imports lying down or mirrored, try the axis settings (some guides use Forward -Z, Up Y).
+Older route (the blender-hkx add-on, Blender 3.2): import *_LE.hkx with skeleton_LE.hkx, export 64-bit (SE).
 """
 
 

@@ -80,7 +80,7 @@ DEFAULT_JOB = {
     "hand_contact": True,        # hand-to-head contact IK
     "hand_orient": True,         # hand orientation from FAH
     "preview": True,             # skeleton preview video
-    "blender_le": False,         # also export 32-bit LE copies for Blender (tools/blender)
+    "blender_le": False,         # also export for Blender: .glb (glTF) + the older 32-bit LE copies (tools/blender)
     "fps": 30.0,
     "tweaks": {                  # manual adjustment, per body; None = the body preset's value
         "male": {"floor": None, "ratio": None, "ua_cancel": None, "hinge_max_deg": None},
@@ -717,6 +717,28 @@ class Job:
                                               prefs.get("mo2_profile", ""))
         return self._res
 
+    def _blender_export(self, j, out_mod, files, work):
+        """"Also export for Blender": <mod>/_for_blender/<name>.glb (Blender opens it with File > Import > glTF 2.0,
+        no add-on) + the older 32-bit LE copies for the blender-hkx add-on (tools/blender), + the how-to."""
+        import animfile
+        import gltfanim
+        import retarget as rt
+        dst = os.path.join(out_mod, "_for_blender")
+        os.makedirs(dst, exist_ok=True)
+        skel = self._skeleton_xml(j)
+        _n, _p, rest_t, rest_q = rt.load_skeleton_rest(skel)
+        for f in files:
+            name = os.path.splitext(os.path.basename(f))[0]
+            a = animfile.read(f, skel, self.cfg["hkxc"], os.path.join(work, "blender"))
+            if len(a["names"]) != len(rest_q):         # an All bones (116) file: its own rest pose
+                _n, _p, rest_t, rest_q = rt.load_skeleton_rest(skel, full=True)
+            out = gltfanim.write_glb(os.path.join(dst, name + ".glb"), a["names"], a["parents"], a["t"], a["q"],
+                                     a["fps"], rest_t, rest_q, a["annotations"], name)
+            self.log(f"Blender: {os.path.basename(out)} (File > Import > glTF 2.0; set Frame Rate to "
+                     f"{a['fps']:.0f} first)")
+        self._run([sys.executable, "-I", os.path.join(TOOLS, "blender", "export_for_blender.py"), dst] + files,
+                  self._env(), "Blender export (LE)")
+
     def _skeleton_xml(self, j):
         import skeletons
         if not skeletons.is_beast(j):
@@ -1093,9 +1115,7 @@ class Job:
         # 8 extras
         self._step(7)
         if j.get("blender_le"):
-            hk = [os.path.join(work, f"{anim}_{b}.hkx") for b in built]
-            self._run([sys.executable, "-I", os.path.join(TOOLS, "blender", "export_for_blender.py"),
-                       os.path.join(out_mod, "_for_blender")] + hk, self._env(), "Blender export")
+            self._blender_export(j, out_mod, [os.path.join(work, f"{anim}_{b}.hkx") for b in built], work)
         import ostim_pack
         self.result["zip"] = ostim_pack.make_mod_zip(out_mod, self.log)
         self._progress_cb(len(STEPS), "done", 1.0)
@@ -1142,9 +1162,7 @@ class Job:
             f.write("\n".join(lines) + "\n")
         self._step(7)
         if j.get("blender_le"):
-            self._run([sys.executable, "-I", os.path.join(TOOLS, "blender", "export_for_blender.py"),
-                       os.path.join(out_mod, "_for_blender")] + [os.path.join(work, f"{anim}_{b}.hkx") for b in built],
-                      self._env(), "Blender export")
+            self._blender_export(j, out_mod, [os.path.join(work, f"{anim}_{b}.hkx") for b in built], work)
         if j.get("make_zip"):
             import ostim_pack
             self.result["zip"] = ostim_pack.make_mod_zip(out_mod, self.log)
@@ -1262,8 +1280,7 @@ class Job:
             any_sex=[bool((j.get("person_any") or {}).get(str(pid))) for pid in order])
         self.result.update(hkx=res["hkx"], ostim_hub=res["ostim_hub"])
         if j.get("blender_le"):
-            self._run([sys.executable, "-I", os.path.join(TOOLS, "blender", "export_for_blender.py"),
-                       os.path.join(out_mod, "_for_blender")] + hkx_files, self._env(), "Blender export")
+            self._blender_export(j, out_mod, hkx_files, work)
         self._step(7)
         self.result["zip"] = ostim_pack.make_mod_zip(out_mod, self.log)
         self._progress_cb(len(STEPS), "done", 1.0)

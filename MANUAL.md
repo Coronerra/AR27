@@ -51,6 +51,8 @@ Top to bottom, left to right:
 says what it does. When *4. Manual adjustment* doesn't fit on your screen, it gets a scroll bar (or use the mouse
 wheel over it).
 
+**New since 0.1.1:** *Also export for Blender* now saves a `.glb` that Blender opens by itself (no add-on), and the Edit animation tab opens the `.glb` you export back from Blender: see [Fine-tune in Blender](#fine-tune-in-blender).
+
 **New in 0.1.1:** the installer's downloads now trust the Windows certificate store, so step 6 no longer stops with a "certificate verify failed" error. If a download is still blocked, the installer now says why and what to do (see *If something goes wrong* in `README_INSTALL.md`). Nothing else changed.
 
 **New in 0.1.0** (details in [section 8](#8-making-it-look-better) and the [reference](#9-reference-every-control-in-the-window)):
@@ -144,7 +146,8 @@ shows everything that job needs, so pick the tab and fill it in from top to bott
 | **Pack builder** | Finished AR27 scene packs (from the OStim pack or Camera angles tab) | **A real OStim pack**: your own name, hub and icons, scenes in series with Next / Back buttons ([Pack builder](#building-a-real-ostim-pack-the-pack-builder)) | XPMSSE, OStim Standalone, Pandora or Nemesis |
 | **Studio** | The animation or pack you just made (any tab) | The same output with your own bone-by-bone fixes: a shoulder angle, knees together for a thinner horse ([The Studio](#the-studio)) | Same as that tab |
 
-*Also export for Blender (LE)* is in every tab, for fine-tuning in Blender.
+*Also export for Blender* is in every tab, for fine-tuning in Blender (a `.glb` Blender opens by itself; see
+[Fine-tune in Blender](#fine-tune-in-blender)).
 
 **OStim packs from AR27 are test packs.** They are not meant to be finished mods:
 - They appear under the **AR27 icon** in OStim's menu, so you can find them without hunting through other packs.
@@ -1008,8 +1011,24 @@ opening another job, *New project* or *New from scratch* starts a fresh history.
 Studio, so the skin follows. For changes in only part of a clip, use a time range (above); for anything the Studio
 can't do, use Blender (below).
 
-For detailed work, enable *Also export for Blender (LE)* and fine-tune in Blender (experimental; see the
-README).
+### Fine-tune in Blender
+
+For detailed work, tick *Also export for Blender*. AR27 then also saves each animation as a `.glb` (glTF, the open
+3D format) in the mod folder's `_for_blender` folder. Blender opens it by itself: no add-on, any recent Blender
+(tested with 5.3).
+
+1. In Blender: a new file, then *Output Properties > Format > Frame Rate*: **30** (Blender starts at 24; that works
+   too, but the keys are then resampled and the result is no longer exact).
+2. *File > Import > glTF 2.0*, pick the `.glb`. You get an armature named "skeleton" with the game's bones and the
+   animation on it.
+3. Edit it (pose mode, keyframes, the Graph Editor). Keep the bones' names; don't add or delete bones.
+4. *File > Export > glTF 2.0*, format *glTF Binary (.glb)*. Under *Include*, tick **Custom Properties**: it keeps the
+   events (footsteps, hits) and the frame rate.
+5. In AR27, open that `.glb` in the **Edit animation** tab and press *Save edited animation*: the game `.hkx` files,
+   with the usual checks. Set *Loop blend* to 0 if the end shouldn't ease back to the start. Install, run Pandora.
+
+A round trip with no edits gives back the same animation (tested: under 0.001 cm and 0.001 degrees on every bone).
+The folder also has a how-to, and 32-bit `_LE.hkx` copies for the older blender-hkx add-on (Blender 3.2).
 
 ## 9. Reference: every control in the window
 
@@ -1023,7 +1042,7 @@ isn't a number, the old value comes back.
 | Section | Control | What it does |
 |---|---|---|
 | Tabs | Edit animation / Animation / OAR mod / OStim pack ... | What you're making. Each tab shows its own settings (2.) next to the shared options (3.) |
-| 2. Edit animation (tab) | File / Browse / drop zone | The animation to edit (`.hkx` SE or LE, or `.xml`). The line under it: length, frames, bone tracks, events |
+| 2. Edit animation (tab) | File / Browse / drop zone | The animation to edit (`.hkx` SE or LE, `.xml`, or a `.glb` back from Blender). The line under it: length, frames, bone tracks, events |
 | | Bodies, Skeleton | Which skeleton the animation is for (picked for you when the file tells), and the bodies to save it for |
 | | Save as | *.hkx files* in the mod folder, or *an OAR mod, replacing* a game animation |
 | | Loop blend | 0 = the animation exactly as it is |
@@ -1094,7 +1113,7 @@ isn't a number, the old value comes back.
 | | Lock planted feet | Stops feet sliding when the person isn't stepping |
 | | Keep jumps | Lets the body leave the ground when no foot is planted |
 | | Make a preview video | The video next to the skeleton, front and side |
-| | Also export for Blender (LE) | 32-bit copies for the blender-hkx add-on |
+| | Also export for Blender | A `.glb` of each animation for Blender (File > Import > glTF 2.0), plus 32-bit LE copies for the older blender-hkx add-on |
 | | Loop blend | Seconds at the end blended back into the start (off while the last pose is held) |
 | | Cut (s): from / to | Keep only that part of the animation (no re-tracking); empty = all |
 | | Hold (s): first + last, breathe, back to start | Hold the first / last pose for that long (breathing gently): a longer animation. *back to start*: the end eases into the opening pose (a smooth loop) |

@@ -1,5 +1,6 @@
 """Read an animation you already have, to edit it in AR27 (the Edit animation tab): a game-style .hkx
-(spline-compressed), one AR27 made (interleaved uncompressed), 32- or 64-bit, or its .xml (hkxc's format).
+(spline-compressed), one AR27 made (interleaved uncompressed), 32- or 64-bit, or its .xml (hkxc's format), or a
+.glb / .gltf back from Blender (gltfanim.py).
 
 read() returns the animation on the chosen skeleton as local bone translations + rotations, the same form the
 retargeter produces, so the Studio, the 3D preview and the export treat it exactly like an animation made from a
@@ -13,7 +14,7 @@ import xml.etree.ElementTree as ET
 import numpy as np
 from scipy.spatial.transform import Rotation as R
 
-TYPES = [("Animation", "*.hkx *.xml"), ("All files", "*.*")]
+TYPES = [("Animation", "*.hkx *.xml *.glb *.gltf"), ("All files", "*.*")]
 
 
 def to_xml(path, hkxc, work):
@@ -36,6 +37,9 @@ def to_xml(path, hkxc, work):
 
 def track_count(path, hkxc, work):
     """How many bone tracks the animation has (to find the skeleton it was made for)."""
+    import gltfanim
+    if gltfanim.is_gltf(path):
+        return gltfanim.joint_count(path)
     with open(to_xml(path, hkxc, work), encoding="utf-8", errors="replace") as f:
         m = re.search(r'<hkparam name="numberOfTransformTracks">(\d+)', f.read())
     return int(m.group(1)) if m else 0
@@ -78,6 +82,9 @@ def read(path, skel_xml, hkxc, work):
     import retarget as rt
     if not path or not os.path.exists(path):
         raise ValueError("Pick the animation file to edit (a .hkx, or its .xml).")
+    import gltfanim
+    if gltfanim.is_gltf(path):                      # back from Blender (.glb / .gltf)
+        return gltfanim.read(path, skel_xml)
     frames, duration, t2b, notes = read_tracks(to_xml(path, hkxc, work))
     if not frames or not frames[0]:
         raise ValueError(f"{os.path.basename(path)} has no frames.")

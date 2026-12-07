@@ -111,8 +111,9 @@ MAIN_TIPS = {
     "Male": "Make a version for male characters (fitted to the male body).",
     "Female": "Make a version for female characters (fitted to the female body).",
     "Also make a zip (.hkx files)": "Also pack the files into a .zip, ready to install with your mod manager.",
-    "Also export for Blender (LE)": "Also save 32-bit (LE) copies, for fine-tuning in Blender with the blender-hkx "
-                                    "add-on.",
+    "Also export for Blender": "Also save a .glb of each animation in _for_blender: Blender opens it with File > "
+                               "Import > glTF 2.0 (no add-on). Edit it, export a .glb, and open that in the Edit "
+                               "animation tab to make the game file. The how-to is in the folder.",
     "Also write loose (non-OAR) files": "Also copy the file to the game's own path. It is only used when no OAR "
                                         "replacer wins.",
     "the video (1-4 people)": "Make the scene from the video above (1 to 4 people).",
@@ -443,7 +444,7 @@ class App(gui_builder.BuilderTab):
         opts = [("fingers", "Track fingers (FAH)"), ("hand_orient", "Hand orientation from FAH"),
                 ("hand_contact", "Hand-to-head contact fix"), ("foot_lock", "Lock planted feet"),
                 ("airborne", "Keep jumps"), ("preview", "Make a preview video"),
-                ("blender_le", "Also export for Blender (LE)")]
+                ("blender_le", "Also export for Blender")]
         half = (len(opts) + 1) // 2             # two columns of checkboxes (keeps the window within 1080p)
         for i, (k, lab) in enumerate(opts):
             self.var[k] = tk.BooleanVar()
@@ -941,7 +942,7 @@ class App(gui_builder.BuilderTab):
         ex = ttk.Frame(an)
         ex.grid(row=6, column=0, columnspan=4, sticky="w", **pad)
         ttk.Checkbutton(ex, text="Also make a zip (.hkx files)", variable=self.var["make_zip"]).pack(side="left")
-        ttk.Checkbutton(ex, text="Also export for Blender (LE)", variable=self.var["blender_le"]).pack(
+        ttk.Checkbutton(ex, text="Also export for Blender", variable=self.var["blender_le"]).pack(
             side="left", padx=(12, 0))
         lr = ttk.Frame(an)
         lr.grid(row=7, column=0, columnspan=4, sticky="w", **pad)
@@ -3205,7 +3206,7 @@ class App(gui_builder.BuilderTab):
                 json.dump(self._form_to_job(), f, indent=2)
 
     EDIT_INFO_START = ("No animation chosen yet. Any Skyrim animation file works: from your game, a mod, the web, or "
-                       "one AR27 made (.hkx, SE or LE, or its .xml).")
+                       "one AR27 made (.hkx, SE or LE, or its .xml), or a .glb back from Blender.")
 
     def _new_project(self, ask=True):
         """New project (request, 2026-12-05: "scrub my data saved ... a reset to default button for between projects"):
