@@ -51,7 +51,9 @@ Top to bottom, left to right:
 says what it does. When *4. Manual adjustment* doesn't fit on your screen, it gets a scroll bar (or use the mouse
 wheel over it).
 
-**New in 0.1.2:** AR27 gives the same result for any video frame rate (its clean-up works in seconds, not frames; videos over 60 fps are tracked at 60, under 20 fps get a note, repeated frames are filled in). *Also export for Blender* now saves a `.glb` that Blender opens by itself (no add-on), and the Edit animation tab has **Import .glb...** (several files: characters and joined parts, e.g. both actors of an OStim scene) and **Export .glb...** buttons for a round trip with Blender: see [Fine-tune in Blender](#fine-tune-in-blender).
+**New in 0.1.3:** the Edit animation tab has **Import .glb...** and **Export .glb...** buttons for a round trip with Blender. Import takes several files at once and asks who is in each (male, female, werewolf, vampire lord, or your own skeleton and meshes) and whether it is the same character (joined into one longer animation) or another one, e.g. both actors of an OStim scene. The 3D view shows every character with its own body, on its own skeleton (a person and a werewolf together); the Studio poses up to 6 people (group scenes); *Save as* can now also make **an OStim scene**. See [Fine-tune in Blender](#fine-tune-in-blender) and [Several files](#several-files-scenes-and-longer-animations).
+
+**New in 0.1.2:** AR27 gives the same result for any video frame rate (its clean-up works in seconds, not frames; videos over 60 fps are tracked at 60, under 20 fps get a note, repeated frames are filled in). *Also export for Blender* now saves a `.glb` that Blender opens by itself (no add-on), and the Edit animation tab opens the `.glb` you export back from Blender.
 
 **New in 0.1.1:** the installer's downloads now trust the Windows certificate store, so step 6 no longer stops with a "certificate verify failed" error. If a download is still blocked, the installer now says why and what to do (see *If something goes wrong* in `README_INSTALL.md`). Nothing else changed.
 
