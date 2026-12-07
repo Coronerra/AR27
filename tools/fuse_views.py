@@ -267,7 +267,7 @@ def _write(pkl_a, out_pkl, fused, report):
     with open(pkl_a, "rb") as f:
         r = pickle.load(f)
     frames = r["frames"]
-    groups = {p["id"]: set(p["tracks"]) for p in rt.people_in(frames)}
+    groups = {p["id"]: set(p["tracks"]) for p in rt.people_in(frames, fps=float(r.get("fps") or rt.REF_FPS))}
     for a, (poses, cam) in fused.items():
         want = groups.get(a, {a})
         have = [t for t, fr in enumerate(frames) if any(int(p.get("track", 0)) in want for p in fr["people"])]

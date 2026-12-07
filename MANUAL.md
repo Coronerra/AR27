@@ -51,7 +51,7 @@ Top to bottom, left to right:
 says what it does. When *4. Manual adjustment* doesn't fit on your screen, it gets a scroll bar (or use the mouse
 wheel over it).
 
-**New since 0.1.1:** *Also export for Blender* now saves a `.glb` that Blender opens by itself (no add-on), and the Edit animation tab opens the `.glb` you export back from Blender: see [Fine-tune in Blender](#fine-tune-in-blender).
+**New since 0.1.1:** AR27 gives the same result for any video frame rate (its clean-up works in seconds, not frames; videos over 60 fps are tracked at 60, under 20 fps get a note, repeated frames are filled in). *Also export for Blender* now saves a `.glb` that Blender opens by itself (no add-on), and the Edit animation tab opens the `.glb` you export back from Blender: see [Fine-tune in Blender](#fine-tune-in-blender).
 
 **New in 0.1.1:** the installer's downloads now trust the Windows certificate store, so step 6 no longer stops with a "certificate verify failed" error. If a download is still blocked, the installer now says why and what to do (see *If something goes wrong* in `README_INSTALL.md`). Nothing else changed.
 
@@ -172,6 +172,12 @@ animation.
 - Film couples from a **three-quarter angle**, not exactly side-on. From the side, front and back look alike, so
   the tracker sometimes turns a person round for a moment. AR27 spots those moments and fills them in, but too
   many leave the motion rough.
+- **Any frame rate works** (16, 24, 30, 60, 120 fps, from a camera or a video generator): the speed comes out right
+  and the game file is always 30 fps. For **fast moves** (swings, punches, spins) use **24 fps or more**: at 16 fps
+  a swing can happen between two frames and comes out softened (AR27 says so). Videos over 60 fps are tracked at
+  60 (the same result, much faster). Some video generators make a clip at a low frame rate and save it at a
+  higher one by **repeating frames**, which makes motion step: AR27 spots the repeated frames and fills them in
+  from the real ones, so it flows (the log says so).
 - Sitting, kneeling or lying on the ground works too. AR27 keeps the hips on the ground at the game's own sitting
   height. When you press Make, it asks **Which way is up?** (see section 3, step 5): for lying down or getting up
   from the floor, pick *Camera (as filmed)*.

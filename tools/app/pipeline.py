@@ -359,11 +359,59 @@ def keep_private(out_mod, work):
     return moved
 
 
+MAX_TRACK_FPS = 60      # faster videos are tracked at 60 fps (request, 2026-12-07: "what happens if a 120 fps video is
+                        # input?"): the game file is 30 fps anyway; 120 fps took 4x the tracking time for nothing
+LOW_FPS = 20            # below this, fast moves (swings, punches) happen between frames: say so
+REPEAT_DIFF = 0.12      # a frame that differs from the previous one by less (mean grey level, 160 px wide) only
+                        # repeats it: real frames of every test clip differ by >= 0.17, repeats by 0.01-0.1
+REPEAT_SHARE = 0.10     # ...acted on only when at least this share of the clip repeats (a video saved with repeated
+                        # frames, e.g. 16 fps as 24), never for a few still moments
+
+
+def repeated_frames(clip):
+    """Frames of the clip that only repeat the frame before (some video generators make 16 fps and save it as 24 by
+    showing frames twice; the motion then steps). [] when it isn't such a video."""
+    try:
+        import cv2
+        import numpy as np
+        cap = cv2.VideoCapture(clip)
+        prev, d = None, []
+        while True:
+            ok, f = cap.read()
+            if not ok:
+                break
+            g = cv2.cvtColor(cv2.resize(f, (160, max(1, int(160 * f.shape[0] / f.shape[1])))),
+                             cv2.COLOR_BGR2GRAY).astype(np.float32)
+            if prev is not None:
+                d.append(float(np.abs(g - prev).mean()))
+            prev = g
+        cap.release()
+        rep = [i + 1 for i, v in enumerate(d) if v < REPEAT_DIFF]
+        return rep if len(rep) >= REPEAT_SHARE * (len(d) + 1) else []
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def video_fps(path):
+    """The video's frame rate (0 if it can't be read)."""
+    try:
+        import cv2
+        cap = cv2.VideoCapture(path)
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+        cap.release()
+        return fps if 0 < fps < 1000 else 0.0
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
 def source_key(j, video=None):
     """What the tracking depends on (video file + trim). Same key as last time in this output = reuse the tracking."""
     video = video or j["video"]
-    return {"video": os.path.abspath(video), "mtime": os.path.getmtime(video),
-            "trim": [j.get("trim_start", 0.0), j.get("trim_end", 0.0)]}
+    key = {"video": os.path.abspath(video), "mtime": os.path.getmtime(video),
+           "trim": [j.get("trim_start", 0.0), j.get("trim_end", 0.0)]}
+    if video_fps(video) > MAX_TRACK_FPS + 0.5:     # only then: earlier tracking of normal videos stays reusable
+        key["fps_cap"] = MAX_TRACK_FPS
+    return key
 
 
 def tracked_people(j, second=False, camera=None):
@@ -388,7 +436,7 @@ def write_people(body_pkl, clip, out_json, out_png):
     import retarget as rt
     with open(body_pkl, "rb") as f:
         r = pickle.load(f)
-    everyone = rt.people_in(r["frames"])
+    everyone = rt.people_in(r["frames"], fps=float(r.get("fps") or rt.REF_FPS))
     main = [p for p in everyone if p["main"]]
     for i, p in enumerate(main):
         p["label"] = i + 1
@@ -884,12 +932,29 @@ class Job:
         args += ["-i", video]
         if j.get("trim_end", 0) > 0:
             args += ["-t", f"{max(0.1, j['trim_end'] - j.get('trim_start', 0)):.3f}"]
+        vfps = video_fps(video)
+        if src.get("fps_cap"):
+            args += ["-vf", f"fps={src['fps_cap']}"]
         args += ["-an", "-map_metadata", "-1", "-map_chapters", "-1", "-c:v", "libx264", "-crf", "16",
                  "-pix_fmt", "yuv420p", clip]
         if not reuse:
+            if src.get("fps_cap"):
+                self.log(f"prepare{label}: the video is {vfps:.0f} fps: tracked at {src['fps_cap']} fps (the game "
+                         f"file is 30 fps; more frames only take longer)")
+            elif 0 < vfps < LOW_FPS:
+                self.log(f"   NOTE: the video is only {vfps:.0f} fps: fast moves (swings, punches) can happen "
+                         f"between frames and come out softened. 24 fps or more is better for fast action.")
             self._run(args, self._env(), f"prepare{label}")
             with open(src_file, "w", encoding="utf-8") as f:
                 json.dump(src, f)
+        rep_file = os.path.join(work, "repeats.json")
+        if not reuse or not os.path.exists(rep_file):
+            rep = repeated_frames(clip)
+            with open(rep_file, "w", encoding="utf-8") as f:
+                json.dump({"repeats": rep}, f)
+            if rep:
+                self.log(f"prepare{label}: the video repeats {len(rep)} of its frames (made at a lower frame rate and "
+                         f"saved at a higher one?): they're filled in from the real frames, so the motion flows")
         self._step(1)
         body_pkl = os.path.join(work, "body.pkl")
         fab = os.path.join(self.cfg["fab_venv"], "Scripts", "fab-video.exe")

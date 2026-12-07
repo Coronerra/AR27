@@ -18,6 +18,7 @@ Method (per frame):
   Scale 1.0 everywhere; float tracks (weapon/shield/magic visibility) 1.0.
 """
 import argparse
+import json
 import os
 import pickle
 import sys
@@ -164,6 +165,17 @@ def load_smpl_rest_joints():
 
 
 H36M14_WRIST = {"R": 6, "L": 11}   # FAB joints2d_h36m14 (LSP order); verified against FAH's wrists (6-8 px)
+# Settings below given "in frames" count VIDEO frames at REF_FPS: every clip they were tuned on was 24 fps. A clip at
+# another rate uses the same time span (frames_at), so a 16 or 60 fps video gets the same cleanup as a 24 fps one
+# (request, 2026-12-07: "what happens if a 120 fps video is input?").
+REF_FPS = 24.0
+
+
+def frames_at(n, fps):
+    """n frames at REF_FPS -> the same time span in frames at fps (float)."""
+    return float(n) * float(fps or REF_FPS) / REF_FPS
+
+
 MERGE_GAP = 15                     # frames: a track that ends and a new one that starts nearby = same person
 MIN_VISIBLE = 0.75                 # a person seen in less of the clip than this can't be converted (too much guessed)
 SHORT_GAP = 6                      # frames: a missed detection this short is filled in, not "hidden" (tracker flicker)
@@ -176,7 +188,7 @@ def _iou(a, b):
     return inter / max(1e-9, (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter)
 
 
-def people_in(frames, min_coverage=0.15):
+def people_in(frames, min_coverage=0.15, fps=REF_FPS):
     """Who is in the clip: one entry per person, sorted by first appearance.
     FAB's tracker (OC-SORT) gives each person a track id, but a person can get a new id after an occlusion. A track
     is merged into an earlier person when it starts at most MERGE_GAP frames after that person was last seen, near
@@ -188,6 +200,7 @@ def people_in(frames, min_coverage=0.15):
     frames, between their first and last appearance where they can't be seen) and hidden_at (its first frame),
     visible (share of the clip where they are seen or only missed for <= SHORT_GAP frames: what MIN_VISIBLE tests)."""
     T = len(frames)
+    merge_gap, short_gap = frames_at(MERGE_GAP, fps), frames_at(SHORT_GAP, fps)
     tracks = {}
     for t, fr in enumerate(frames):
         for p in fr["people"]:
@@ -216,7 +229,7 @@ def people_in(frames, min_coverage=0.15):
             a, b = g["boxes"][g["last"]], boxes[t0]
             h = max(1.0, a[3] - a[1])
             dist = np.hypot((a[0] + a[2] - b[0] - b[2]) / 2, (a[1] + a[3] - b[1] - b[3]) / 2)
-            if t0 - g["last"] <= MERGE_GAP:
+            if t0 - g["last"] <= merge_gap:
                 score = max(_iou(a, b), 0.31 if dist < 0.5 * h else 0.0)
             elif (dist < h and behind_someone(a, g["last"], set(g["tracks"]))
                   and behind_someone(b, t0, {tid})):
@@ -238,7 +251,7 @@ def people_in(frames, min_coverage=0.15):
         seen = sorted(g["boxes"])
         gaps = [(b - a - 1, a + 1) for a, b in zip(seen, seen[1:])] or [(0, seen[0])]
         g["hidden"], g["hidden_at"] = max(gaps)
-        g["visible"] = (g["frames"] + sum(n for n, _ in gaps if n <= SHORT_GAP)) / max(1, T)
+        g["visible"] = (g["frames"] + sum(n for n, _ in gaps if n <= short_gap)) / max(1, T)
     return people
 
 
@@ -248,7 +261,7 @@ def hidden_note(p, fps):
     if vis >= MIN_VISIBLE:
         return ""
     why = ""
-    if p.get("hidden", 0) > MERGE_GAP:
+    if p.get("hidden", 0) > frames_at(MERGE_GAP, fps):
         a, T = p["hidden_at"], p["frames"] / max(1e-9, p["coverage"])
         why = (f": hidden (probably behind someone) for {(1 - vis) * T / fps:.1f} s of {T / fps:.1f} s, the "
                f"longest stretch {a / fps:.1f}-{(a + p['hidden']) / fps:.1f} s")
@@ -259,7 +272,7 @@ FLIP_DEG = 90.0    # body facing jumps at least this far in one frame: no real t
 FLIP_BACK = 15     # frames: ...and comes back within this long = the tracker turned the person round for a moment
 
 
-def facing_flips(dets, times):
+def facing_flips(dets, times, fps=REF_FPS):
     """Indices of detections where the tracker turned the person round for a moment: the body facing (SMPL root)
     jumps by FLIP_DEG or more from the last good frame and comes back within FLIP_BACK frames. Common when people
     are filmed side-on, where front and back look alike. A real spin turns gradually, so it never matches."""
@@ -270,15 +283,18 @@ def facing_flips(dets, times):
     def deg(i, k):
         return np.degrees((rot[i] * rot[k].inv()).magnitude())
 
-    def far(i, ref):     # allow 35 deg per frame of real turning across a detection gap
-        return deg(i, ref) >= FLIP_DEG + 35.0 * max(0, times[i] - times[ref] - 1)
+    turn = 35.0 * REF_FPS / float(fps or REF_FPS)      # 35 deg per frame at 24 fps (840 deg/s) of real turning
+    back_within = frames_at(FLIP_BACK, fps)
+
+    def far(i, ref):     # allow that much real turning across a detection gap
+        return deg(i, ref) >= FLIP_DEG + turn * max(0, times[i] - times[ref] - 1)
 
     out, ref, i = [], 0, 1
     while i < len(dets):
         if not far(i, ref):
             ref, i = i, i + 1
             continue
-        back = next((j for j in range(i + 1, len(dets)) if times[j] - times[i] <= FLIP_BACK
+        back = next((j for j in range(i + 1, len(dets)) if times[j] - times[i] <= back_within
                      and deg(j, i) >= FLIP_DEG and deg(j, ref) < FLIP_DEG), None)   # jumps back again
         if back is None:             # never comes back: take it as real
             ref, i = i, i + 1
@@ -286,6 +302,16 @@ def facing_flips(dets, times):
         out.extend(range(max(1, i - 1), min(len(dets) - 1, back + 1)))   # +1 frame each side (smoothed poses)
         ref, i = back, back + 1
     return sorted(set(out))
+
+
+def repeated_frames_of(body_pkl):
+    """Frames the video only repeats (repeats.json, written by the converter's prepare step next to body.pkl)."""
+    p = os.path.join(os.path.dirname(os.path.abspath(body_pkl)), "repeats.json")
+    try:
+        with open(p, encoding="utf-8") as f:
+            return [int(t) for t in json.load(f).get("repeats", [])]
+    except (OSError, ValueError):
+        return []
 
 
 def load_fab(path, person=None, min_visible=None):
@@ -310,7 +336,7 @@ def load_fab(path, person=None, min_visible=None):
                                  "Trim the clip to where the person is in view.")
             chosen[t] = min(fr["people"], key=lambda q: q.get("track", 0))
     else:
-        people = people_in(frames)
+        people = people_in(frames, fps=float(r["fps"]))
         g = next((p for p in people if int(person) in p["tracks"]), None)
         if g is None:
             found = ", ".join(f"{p['id']} ({p['coverage']:.0%})" for p in people if p["main"]) or "none"
@@ -321,7 +347,7 @@ def load_fab(path, person=None, min_visible=None):
             if mine:
                 chosen[t] = max(mine, key=lambda q: q.get("det_score", 0.0))
         seen = [t for t in range(T) if chosen[t] is not None]
-        flips = facing_flips([chosen[t] for t in seen], seen)
+        flips = facing_flips([chosen[t] for t in seen], seen, float(r["fps"]))
         for i in flips:                                  # front/back confusion (side-on views): fill in instead
             chosen[seen[i]] = None
         seen = [t for t in range(T) if chosen[t] is not None]
@@ -335,6 +361,13 @@ def load_fab(path, person=None, min_visible=None):
         for t in range(T):                               # hold the nearest visible frame across gaps
             if chosen[t] is None:
                 chosen[t] = chosen[min(seen, key=lambda s: (abs(s - t), s))]
+    rep = repeated_frames_of(path)
+    if rep:                    # the video repeats frames (e.g. 16 fps saved as 24): fill them in from the real ones,
+        rs = set(rep)          # so the motion flows instead of stepping
+        keep = [t for t in seen if t not in rs]
+        if len(keep) > 1:
+            seen = keep
+        meta["repeats"] = len(rep)
     poses, contacts, cam_t, box_h, j2s, vis = [], [], [], [], [], []
     wr = {"R": [], "L": []}
     for p in chosen:
@@ -435,12 +468,13 @@ def planted_mask(p, on=0.6, off=0.4):
     return m
 
 
-def foot_lock_offsets(wp, contact, idx, smooth_sigma=1.5):
+def foot_lock_offsets(wp, contact, idx, smooth_sigma=1.5, fps=REF_FPS):
     """Horizontal COM offset per frame that keeps planted feet where they landed.
     Each foot gets an anchor when it becomes planted (its position at that frame, with the offset so far);
     while planted it pulls the body so that it stays on its anchor; contact-weighted mean over planted feet.
     No foot planted: hold the last offset. A light Gaussian smooth removes contact-edge steps."""
     T = wp.shape[0]
+    smooth_sigma = frames_at(smooth_sigma, fps)        # sigma: frames at 24 fps
     masks = {bn: planted_mask(np.minimum(contact[:, h], contact[:, t])) for bn, (_, h, t) in FOOT_FLAT.items()}
     weights = {bn: np.minimum(contact[:, h], contact[:, t]) for bn, (_, h, t) in FOOT_FLAT.items()}
     off = np.zeros((T, 2))
@@ -494,6 +528,7 @@ def seat_hold(wp, idx, rest_wp, fps, fade=0.4, min_len=0.5, smooth_sigma=2.0):
     floor = min(rest_wp[idx[f], 2] for f in FEET if f in idx)
     stand = max(1e-6, rest_wp[pel, 2] - floor)
     ratio = (wp[:, pel, 2] - floor) / stand
+    smooth_sigma = frames_at(smooth_sigma, fps)        # sigma: frames at 24 fps
     seated = planted_mask(1.0 - ratio, on=1.0 - SEAT_ON, off=1.0 - SEAT_OFF)
     base = wp[:, base_ids, :2].mean(1)
     corr, w = np.zeros((T, 2)), np.zeros(T)
@@ -526,7 +561,7 @@ def seat_hold(wp, idx, rest_wp, fps, fade=0.4, min_len=0.5, smooth_sigma=2.0):
     return out, int((w > 0).sum())
 
 
-def airborne_lift(dz_snap, cam_t, contact, cam_to_world, max_lift=60.0):
+def airborne_lift(dz_snap, cam_t, contact, cam_to_world, max_lift=60.0, fps=REF_FPS):
     """Extra COM height when no foot is planted (jumps), else 0.
     e(t) = FAB's root height (camera translation -> Skyrim world, in units) minus the feet-on-floor height.
     On grounded frames e is just a bias (camera height, depth error); interpolate that baseline across the
@@ -542,9 +577,11 @@ def airborne_lift(dz_snap, cam_t, contact, cam_to_world, max_lift=60.0):
     t = np.arange(T)
     base = np.interp(t, t[grounded], e[grounded])
     w = np.clip((0.5 - planted) / 0.3, 0, 1)
-    k = np.exp(-0.5 * (np.arange(-4, 5) / 1.5) ** 2)
+    sg = frames_at(1.5, fps)                          # sigma 1.5 frames at 24 fps
+    rk = max(1, int(round(4 * sg / 1.5)))
+    k = np.exp(-0.5 * (np.arange(-rk, rk + 1) / sg) ** 2)
     k /= k.sum()
-    w = np.convolve(np.pad(w, 4, mode="edge"), k, mode="valid")
+    w = np.convolve(np.pad(w, rk, mode="edge"), k, mode="valid")
     lift = np.clip(e - base, 0, max_lift) * w
     return lift, w
 
@@ -701,7 +738,7 @@ def hand_head_ik(names, parents, loc_t, loc_q, idx, Pp, smpl_to_world, k, near=2
 HAND_FLOOR_EASE = 8.0      # frames (sigma) over which hand_floor's bend comes and goes
 
 
-def hand_floor(names, parents, loc_t, loc_q, idx, floor=None):
+def hand_floor(names, parents, loc_t, loc_q, idx, floor=None, fps=REF_FPS):
     """Hands (with their fingers) that would go through the floor are bent up onto it (two-bone arm IK; the hand keeps
     its turn). Arms don't hold the body up: a werewolf's long arms went 36-63 units under the floor while its
     performer knelt with hands near the ground, and lifting the whole body for them made it float (request,
@@ -718,8 +755,9 @@ def hand_floor(names, parents, loc_t, loc_q, idx, floor=None):
         # eased in and out: the widest need over +-4 frames, then smoothed (a fist punched into the ground needed
         # 96 cm within a few frames; switched on that fast, the forearm stepped 43 deg in one frame; request, 2026-12-04)
         raw = np.maximum(0.0, floor - low)
-        wide = np.max([np.roll(np.pad(raw, 4, mode="edge"), k)[4:-4] for k in range(-4, 5)], 0)
-        need = _gauss(wide, HAND_FLOOR_EASE)
+        w = max(1, int(round(frames_at(4, fps))))
+        wide = np.max([np.roll(np.pad(raw, w, mode="edge"), k)[w:-w] for k in range(-w, w + 1)], 0)
+        need = _gauss(wide, frames_at(HAND_FLOOR_EASE, fps))
         need = np.where(need > 0.05, need, 0.0)
         if need.max() <= 0:
             continue
@@ -792,7 +830,7 @@ FAH_OUTLIER_DEG = 60.0  # a seen frame whose finger directions stray this far fr
 HAND_MATCH = 0.15   # a FAH hand belongs to the chosen person if its wrist is within 15% of their box height
 
 
-def load_fah_fingers(path, T, owner=None):
+def load_fah_fingers(path, T, owner=None, fps=REF_FPS):
     """Per side: (T, 5, 3, 3) finger segment directions in FAH palm coordinates, and a (T,) seen mask.
     Gaps are filled by linear interpolation between seen frames (nearest at the ends), then a light smooth.
     owner=None: the highest-scoring hand per side (single-person clips). owner=load_fab meta: the hand of that side
@@ -833,7 +871,7 @@ def load_fah_fingers(path, T, owner=None):
                 e = t
                 while e < T and seen[e]:
                     e += 1
-                if e - t < FAH_MIN_RUN:
+                if e - t < max(1, round(frames_at(FAH_MIN_RUN, fps))):
                     seen[t:e] = False
                 t = e
             else:
@@ -848,6 +886,9 @@ def load_fah_fingers(path, T, owner=None):
             if dev.max() > FAH_OUTLIER_DEG:
                 bad.append(t)
         seen[bad] = False
+        rep = [t for t in repeated_frames_of(path) if t < T]
+        if rep and seen.sum() - seen[rep].sum() > 1:        # a video that repeats frames: fill those in too
+            seen[rep] = False
         d[~seen] = np.nan
         palms[~seen] = np.nan
         if seen.sum() == 0:
@@ -858,15 +899,18 @@ def load_fah_fingers(path, T, owner=None):
         flat = d.reshape(T, -1)
         for c in range(flat.shape[1]):
             flat[:, c] = np.interp(tt, tt[seen], flat[seen, c])
-        k = np.exp(-0.5 * (np.arange(-3, 4) / 1.0) ** 2)
+        sg = frames_at(1.0, fps)                      # light smooth: sigma 1 frame at 24 fps
+        rk = max(1, int(round(3 * sg)))
+        k = np.exp(-0.5 * (np.arange(-rk, rk + 1) / sg) ** 2)
         k /= k.sum()
-        flat = np.stack([np.convolve(np.pad(flat[:, c], 3, mode="edge"), k, mode="valid") for c in range(flat.shape[1])], 1)
+        flat = np.stack([np.convolve(np.pad(flat[:, c], rk, mode="edge"), k, mode="valid") for c in range(flat.shape[1])], 1)
         d = flat.reshape(T, 5, 3, 3)
         out[side] = (d / np.linalg.norm(d, axis=-1, keepdims=True), seen, palm_rot)
     return out
 
 
-def apply_fingers(names, parents, loc_t, loc_q, rest_t, rest_q, idx, fingers, cam_to_world=None, hinge_max_deg=110.0):
+def apply_fingers(names, parents, loc_t, loc_q, rest_t, rest_q, idx, fingers, cam_to_world=None, hinge_max_deg=110.0,
+                  fps=REF_FPS):
     """Hand orientation and fingers from FAH.
     Hand: when cam_to_world is given, the Skyrim hand is turned so that its palm frame matches FAH's palm frame
     (FAH is the hand specialist; FAB's wrist estimate turned salutes into waves, in-game run 5). The wrist position
@@ -909,17 +953,21 @@ def apply_fingers(names, parents, loc_t, loc_q, rest_t, rest_q, idx, fingers, ca
                 for i in range(1, T):
                     if (fq[i] * fq[i - 1]).sum() < 0:
                         fq[i] *= -1
-                k1 = np.exp(-0.5 * (np.arange(-3, 4) / 1.0) ** 2)
+                sg = frames_at(1.0, fps)              # sigma 1 frame at 24 fps
+                rk = max(1, int(round(3 * sg)))
+                k1 = np.exp(-0.5 * (np.arange(-rk, rk + 1) / sg) ** 2)
                 k1 /= k1.sum()
-                fq = np.stack([np.convolve(np.pad(fq[:, c], 3, mode="edge"), k1, mode="valid") for c in range(4)], 1)
+                fq = np.stack([np.convolve(np.pad(fq[:, c], rk, mode="edge"), k1, mode="valid") for c in range(4)], 1)
                 fah_q = R.from_quat(fq / np.linalg.norm(fq, axis=1, keepdims=True))
                 # 3. soft guard on what is left: full FAH within 60 deg of FAB, fading to FAB by 100 deg
                 delta = old.inv() * fah_q
                 change = np.degrees(delta.magnitude())
                 w_raw = np.clip((100.0 - change) / 40.0, 0, 1)
-                k = np.exp(-0.5 * (np.arange(-4, 5) / 2.0) ** 2)
+                sg = frames_at(2.0, fps)          # sigma 2 frames at 24 fps
+                rk = max(1, int(round(4 * sg / 2.0)))
+                k = np.exp(-0.5 * (np.arange(-rk, rk + 1) / sg) ** 2)
                 k /= k.sum()
-                w = np.convolve(np.pad(w_raw, 4, mode="edge"), k, mode="valid")
+                w = np.convolve(np.pad(w_raw, rk, mode="edge"), k, mode="valid")
                 # never above the raw limit: smoothing must not leak weight into near-180 deg frames, where the
                 # rotation's direction is ambiguous and flips sign frame to frame (that leak caused an 84 deg pop)
                 w = np.minimum(w, w_raw)
@@ -1086,7 +1134,7 @@ def pair_scene(pkl, people, skel_xml, smooth_sigma=2.0, level="auto"):
     Pm, Mt = R.from_matrix(P), R.from_matrix(M.T)
     ups, wsum, cams, chest = np.zeros(3), 0.0, {}, []
     for p in people:
-        pose, _, contact, cam_t, _ = load_fab(pkl, p)
+        pose, fps_in, contact, cam_t, _ = load_fab(pkl, p)
         W = fk_rot([R.from_rotvec(pose[:, j]) for j in range(24)])
         D = [Pm * W[j] * Mt for j in range(24)]
         u, w = _feet_up(D, contact)
@@ -1100,6 +1148,7 @@ def pair_scene(pkl, people, skel_xml, smooth_sigma=2.0, level="auto"):
     C = min_rot(toward_cam, np.array([0, 1.0, 0])) * C1
     pos = {p: (C * Pm).apply(cams[p]) * k for p in people}           # Skyrim units, shared frame
     if smooth_sigma > 0:
+        smooth_sigma = frames_at(smooth_sigma, fps_in)  # sigma: frames at 24 fps
         r = int(3 * smooth_sigma)
         ker = np.exp(-0.5 * (np.arange(-r, r + 1) / smooth_sigma) ** 2)
         ker /= ker.sum()
@@ -1192,7 +1241,7 @@ def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airbor
     loc_t = np.repeat(rest_t[None], T, 0)
     wp, _ = fk_world(names, parents, loc_t, loc_q)
     if scene is None:
-        lock_xy = foot_lock_offsets(wp, contact, idx) if foot_lock else np.zeros((T, 2))
+        lock_xy = foot_lock_offsets(wp, contact, idx, fps=fps_in) if foot_lock else np.zeros((T, 2))
     else:   # where this person stands relative to the scene centre (camera tracking), so partners don't overlap
         lock_xy = scene["xy"][person] - wp[:, idx["NPC COM [COM ]"], :2]
     loc_t[:, idx["NPC COM [COM ]"], :2] += lock_xy
@@ -1200,7 +1249,7 @@ def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airbor
     feet = [idx[f] for f in FEET if f in idx]
     rest_min = rest_wp[feet, 2].min()
     dz = rest_min - wp[:, feet, 2].min(1)
-    lift, air_w = airborne_lift(dz, cam_t, contact, C * Pm) if airborne else (np.zeros(T), np.zeros(T))
+    lift, air_w = airborne_lift(dz, cam_t, contact, C * Pm, fps=fps_in) if airborne else (np.zeros(T), np.zeros(T))
     dz = dz + lift
     # seated / lying: the feet rule alone let a cross-legged pelvis sink below the ground (feet ride above the hips);
     # the pelvis may not go lower than the game's own lowest pelvis (sitting on the ground)
@@ -1228,7 +1277,7 @@ def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airbor
             loc_t[:, idx["NPC COM [COM ]"], :2] += hold
             seat_report = (f"seated {n_seat} of {T} frames: kept on the seat (slide removed: up to "
                            f"{np.linalg.norm(hold, axis=1).max() * CM_PER_UNIT:.0f} cm)")
-    floor_report = hand_floor(names, parents, loc_t, loc_q, idx)
+    floor_report = hand_floor(names, parents, loc_t, loc_q, idx, fps=fps_in)
 
     # contact IK: hands that touch the head land on the Skyrim head (scale = body height ratio)
     ik_report = {}
@@ -1241,9 +1290,9 @@ def retarget(pkl, skel_xml, fps_out=30.0, loop_blend=0.0, foot_lock=True, airbor
     # fingers from FAH (after the arm IK, so they ride on the final hand orientation)
     finger_report = {}
     if hands_pkl:
-        finger_report = apply_fingers(names, parents, loc_t, loc_q, rest_t, rest_q, idx, load_fah_fingers(hands_pkl, T, fab_meta if person is not None else None),
+        finger_report = apply_fingers(names, parents, loc_t, loc_q, rest_t, rest_q, idx, load_fah_fingers(hands_pkl, T, fab_meta if person is not None else None, fps=fps_in),
                                       hinge_max_deg=preset["hinge_max_deg"],
-                                      cam_to_world=(C * Pm) if hand_orient else None)
+                                      cam_to_world=(C * Pm) if hand_orient else None, fps=fps_in)
 
     # forearm twist bones (after IK, which changes the wrist relative to the forearm): share of the hand's twist
     # about the forearm axis, by the twist bone's position along the forearm
