@@ -185,7 +185,12 @@ AR27, and you get importable files in the mod's `_for_blender` folder.
 - The AI models (FAB/FAH) may be used for **research and non-commercial purposes only**. Don't sell animations made
   with AR27 or put them behind a paywall.
 - SMPL, MANO and SAM 3D Body have their own licences, which you accept when you sign up.
-- **No adult content.** You need the rights to your video and the consent of the people in it.
+- **You own what you create with AR27,** and you are responsible for it, including following the licences of any
+  assets you bring in (for example Fab's licence).
+- **Nothing involving minors, ever.**
+- **Only use video you have the right to use,** and don't make sexual content of a real person without their consent.
+- AR27 is provided **as is, with no warranty**. The author is not liable for what people make with it.
+- Any third-party assets bundled with AR27 keep their own terms.
 
 ## Credits
 

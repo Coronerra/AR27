@@ -688,7 +688,7 @@ Rules the builder checks for you:
   different casts, so the builder says which series mixes them; put the others in a series of their own. Different
   series can have different casts: each shows only for the actors it fits.
 - Clothes stay on and the scenes keep the OStimNet intent and description they were made with.
-- There is **no climax or orgasm button**: AR27 packs are not adult content (see section 12).
+- There is **no climax or orgasm button**.
 
 Your plan is saved with the job (*Save job...*), and every built pack has a `pack_plan.json` (the scene packs by
 name only, never the folders they were in). A built pack can also
@@ -1274,8 +1274,12 @@ python tools\app\vid2hkx_cli.py --job my_pack_job.json                       (Pa
 
 - **Non-commercial only.** The tracking models (FAB/FAH) are licensed for research and non-commercial use. Don't
   sell animations made with AR27 or put them behind a paywall.
-- **No adult content.**
-- **Use videos you have the rights to,** with the consent of the people in them.
+- **You own what you create with AR27,** and you are responsible for it, including following the licences of any
+  assets you bring in (for example Fab's licence).
+- **Nothing involving minors, ever.**
+- **Only use video you have the right to use,** and don't make sexual content of a real person without their consent.
+- AR27 is provided **as is, with no warranty**. The author is not liable for what people make with it.
+- Any third-party assets bundled with AR27 keep their own terms.
 - **Credit:** AR27 is Apache 2.0. Keep the NOTICE file crediting Coronerra / AR27 when you share or modify it,
   and in any public release credit That Guy (Coronerra) somewhere people will see it.
 - SMPL, MANO and SAM 3D Body have their own licences, which you accepted when you downloaded them.
