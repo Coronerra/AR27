@@ -148,8 +148,8 @@ Generated animations depend on third-party models (FAB/FAH weights: **research a
 SMPL, MANO and SAM 3D Body have their own licences). **Don't sell or paywall** animations made with AR27.
 
 **Rules for what you make with AR27**
-- **You own what you create,** and you are responsible for it, including following the licences of any assets you
-  bring in (for example Fab's licence).
+- **You own what you create with AR27,** and you are responsible for it, including following the licences of any
+  assets you bring in (for example Fab's licence).
 - **Nothing involving minors, ever.**
 - **Only use video you have the right to use,** and don't make sexual content of a real person without their consent.
 - AR27 is provided **as is, with no warranty**. The author is not liable for what people make with it.
